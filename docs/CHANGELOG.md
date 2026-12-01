@@ -5,7 +5,19 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.5 · Ping Filter 2.1.0.8 · shaper 3.2.2.9**
+Current: **LuCI app 1.4.1.6 · Ping Filter 2.1.0.9 · shaper 3.2.3.0**
+
+## LuCI app 1.4.1.6
+
+- Changed: **System → Status** names the service `/etc/init.d/qos-ex` and its ifup hook `99-qos-ex` (shaper 3.2.3.0).
+
+## Ping Filter 2.1.0.9
+
+- Changed: its messages name the service `/etc/init.d/qos-ex`, and its uninstall takes its background service out of procd under that name (shaper 3.2.3.0).
+
+## Shaper 3.2.3.0
+
+- Changed: the service is now named `qos-ex`, in lowercase like OpenWrt's own: `/etc/init.d/qos-ex` (also on **System → Startup**, and `service qos-ex restart` over SSH), and its ifup hook `/etc/hotplug.d/iface/99-qos-ex`. An update stops the old `QoS-Ex` service, removes its init script, start-at-boot link and hook, and keeps start at boot on or off as it was. The system log tags stay `QoS-Ex` and `QoS-Ex-hotplug`, so `logread -e QoS-Ex` finds its lines as before.
 
 ## LuCI app 1.4.1.5
 
