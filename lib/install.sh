@@ -506,7 +506,7 @@ start_service() {
 	logger -t QoS-Ex "start_service (procd)"
 	# Tear down first. procd will happily run start_service on a
 	# service that is already up -- a boot start racing an ifup hook, a
-	# reload trigger, 'service QoS-Ex start' typed twice -- and the shaper
+	# reload trigger, 'service qos-ex start' typed twice -- and the shaper
 	# setup is not free to run twice: the second pass rebuilt qdiscs under
 	# live classification and re-armed the PingFilter instance while the
 	# first was still bringing it up. stop is idempotent and cheap on a
@@ -522,7 +522,7 @@ start_service() {
 	# own detached PingFilter daemon - procd owns that lifecycle below.
 	QOS_EX_SUPERVISED=1 "\$QOS_EX" start 1000>&-
 	_qos_ex_start_rc=\$?
-	# rc.common's rc_procd does not pass this status on -- "service QoS-Ex
+	# rc.common's rc_procd does not pass this status on -- "service qos-ex
 	# start" exits 0 regardless. The backend's own start verb reports the
 	# real outcome (it checks the start stamp after calling back here).
 	#
@@ -578,7 +578,7 @@ reload_service() {
 # start the shaper. At rc.d time (START=99) netifd has only just been asked
 # to bring the network up; on a PPPoE line pppoe-wan does not exist yet, so
 # a start here fails the ip-link guard and the shaper stays down for the
-# whole session with nothing to retry it. /etc/hotplug.d/iface/99-QoS-Ex
+# whole session with nothing to retry it. /etc/hotplug.d/iface/99-qos-ex
 # owns the start instead: it fires when the WAN device is genuinely up, and
 # again after every redial. enable/enabled are unaffected -- the rc.d
 # symlink still governs whether the hook is allowed to act, so System ->
@@ -588,8 +588,8 @@ boot() {
 }
 
 service_triggers() {
-	# The trigger keys on the UCI PACKAGE name (/etc/config/qos-ex), which is
-	# not the service name -- do not "fix" this to \$SCRIPT_NAME.
+	# The trigger keys on the UCI PACKAGE name (/etc/config/qos-ex): the same
+	# word as the service since 3.2.3.0, but the package is what it watches.
 	procd_add_reload_trigger "$UCI_CFG"
 }
 INITEOF
@@ -644,15 +644,15 @@ install_init() {
 	{ echo "# QoS-Ex live counters, sliced from $dst at install (### LIVE markers); not edited by hand."
 	  sed -n '/^### LIVE BEGIN/,/^### LIVE END/p' "$dst"; } | _stage_write "$QX_LIVE" 644 ||
 		ui_bad "could not write $QX_LIVE (the Live pages read the backend instead)"
-	emit_init_script "$dst" | _stage_write /etc/init.d/$SCRIPT_NAME 755 || {
-		ui_bad "could not write /etc/init.d/$SCRIPT_NAME"; return 1; }
+	emit_init_script "$dst" | _stage_write /etc/init.d/$SVC_NAME 755 || {
+		ui_bad "could not write /etc/init.d/$SVC_NAME"; return 1; }
 	# install_all sets _QOS_EX_AUTO=0 when autostart was off before.
 	if [ "${_QOS_EX_AUTO:-1}" = 1 ]; then
-		/etc/init.d/$SCRIPT_NAME enable 2>/dev/null
+		/etc/init.d/$SVC_NAME enable 2>/dev/null
 	else
-		/etc/init.d/$SCRIPT_NAME disable 2>/dev/null
+		/etc/init.d/$SVC_NAME disable 2>/dev/null
 	fi
-	ui_note "backend -> $dst, procd -> /etc/init.d/$SCRIPT_NAME"
+	ui_note "backend -> $dst, procd -> /etc/init.d/$SVC_NAME"
 }
 
 emit_hotplug() {
@@ -663,6 +663,9 @@ emit_hotplug() {
 # the init script's boot() is a deliberate no-op because at rc.d time the
 # WAN device -- a PPPoE one especially -- does not exist yet.
 [ "\$ACTION" = "ifup" ] || exit 0
+# An older QoS-Ex put back over this one (its service was QoS-Ex until
+# 3.2.3.0) answers with its own hook: two hooks would restart it twice.
+[ -e /etc/init.d/QoS-Ex ] && exit 0
 
 # Only the interface carrying our shaped WAN DEVICE may trigger a restart.
 # Testing \$DEVICE against $UCI_CFG.settings.wan rather than a hardcoded list
@@ -693,7 +696,7 @@ hp_lan=""
 # source the init script: netifd runs one hotplug script at a time.
 if [ -x "$init" ]; then
 	hp_en=0
-	for hp_f in /etc/rc.d/S[0-9][0-9]$SCRIPT_NAME; do [ -e "\$hp_f" ] && hp_en=1; done
+	for hp_f in /etc/rc.d/S[0-9][0-9]$SVC_NAME; do [ -e "\$hp_f" ] && hp_en=1; done
 	[ "\$hp_en" = 1 ] || exit 0
 fi
 
@@ -751,7 +754,7 @@ fi
 # /var/run like the lifecycle lock: /tmp and /var/lock are world-writable, and
 # a name there is one any user can hold.
 mkdir -p /var/run 2>/dev/null
-hp_lock="/var/run/$SCRIPT_NAME-hotplug.lock"
+hp_lock="/var/run/$SVC_NAME-hotplug.lock"
 # Seconds since boot, not the wall clock: NTP steps it, often just as the WAN
 # comes up, and a stepped clock made a live lock look stale.
 read -r hp_now _ < /proc/uptime
@@ -808,7 +811,7 @@ logger -t QoS-Ex-hotplug "ifup \$INTERFACE (\$DEVICE) - restarting QoS-Ex in 5s"
 	hp_again="\$(cat "\$hp_lock/again" 2>/dev/null)"
 	[ "\$(cat "\$hp_lock/tok" 2>/dev/null)" = "\$hp_tok" ] && rm -rf "\$hp_lock" 2>/dev/null
 	[ -z "\$hp_again" ] || ACTION=ifup INTERFACE="\${hp_again%% *}" DEVICE="\${hp_again#* }" \\
-		sh /etc/hotplug.d/iface/99-$SCRIPT_NAME
+		sh /etc/hotplug.d/iface/99-$SVC_NAME
 ) &
 HPEOF
 }
@@ -819,19 +822,19 @@ install_hotplug() {
 	else self="$(readlink -f "$0" 2>/dev/null || echo "$0")"; fi
 	# The init script first, so procd re-registers the PF instance.
 	mkdir -p /etc/hotplug.d/iface 2>/dev/null
-	emit_hotplug "$self" "/etc/init.d/$SCRIPT_NAME" | _stage_write /etc/hotplug.d/iface/99-$SCRIPT_NAME 755 || {
-		ui_bad "could not write /etc/hotplug.d/iface/99-$SCRIPT_NAME"; return 1; }
-	ui_note "ifup hook -> /etc/hotplug.d/iface/99-$SCRIPT_NAME"
+	emit_hotplug "$self" "/etc/init.d/$SVC_NAME" | _stage_write /etc/hotplug.d/iface/99-$SVC_NAME 755 || {
+		ui_bad "could not write /etc/hotplug.d/iface/99-$SVC_NAME"; return 1; }
+	ui_note "ifup hook -> /etc/hotplug.d/iface/99-$SVC_NAME"
 }
 
 remove_hotplug() {
-	rm -f /etc/hotplug.d/iface/99-$SCRIPT_NAME
+	rm -f /etc/hotplug.d/iface/99-$SVC_NAME
 	msg "Hotplug removed"
 }
 
 enable_autostart() {
-	if [ -f /etc/init.d/$SCRIPT_NAME ]; then
-		/etc/init.d/$SCRIPT_NAME enable 2>/dev/null
+	if [ -f /etc/init.d/$SVC_NAME ]; then
+		/etc/init.d/$SVC_NAME enable 2>/dev/null
 	else
 		install_init
 	fi
@@ -840,7 +843,7 @@ enable_autostart() {
 }
 
 disable_autostart() {
-	[ -f /etc/init.d/$SCRIPT_NAME ] && /etc/init.d/$SCRIPT_NAME disable 2>/dev/null
+	[ -f /etc/init.d/$SVC_NAME ] && /etc/init.d/$SVC_NAME disable 2>/dev/null
 	remove_hotplug
 	msg "Autostart disabled (init + hotplug)"
 }
@@ -918,10 +921,23 @@ _ui_vv() { if [ -n "$1" ] && [ "$1" != "$2" ]; then echo "$1 -> $2"; else echo "
 # The LuCI app's version, from the first line of its stylesheet; "" = none.
 _ui_luci_ver() { sed -n '1s/.*qos-ex-luci \(v[0-9.]*\).*/\1/p' /www/luci-static/resources/qos-ex/qos-ex.css 2>/dev/null; }
 
+# The service's name before shaper 3.2.3.0 (QoS-Ex): stopped through its own
+# init script, so procd drops it with its Ping Filter instance (left there, a
+# second daemon would run beside the new service's), then its init script,
+# rc.d links, ifup hook and hook lock go. 1 when there was none.
+_svc_old_drop() {
+	local _o=QoS-Ex
+	[ -f /etc/init.d/$_o ] || [ -f /etc/hotplug.d/iface/99-$_o ] || return 1
+	[ -x /etc/init.d/$_o ] && /etc/init.d/$_o stop >/dev/null 2>&1
+	rm -f /etc/init.d/$_o /etc/rc.d/[SK][0-9][0-9]$_o /etc/hotplug.d/iface/99-$_o 2>/dev/null
+	rm -rf /var/run/$_o-hotplug.lock /var/lock/procd_$_o.lock 2>/dev/null
+	return 0
+}
+
 install_all() {
 	: > "$RUN_LOG" 2>/dev/null
 	rm -f "$NFT_ERR" 2>/dev/null
-	local self pf_sh luci_sh _st="" _hk=0 _sw _hw _lbl _osh _opf _olu _app=0
+	local self pf_sh luci_sh _st="" _hk=0 _sw _hw _lbl _osh _opf _olu _app=0 _s _hp=0 _ren=0
 	self="$(resolve_self_path)"
 	[ -f "$self" ] && chmod +x "$self" 2>/dev/null
 	# What is installed before this run: an update says old -> new
@@ -932,19 +948,25 @@ install_all() {
 	ui_note "source $self -> $QOS_EX_BIN, config /etc/config/$UCI_CFG"
 
 	# Autostart as it stands, read first: an update must not switch back on
-	# what was switched off. No init script = on.
+	# what was switched off. No init script = on. The service's name before
+	# 3.2.3.0 first: it is there only while an older QoS-Ex is installed (one
+	# put back over this one leaves qos-ex's files behind).
 	_QOS_EX_AUTO=1
-	[ -f /etc/init.d/$SCRIPT_NAME ] && ! _svc_enabled "$SCRIPT_NAME" && _QOS_EX_AUTO=0
+	_s=QoS-Ex; [ -f "/etc/init.d/$_s" ] || _s=$SVC_NAME
+	[ -f "/etc/init.d/$_s" ] && ! _svc_enabled "$_s" && _QOS_EX_AUTO=0
+	[ -f "/etc/hotplug.d/iface/99-$_s" ] && _hp=1
 
-	if [ -x /etc/init.d/$SCRIPT_NAME ]; then
-		/etc/init.d/$SCRIPT_NAME stop >/dev/null 2>&1
+	if [ -x /etc/init.d/$SVC_NAME ]; then
+		/etc/init.d/$SVC_NAME stop >/dev/null 2>&1
 		_st="the shaper"
 	fi
+	_svc_old_drop && { _st="the shaper"; _ren=1; }
 	if [ -x "$PF_BIN" ]; then
 		"$PF_BIN" stop >/dev/null 2>&1
 		_st="${_st:+$_st and }Ping Filter"
 	fi
 	[ -n "$_st" ] && ui_ok "stopped $_st"
+	[ "$_ren" = 1 ] && ui_ok "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
 	# Old /tmp and /var/lock paths: nothing reads them now.
 	# /var/run/QoS-Ex.lock: the mkdir lock before 3.1.6.9 (now flock on qos-ex.lock).
 	rm -rf /tmp/qos-ex-pingfilter /var/lock/$SCRIPT_NAME.lock /var/lock/$SCRIPT_NAME-hotplug.lock \
@@ -956,8 +978,8 @@ install_all() {
 	install_uci
 
 	install_init    || _hk=1
-	# Autostart off: the ifup hook is only refreshed where it still exists.
-	if [ "$_QOS_EX_AUTO" = 1 ] || [ -f /etc/hotplug.d/iface/99-$SCRIPT_NAME ]; then
+	# Autostart off: the ifup hook is only refreshed where there was one.
+	if [ "$_QOS_EX_AUTO" = 1 ] || [ "$_hp" = 1 ]; then
 		install_hotplug || _hk=1
 	fi
 	sysup_keep_add
@@ -1001,7 +1023,7 @@ install_all() {
 		ui_warn "LuCI app: QoS-Ex-luci-app.sh not found - not installed or updated"
 	fi
 
-	[ "$_QOS_EX_AUTO" = 1 ] && /etc/init.d/$SCRIPT_NAME enable >/dev/null 2>&1
+	[ "$_QOS_EX_AUTO" = 1 ] && /etc/init.d/$SVC_NAME enable >/dev/null 2>&1
 	# settings.enabled ships 0: say so, or "started" reads as shaping.
 	_lbl="QoS-Ex started"
 	if [ "$(uci -q get "$UCI_CFG.settings.enabled")" != "1" ]; then
@@ -1041,16 +1063,18 @@ install_summary() {
 }
 
 uninstall_all() {
-	local luci_sh self _keep=0
+	local luci_sh self _keep=0 _st=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
 	ui_head "uninstall"
 
 	pf_stop >/dev/null 2>&1
-	if [ -x /etc/init.d/$SCRIPT_NAME ]; then
-		/etc/init.d/$SCRIPT_NAME stop    >/dev/null 2>&1
-		/etc/init.d/$SCRIPT_NAME disable >/dev/null 2>&1
-		ui_ok "shaper stopped and disabled"
+	if [ -x /etc/init.d/$SVC_NAME ]; then
+		/etc/init.d/$SVC_NAME stop    >/dev/null 2>&1
+		/etc/init.d/$SVC_NAME disable >/dev/null 2>&1
+		_st=1
 	fi
+	_svc_old_drop && _st=1
+	[ "$_st" = 1 ] && ui_ok "shaper stopped and disabled"
 	# Direct teardown too (init script already gone). Gated on the start
 	# stamp: a WAN we are not shaping is not touched.
 	if { [ -f /var/run/qos-ex-started ] || [ -f "$START_PART" ]; } && _lock; then
@@ -1095,10 +1119,10 @@ uninstall_all() {
 	rm -f "$FW4_INC" /etc/nftables.d/35-qos-ex-pf-seen.nft 2>/dev/null
 	ui_ok "nft tables, fw4 include, qdiscs and discovery hook removed"
 
-	rm -f /etc/init.d/$SCRIPT_NAME 2>/dev/null
-	rm -f /etc/rc.d/[SK][0-9][0-9]$SCRIPT_NAME 2>/dev/null
-	rm -f /etc/hotplug.d/iface/99-$SCRIPT_NAME 2>/dev/null
-	rm -rf /var/run/$SCRIPT_NAME-hotplug.lock /var/lock/$SCRIPT_NAME-hotplug.lock 2>/dev/null
+	rm -f /etc/init.d/$SVC_NAME 2>/dev/null
+	rm -f /etc/rc.d/[SK][0-9][0-9]$SVC_NAME 2>/dev/null
+	rm -f /etc/hotplug.d/iface/99-$SVC_NAME 2>/dev/null
+	rm -rf /var/run/$SVC_NAME-hotplug.lock /var/lock/$SCRIPT_NAME-hotplug.lock 2>/dev/null
 	sysup_keep_del
 	rm -f "$SYSUP_HOOK" 2>/dev/null
 
