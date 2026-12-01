@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.1.0.8"
+VERSION="2.1.0.9"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -1977,7 +1977,7 @@ pf_install_fw_rules() {
 	# Only procd runs the grading daemon: a table put in without one holds
 	# every new server with nothing to grade it (a Start or Enable from LuCI
 	# before the service ever came up, a CLI scan).
-	_pf_supervised || { err "ping filter: the QoS-Ex service is not running — rules not installed (start it with: /etc/init.d/QoS-Ex start)"; return 1; }
+	_pf_supervised || { err "ping filter: the QoS-Ex service is not running — rules not installed (start it with: /etc/init.d/qos-ex start)"; return 1; }
 	if [ -z "$GAMING_IP4$GAMING_IP6$PF_MAC_SEL" ]; then
 		if [ -n "$PF_DEVICES" ]; then
 			err "ping filter: the Monitored-devices selection (pf_devices) matches no current gaming device — fix Ping Filter → Settings → Devices"
@@ -5640,7 +5640,7 @@ pf_start_daemon() {
 	# The daemon is a procd instance of the QoS-Ex service: procd starts,
 	# restarts and stops it. Here: wake it when parked.
 	if ! _pf_supervised; then
-		err "ping filter: the daemon runs under the QoS-Ex service — start it with: /etc/init.d/QoS-Ex start"
+		err "ping filter: the daemon runs under the QoS-Ex service — start it with: /etc/init.d/qos-ex start"
 		return 1
 	fi
 	pf_kill_all_daemons strays
@@ -7325,7 +7325,7 @@ uninstall_self() {
 	# service first): a no-op.
 	rm -f "$PF_RUN_DIR/.procd" 2>/dev/null
 	command -v ubus >/dev/null 2>&1 && \
-		ubus call service delete '{"name":"QoS-Ex","instance":"pingfilter"}' >/dev/null 2>&1
+		ubus call service delete '{"name":"qos-ex","instance":"pingfilter"}' >/dev/null 2>&1
 	pf_stop >/dev/null 2>&1
 	pf_uninstall_fw_rules >/dev/null 2>&1
 	# $PF_RUN_DIR is tmpfs scratch: take it with us.
