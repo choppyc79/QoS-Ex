@@ -21,14 +21,18 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.2.2.9"
+VERSION="3.2.3.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
 DISPLAY_NAME="QoS-Ex"
-# SCRIPT_NAME is the service identity (/etc/init.d/QoS-Ex, the hotplug hook,
-# System -> Startup). The UCI package, nft tables, $QOS_EX_BIN and the
-# /var/run files are lowercase contracts shared with PF, rpcd and LuCI.
+# SVC_NAME is the service: /etc/init.d/qos-ex, its rc.d links (System ->
+# Startup), procd's name for it and the ifup hook 99-qos-ex. It was QoS-Ex
+# until 3.2.3.0 (an update takes that one out: _svc_old_drop). SCRIPT_NAME
+# names the /root copies (QoS-Ex.sh), the syslog tag and the reports. The UCI
+# package, nft tables, $QOS_EX_BIN and the /var/run files are lowercase
+# contracts shared with PF, rpcd and LuCI.
+SVC_NAME="qos-ex"
 QOS_EX_BIN="/usr/sbin/qos-ex.sh"
 UCI_CFG="qos-ex"
 # Voice (1:11) real-time floor in kbit: one call, for slow lines.
@@ -2981,7 +2985,7 @@ _nft_table() {
 # TRUE when procd owns the lifecycle and this call did not come from the init
 # script (which calls back with QOS_EX_SUPERVISED=1, so no recursion).
 _init_owns() {
-	[ "${QOS_EX_SUPERVISED:-0}" != "1" ] && [ -x "/etc/init.d/$SCRIPT_NAME" ]
+	[ "${QOS_EX_SUPERVISED:-0}" != "1" ] && [ -x "/etc/init.d/$SVC_NAME" ]
 }
 
 # What start() would run in tc and ip, as text, without running it (tc / ip
@@ -3106,7 +3110,7 @@ start() {
 	# When procd owns the service, start through the init script so the
 	# Ping Filter instance is registered.
 	if _init_owns; then
-		"/etc/init.d/$SCRIPT_NAME" start || return 1
+		"/etc/init.d/$SVC_NAME" start || return 1
 		# rc.common drops start_service's status; the start stamp is the result.
 		[ "$(uci -q get "$UCI_CFG.settings.enabled")" = "1" ] || return 0
 		[ -f /var/run/qos-ex-started ]
@@ -3222,7 +3226,7 @@ stop() {
 	# When procd owns the service, stop through the init script, or procd
 	# respawns the Ping Filter; it calls back with QOS_EX_SUPERVISED=1.
 	if _init_owns; then
-		"/etc/init.d/$SCRIPT_NAME" stop
+		"/etc/init.d/$SVC_NAME" stop
 		# rc.common drops stop_service's status (as start's): a stop that
 		# worked left neither the start stamp nor the partial marker.
 		[ ! -f /var/run/qos-ex-started ] && [ ! -f "$START_PART" ]
@@ -3295,7 +3299,7 @@ reload() {
 	if _init_owns && [ ! -f /var/run/qos-ex-started ]; then
 		case "$(uci -q get "$UCI_CFG.settings.enabled")" in
 			1|yes|on|true|enabled)
-				msg "not running - starting through /etc/init.d/$SCRIPT_NAME"
+				msg "not running - starting through /etc/init.d/$SVC_NAME"
 				start; return $? ;;
 		esac
 	fi
@@ -3673,8 +3677,8 @@ state() {
 	echo "ingress_qdisc=$st_ingress"
 	echo "ctinfo=$st_ctinfo"
 	echo "nft_table=$st_nft"
-	[ -f /etc/init.d/$SCRIPT_NAME ]             && echo "init=1"    || echo "init=0"
-	[ -f /etc/hotplug.d/iface/99-$SCRIPT_NAME ] && echo "hotplug=1" || echo "hotplug=0"
+	[ -f /etc/init.d/$SVC_NAME ]             && echo "init=1"    || echo "init=0"
+	[ -f /etc/hotplug.d/iface/99-$SVC_NAME ] && echo "hotplug=1" || echo "hotplug=0"
 	_state_uptime "$((_RUN | _pfo))"
 	echo "@@STATE_END@@"
 }
@@ -3694,13 +3698,13 @@ status() {
 		# -t: chain and set counts only, without every set element.
 		_nftout=$(nft -t list table inet "$nft_tbl" 2>/dev/null) && st_nft=1
 	fi
-	[ -f /etc/init.d/$SCRIPT_NAME ]             && st_init=1
-	[ -f /etc/hotplug.d/iface/99-$SCRIPT_NAME ] && st_hotplug=1
+	[ -f /etc/init.d/$SVC_NAME ]             && st_init=1
+	[ -f /etc/hotplug.d/iface/99-$SVC_NAME ] && st_hotplug=1
 
 	# Facts for both @@STATE@@ and the System Checks below.
 	local st_init_en=0 nft_chains=0 nft_sets=0 ifb_filters=0
 	if [ "$st_init" = 1 ]; then
-		_svc_enabled "$SCRIPT_NAME" && st_init_en=1
+		_svc_enabled "$SVC_NAME" && st_init_en=1
 	fi
 	if [ "$st_nft" = 1 ]; then
 		nft_chains=$(echo "$_nftout" | grep -c "chain ")
