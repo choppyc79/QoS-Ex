@@ -2352,7 +2352,7 @@ _as_fitq() {
 
 _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	local _hr _dn="" _up="" _src="" _v _q _w _oh _ll _lim="" _busy=0 _mgr _why _qsel _mx=0 _cm _st=0 _ln _ls
-	local _fcap="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo
+	local _fcap="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo _tn
 	# Line rates are the line's speed: the shaper takes Headroom off them.
 	_hr=$(uci -q get "$UCI_CFG.settings.bw_headroom")
 	_isnum "$_hr" && [ "$_hr" -ge 50 ] && [ "$_hr" -le 100 ] || _hr=90
@@ -2398,6 +2398,8 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	# queue the check found does not keep up.
 	_cpu="$AS_CORES cores${AS_MHZ:+ at $AS_MHZ MHz}"
 	[ "$AS_MHZ" = 0 ] && _cpu="$AS_CORES cores"
+	# The rating in the page's words: low-spec, mid-range, high-end.
+	case "$AS_TIER" in mid) _tn=mid-range ;; high) _tn=high-end ;; *) _tn="$AS_TIER-spec" ;; esac
 	_qsel=""; _w=""; _fw=""
 	[ "$_mx" -gt 0 ] && _as_fitq $((_mx * _hr / 100))
 	if [ -z "$_qsel" ]; then
@@ -2408,9 +2410,9 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 			*) case "$AS_TIER" in low) _qsel=htb ;; mid) _qsel=hfsc ;; *) _qsel=cake ;; esac ;;
 		esac
 		case "$_qsel" in
-			htb)  _w="$AS_TIER-spec router ($_cpu): HTB is the cheapest queue" ;;
-			hfsc) _w="$AS_TIER-spec router ($_cpu): HFSC is lighter than CAKE and has a real-time Gaming class" ;;
-			*)    _w="$AS_TIER-spec router ($_cpu): CAKE also shares the line fairly between devices" ;;
+			htb)  _w="$_tn router ($_cpu): HTB is the cheapest queue" ;;
+			hfsc) _w="$_tn router ($_cpu): HFSC is lighter than CAKE and has a real-time Gaming class" ;;
+			*)    _w="$_tn router ($_cpu): CAKE also shares the line fairly between devices" ;;
 		esac
 		# _mx: the faster line rate, 0 with none known.
 		_cm=$(_as_num cake_max_mbit 500)
@@ -2418,13 +2420,13 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 			case "$AS_ARCH" in
 				x86_64|i[3-6]86) ;;
 				*) _qsel=hfsc; _st=1
-				   _w="$AS_TIER-spec router ($_cpu) at $((_mx / 1000)) Mbit: above cake_max_mbit ($_cm) CAKE runs out of CPU - HFSC is lighter and keeps the real-time Gaming class" ;;
+				   _w="$_tn router ($_cpu) at $((_mx / 1000)) Mbit: above cake_max_mbit ($_cm) CAKE runs out of CPU - HFSC is lighter and keeps the real-time Gaming class" ;;
 			esac
 		fi
 		if [ "$_lim" = router ] && [ "$_st" = 0 ]; then
 			case "$_qsel" in
-				cake) _qsel=hfsc; _w="$AS_TIER-spec router ($_cpu): the speed test maxed a CPU core (${_busy}%) unshaped - HFSC is lighter than CAKE" ;;
-				hfsc) _qsel=htb;  _w="$AS_TIER-spec router ($_cpu): the speed test maxed a CPU core (${_busy}%) unshaped - HTB is lighter than HFSC" ;;
+				cake) _qsel=hfsc; _w="$_tn router ($_cpu): the speed test maxed a CPU core (${_busy}%) unshaped - HFSC is lighter than CAKE" ;;
+				hfsc) _qsel=htb;  _w="$_tn router ($_cpu): the speed test maxed a CPU core (${_busy}%) unshaped - HTB is lighter than HFSC" ;;
 			esac
 		fi
 		case "$_fstop$_qsel" in
@@ -2507,9 +2509,9 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 				_w="low-spec router: sfq costs less CPU than fq_codel"
 				if [ "${_q:-fq_codel}" = sfq ]; then _as_keep hfsc.default_qdisc "$_w"; else _as_sug hfsc.default_qdisc sfq "$_w"; fi
 			elif [ "${_q:-fq_codel}" = fq_codel ]; then
-				_as_keep hfsc.default_qdisc "$AS_TIER-spec router: fq_codel keeps latency lower than sfq"
+				_as_keep hfsc.default_qdisc "$_tn router: fq_codel keeps latency lower than sfq"
 			else
-				_as_sug hfsc.default_qdisc fq_codel "$AS_TIER-spec router: fq_codel keeps latency lower than sfq"
+				_as_sug hfsc.default_qdisc fq_codel "$_tn router: fq_codel keeps latency lower than sfq"
 			fi
 		fi
 		# Rule set: the rating's (rules_<tier>).
@@ -2519,7 +2521,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 			simple|advanced|adaptive) ;;
 			*) if [ "$AS_TIER" = low ]; then _w=simple; else _w=adaptive; fi ;;
 		esac
-		_why="$AS_TIER-spec router ($_cpu)"
+		_why="$_tn router ($_cpu)"
 		if [ "$_q" = "$_w" ]; then _as_keep settings.nft_mode "$_why"
 		else _as_sug settings.nft_mode "$_w" "$_why"; fi
 		# Where the download is shaped: on the LAN device as the traffic leaves
@@ -2533,17 +2535,17 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 			[ "$(uci -q get "$UCI_CFG.settings.lan")" = "$AS_LAN" ] || _as_sug settings.lan "$AS_LAN" "the LAN device"
 		elif [ "${_q:-wan}" = lan ]; then
 			if [ "$AS_TIER" = low ]; then _w="$AS_LAN_N LAN devices: the download shaped on one would miss the others"
-			else _w="$AS_TIER-spec router: the IFB off the WAN covers every LAN device"; fi
+			else _w="$_tn router: the IFB off the WAN covers every LAN device"; fi
 			_as_sug settings.download_on wan "$_w"
 		else
-			_as_keep settings.download_on "$AS_TIER-spec router: the IFB off the WAN covers every LAN device"
+			_as_keep settings.download_on "$_tn router: the IFB off the WAN covers every LAN device"
 		fi
 	fi
 	# Live pages: how often Stats and Flows poll the router (each poll runs
 	# tc and nft) until a browser picks its own.
 	_q=$(uci -q get "$UCI_CFG.settings.live_refresh")
 	if [ "$AS_TIER" = low ]; then _w=2; _why="low-spec router: every poll runs tc and nft"
-	else _w=1; _why="$AS_TIER-spec router"; fi
+	else _w=1; _why="$_tn router"; fi
 	if [ "${_q:-1}" = "$_w" ]; then _as_keep settings.live_refresh "$_why"
 	else _as_sug settings.live_refresh "$_w" "$_why"; fi
 	[ "$_lim" = router ] &&
@@ -2571,7 +2573,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 		if [ "$AS_TIER" = low ]; then
 			_as_sug pingfilter.lite 1 "low-spec router ($_cpu, $AS_MEM_MB MB): ping limit or radius, no gameplay grading or Ping Catch"
 		else
-			_as_sug pingfilter.lite 0 "$AS_TIER-spec router: the full Ping Filter"
+			_as_sug pingfilter.lite 0 "$_tn router: the full Ping Filter"
 		fi
 		_v=$(uci -q get "$UCI_CFG.pingfilter.max_servers")
 		[ "$AS_MEM_MB" -gt 0 ] && [ "$AS_MEM_MB" -le "$(_as_num low_ram_mb 128)" ] &&
