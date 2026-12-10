@@ -5,7 +5,20 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.6 · Ping Filter 2.1.0.9 · shaper 3.2.3.0**
+Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.0 · shaper 3.2.3.1**
+
+## LuCI app 1.4.1.7
+
+- Changed: Auto Setup shows the queue as **CAKE**, **HFSC** or **HTB**, as Setup does (it showed `cake → hfsc`).
+
+## Ping Filter 2.1.1.0
+
+- Fixed: **×** on a server, and **Clear cache**, now also clear what the handshake timing remembers about it. Before, the next connect to that server brought back its old lowest reading and connect count.
+
+## Shaper 3.2.3.1
+
+- Fixed: each stop wrote "Stopped" to the log twice.
+- Changed: Auto Setup's reasons call the router mid-range or high-end, as its page does (they said mid-spec or high-spec).
 
 ## LuCI app 1.4.1.6
 
