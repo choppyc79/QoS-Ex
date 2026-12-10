@@ -167,7 +167,9 @@ from the WAN type; to set them by hand:
 | VDSL (PTM) | Ethernet | 22 (30 with PPPoE) |
 | ADSL | ATM (ADSL) | 44 |
 
-Add 4 for a VLAN tag (not on ADSL).
+Add 4 for a VLAN tag (not on ADSL). Until Auto Setup or you set it, the
+overhead is 44: a few bytes off on most lines, well inside Headroom's
+margin.
 
 ### Pick the queue type and rule set
 
