@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.1.0.9"
+VERSION="2.1.1.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -981,6 +981,9 @@ pf_hs_listen() {
 			ni = split(ign, R, " "); for (i = 1; i <= ni; i++) { split(R[i], q, "-"); IL[i] = q[1] + 0; IH[i] = q[2] + 0 } }
 		function ignored(p,    i) { for (i = 1; i <= ni; i++) if (p >= IL[i] && p <= IH[i]) return 1; return 0 }
 		function beat() { if (s != hb) { print s > hbf; close(hbf); hb = s } }
+		# Forgotten (x on a server, Clear cache): a new token in .hsf-<server>
+		# or .hsf-all (_pf_hs_forget) drops what this listener holds for it.
+		function forgot(f, k,    z, r) { r = (getline z < f); close(f); if (r <= 0 || F[k] == z) return 0; F[k] = z; return 1 }
 		$2 != "[NEW]" && $2 != "[UPDATE]" && $2 != "[DESTROY]" { next }
 		{
 			# The stamp: "[seconds.microseconds]", six digits after the point.
@@ -1039,6 +1042,8 @@ pf_hs_listen() {
 			if (ms > 2000) next
 			# Under 2 ms is no round trip to a server: both events read at once.
 			if (ms < 2) next
+			if (forgot(dir "/.hsf-all", "*")) { split("", N); split("", M); split("", T); nd = 0 }
+			if (forgot(dir "/.hsf-" dst, dst) && (dst in N)) { delete N[dst]; delete M[dst]; delete T[dst]; nd-- }
 			if (!(dst in N) && ++nd > 2048) { split("", N); split("", M); split("", T); nd = 1 }
 			c = 0
 			if (!(dst in N) || st - T[dst] >= gap + 0) { N[dst]++; T[dst] = st; c = 1; if (N[dst] == 1) M[dst] = ms }
@@ -1060,6 +1065,13 @@ _pf_hs_stop() {
 	# shellcheck disable=SC2046
 	kill $(_pf_proc_table | _pf_pick kids "$PF_HS_PID") "$PF_HS_PID" 2>/dev/null
 	PF_HS_PID=""
+}
+
+# The listener keeps each server's lowest reading and connect count in
+# memory: tell it a server (or all) was forgotten. It reads the token at its
+# next reading for that server; a new listener starts with nothing held.
+_pf_hs_forget() {   # ip | all
+	{ date +%s.$$ > "$PF_RUN_DIR/.hsf-$1"; } 2>/dev/null
 }
 _pf_hs_tick() {
 	if [ "${PF_HS_RTT:-0}" != "1" ] || [ -z "$GAMING_IP4" ] || [ -f "$PF_RUN_DIR/.hs-bad" ]; then
@@ -1084,7 +1096,7 @@ _pf_hs_tick() {
 	fi
 	_pf_hs_stop
 	[ "$_n" -lt "${PF_HS_NEXT:-0}" ] 2>/dev/null && return 0
-	rm -f "$PF_RUN_DIR"/hs-* 2>/dev/null
+	rm -f "$PF_RUN_DIR"/hs-* "$PF_RUN_DIR"/.hsf-* 2>/dev/null
 	( _pf_title pf-handshake; pf_hs_listen ) </dev/null >/dev/null 2>&1 &
 	PF_HS_PID=$!; PF_HS_SRC=$_k; PF_HS_T=$_n
 	# A flow a device opened before this listener is not heard.
@@ -5930,7 +5942,8 @@ pf_clear_cache() {
 	_pf_keep_pinned_rows
 	rm -f "${PF_SERVERS_TSV}.bps" 2>/dev/null
 	pf_tele_clear all
-	rm -f "$PF_RUN_DIR"/rtt-* "$PF_RUN_DIR"/.rtt-* "$PF_RUN_DIR"/hs-* 2>/dev/null
+	rm -f "$PF_RUN_DIR"/rtt-* "$PF_RUN_DIR"/.rtt-* "$PF_RUN_DIR"/hs-* "$PF_RUN_DIR"/.hsf-* 2>/dev/null
+	_pf_hs_forget all
 	_pf_side_lock
 	if [ -f "$PF_GEO_CACHE" ]; then
 		awk -F'\t' -v pin=" $PF_WHITELIST $PF_BLACKLIST " \
@@ -6332,6 +6345,7 @@ pf_forget_ip() {
 	pf_cache_delete "$ip"
 	_pf_prefix_forget "$ip"
 	pf_forget_caches "$ip"
+	_pf_hs_forget "$ip"
 	rm -f "$PF_RUN_DIR/rtt-$ip" "$PF_RUN_DIR/.rtt-$ip" "$PF_RUN_DIR/hs-$ip" \
 	      "$PF_RUN_DIR/.due-$ip" 2>/dev/null
 	pf_persist_save 1
