@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.2.3.0"
+VERSION="3.2.3.1"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -795,8 +795,9 @@ _ifb_name() {
 #   ack_wire  = 52 + overhead      (IPv4 20 + TCP 20 + 12 bytes of options)
 #   data_wire = 1500 + overhead
 #   ratio     = share * 2 * data_wire / ack_wire
-# share = the part of the uplink given to ACKs: 60% (19x on PPPoE overhead
-# 44, 26x on ethernet 18), 90% with the ACK filter on (ACKs at 5% of upload).
+# share = the part of the uplink given to ACKs: 60% (20x at overhead 38,
+# Ethernet; 19x at 44, the default; 18x at 46, PPPoE), 90% with the ACK
+# filter on (ACKs at 5% of upload).
 _auto_bw_ratio() {
 	local _oh="${OVERHEAD:-44}" _share=60 _ack _data _r
 	_isnum "$_oh" || _oh=44
@@ -3286,7 +3287,6 @@ _stop_locked() {
 	fi
 	cleanup_nft
 	rm -f /var/run/qos-ex-started "$START_PART" 2>/dev/null
-	log "Stopped"
 	msg "Stopped"
 }
 
