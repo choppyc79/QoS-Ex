@@ -632,6 +632,13 @@ pingfilter() {
 			if [ -z "$lp" ]; then info "the handshake listener is not running now"
 			elif [ "$li" = "$(pfk ignore_ports)" ]; then pass "the handshake listener leaves out the Ignore UDP ports set now: ${li:-none} (2.1.0.4)"
 			else fail "the handshake listener leaves out older Ignore UDP ports: ${li:-none}; set now: $(pfk ignore_ports)"; fi
+			# 2.1.1.0: a server forgotten with x or Clear cache is forgotten by
+			# the listener too (its program reads the .hsf- token files).
+			if [ -n "$lp" ]; then
+				if { tr '\0' '\n' < "/proc/$lp/cmdline"; } 2>/dev/null | grep -q 'hsf-'; then
+					pass "the handshake listener drops a server forgotten with x or Clear cache (2.1.1.0)"
+				else fail "the handshake listener keeps a forgotten server's figure (a listener older than 2.1.1.0)"; fi
+			fi
 			# 2.1.0.5: a 32-bit conntrack 1.4.8 prints its event times with no
 			# usable fraction of a second (its 64-bit time to a 32-bit %ld): the
 			# Ping Filter then times no first exchange here (hs_bad=1) and keeps
@@ -749,7 +756,12 @@ test_burst() {
 test_restart() {
 	sec "TEST restart (shaping and Ping Filter off ~10 s)"
 	W=$(sv WAN) I=$(sv IFB) DLON=$(sv DLON)
+	t0=$(date '+%Y-%m-%d %H:%M:%S')
 	svc stop >/dev/null 2>&1; sleep 2
+	# 3.2.3.1: a stop writes one Stopped line to the log (it wrote two).
+	ns=$(awk -v t="$t0" '($1 " " $2) >= t && $NF == "Stopped" { n++ } END { print n + 0 }' /var/log/qos-ex.log 2>/dev/null)
+	if [ "$ns" = 1 ]; then pass "stopped: one Stopped line in the log (3.2.3.1)"
+	else fail "stopped: ${ns:-no} Stopped lines in the log for one stop"; fi
 	[ "$(shaper_tables)" = 0 ] && pass "stopped: no shaper table" || fail "stopped: $(shaper_tables) shaper table(s) left"
 	k=$(rootkind "$W"); case "$k" in cake|cake_mq|hfsc|htb) fail "stopped: $W still has a $k root" ;; *) pass "stopped: $W root back to ${k:-none}" ;; esac
 	if [ "$DLON" = lan ]; then
