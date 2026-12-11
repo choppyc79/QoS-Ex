@@ -266,8 +266,9 @@ Some cards show only when they are needed:
 
   Each item links to where it is fixed (**System → Status** or
   **Maintenance**).
-- **Installed copy is out of date** — a script in `/root` differs from the
-  copy QoS-Ex runs. Update from **System → Maintenance**.
+- **Installed copy is out of date** — on a 1.x script install, a script in
+  `/root` differs from the copy QoS-Ex runs. Update from **System →
+  Maintenance**.
 
 The other cards are always there:
 
@@ -787,16 +788,24 @@ alone while an update runs.
 
 ### Maintenance
 
-**Versions & updates** — the installed versions against the latest on
-GitHub: LuCI app, Ping Filter, shaper.
+**Versions & updates** — the installed versions against the latest in
+QoS-Ex's package feed for the branch: LuCI app, Ping Filter, shaper. Each
+version carries the package's build number (`-r430`): two test builds of a
+branch can differ only there. A part whose new version is on GitHub but not
+yet in the feed reads "not in the feed yet": the feed is built a few
+minutes after each change.
 
 - **Check now** looks again. **Check automatically** (on by default) looks
   at most once an hour, when QoS-Ex is opened.
-- **Update now** installs only the parts that changed, and keeps your
-  settings:
+- **Update now** updates the `qos-ex` package from the feed and keeps
+  your settings. Only what changed restarts:
   - an update of the shaper pauses shaping for a few seconds;
+  - an update of the Ping Filter restarts only the Ping Filter;
   - an update of the web app logs you out, and you log in again to load the
     new app.
+
+  A router still on the QoS-Ex 1.x script install is moved to the package
+  by its next update, with its settings.
 
   The update's output is on **System → Logs** (Update log). A failed check
   or update is written there with its reason, and the card links to it. Only
@@ -806,8 +815,8 @@ GitHub: LuCI app, Ping Filter, shaper.
   come from.
 - **Advanced → Update branch** — `main` (releases, the default) or `dev`
   (testing builds). When the branch picked is not the one installed, **Update
-  now** becomes **Switch to main** or **Switch to dev**, and installs that
-  branch's files, older or newer. A router whose branch was never picked
+  now** becomes **Switch to main** or **Switch to dev**, and installs the
+  package of that branch's feed, older or newer. A router whose branch was never picked
   stays on the branch it was installed from.
 
 **Diagnostics** — **Generate debug report**, then **Copy report**, **Copy
@@ -853,8 +862,9 @@ Server history is not in the file.
   `/etc/qos-ex/config.bak`. QoS-Ex then opens on **Auto Setup**. The
   settings Auto Setup picks are left empty for it to fill; **Manual setup**
   fills them with the defaults instead.
-- **Uninstall QoS-Ex** — removes the shaper, the Ping Filter, this app, the
-  settings, the saved server history and the scripts in `/root`. Installed
-  packages stay, and flow offloading goes back to how it was before QoS-Ex.
+- **Uninstall QoS-Ex** — removes the `qos-ex` package (the shaper, the
+  Ping Filter, this app), the settings, the saved server history, the
+  installer in `/root` and QoS-Ex's package feed. The packages QoS-Ex
+  needed stay, and flow offloading goes back to how it was before QoS-Ex.
   LuCI then logs you out; when you log back in, QoS-Ex is gone from the
   menu.
