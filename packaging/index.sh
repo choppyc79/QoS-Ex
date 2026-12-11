@@ -25,8 +25,10 @@ if ls ./*.ipk >/dev/null 2>&1; then
 	gzip -9nc Packages > Packages.gz
 	"$B/usign" -S -m Packages -s "$UK"
 fi
-# versions.txt: "<package> <version>-r<build>" for each package, read by
-# the LuCI app's update check (no package-manager run on the router).
+# versions.txt: "qos-ex <release>-r<build>", then each module's version
+# with the same build ("qos-ex-shaper 3.3.0.0-r410", from the build's
+# modules.txt), read by the installer and the LuCI app's update check (no
+# package-manager run on the router).
 for f in ./*.apk ./*.ipk; do
 	[ -f "$f" ] || continue
 	b=${f#./}
@@ -35,6 +37,8 @@ for f in ./*.apk ./*.ipk; do
 	*.ipk) b=${b%_*.ipk}; v=${b##*_}; b=${b%_*} ;;
 	esac
 	echo "$b $v"
+	[ "$b" = qos-ex ] && [ -f modules.txt ] &&
+		awk -v r="${v##*-}" 'NF == 2 { print $1, $2 "-" r }' modules.txt
 done | sort > versions.txt
 ls -l
 cat versions.txt
