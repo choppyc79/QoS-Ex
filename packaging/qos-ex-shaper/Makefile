@@ -45,6 +45,10 @@ define Package/qos-ex-shaper/install
 	sh $(QX)/QoS-Ex.sh stage $(1)
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/90-qos-ex $(1)/etc/uci-defaults/90-qos-ex
+	# Back after a sysupgrade: the hook, and what the flash keeps for it.
+	$(INSTALL_BIN) ./files/99-qos-ex-reinstall $(1)/etc/uci-defaults/99-qos-ex-reinstall
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) ./files/keep $(1)/lib/upgrade/keep.d/qos-ex
 endef
 
 $(eval $(call BuildPackage,qos-ex-shaper))
