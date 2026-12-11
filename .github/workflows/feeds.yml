@@ -33,7 +33,7 @@ jobs:
         branch: [main, dev, v2]
         fmt: [apk, opkg]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.branch }}
           fetch-depth: 0
@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential gawk gettext libncurses-dev python3 python3-setuptools rsync unzip zstd file
       - if: steps.has.outputs.build == '1'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/sdk-dl
           key: openwrt-sdk-${{ steps.sdk.outputs.rel }}
@@ -58,7 +58,7 @@ jobs:
       - if: steps.has.outputs.build == '1'
         run: sh packaging/build.sh ~/sdk out "$(git rev-list --count HEAD)"
       - if: steps.has.outputs.build == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: feed-${{ matrix.branch }}-${{ matrix.fmt }}
           path: |
@@ -79,8 +79,8 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: feed-*
           path: art
@@ -92,7 +92,7 @@ jobs:
             b=${d#art/feed-}; fmt=${b##*-}; b=${b%-*}
             mkdir -p "site/$b/$fmt"; cp "$d"/* "site/$b/$fmt/"
           done
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/sdk-dl
           key: openwrt-sdk-${{ env.SDK_APK }}
@@ -119,8 +119,8 @@ jobs:
             echo '</ul>'
           } > site/index.html
           find site -type f | sort
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
