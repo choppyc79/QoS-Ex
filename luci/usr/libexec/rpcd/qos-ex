@@ -784,17 +784,19 @@ EOL
 				echo "$(date '+%Y-%m-%d %H:%M:%S') update started from the Maintenance tab (branch $_br, QoS-Ex-install.sh fetched: $_src)" > "$_lg"
 				# QoS-Ex-install.sh logs its own result and reason. The line added
 				# here covers an installer that died without saying why.
-				# A reinstalled LuCI app leaves /var/run/qos-ex-logout: the
-				# sessions end 8 s after @@RC=, once the page has shown the end.
+				# An app installer older than 1.4.1.8 leaves /var/run/qos-ex-logout
+				# (a newer one ends its own sessions): the sessions of @@RC= end
+				# 8 s after it, once the page has shown the end. A login made
+				# after it, on the login page the page then opens, stays.
 				_ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
 				$_ss sh -c 'echo $$ > "$2"; rm -f /var/run/qos-ex-logout
 					QOS_EX_KEEP_SESSIONS=1 sh "$1/QoS-Ex-install.sh" -b "$3" 7>&-; rc=$?
 					[ "$rc" = 0 ] || { echo "$(date "+%Y-%m-%d %H:%M:%S") [ERR ] update: FAILED (exit $rc) - full output in /var/log/qos-ex-update.log (System > Maintenance)" >> /var/log/qos-ex.log; logger -t QoS-Ex "update: FAILED (exit $rc) - see /var/log/qos-ex-update.log"; }
 					echo "@@RC=$rc"; rm -rf "$1"
 					if [ -e /var/run/qos-ex-logout ]; then
+						s=$(ubus call session list 2>/dev/null | sed -n "s/.*\"ubus_rpc_session\": *\"\([0-9a-f]\{32\}\)\".*/\1/p")
 						rm -f /var/run/qos-ex-logout; sleep 8
-						ubus call session list 2>/dev/null | sed -n "s/.*\"ubus_rpc_session\": *\"\([0-9a-f]\{32\}\)\".*/\1/p" |
-						while read -r sid; do
+						for sid in $s; do
 							[ "$sid" = 00000000000000000000000000000000 ] ||
 								ubus call session destroy "{\"ubus_rpc_session\":\"$sid\"}" >/dev/null 2>&1
 						done

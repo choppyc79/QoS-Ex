@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.1.1.0"
+VERSION="2.1.1.2"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -53,6 +53,7 @@ PF_SYSCTL="/etc/sysctl.d/90-qos-ex-pf.conf"
 # One name for the conntrack table: the daemon's per-tick pass and the
 # one-off readers agree.
 PF_CT_PROC="${PF_CT_PROC:-/proc/net/nf_conntrack}"
+PF_CT_ACCT="${PF_CT_ACCT:-/proc/sys/net/netfilter/nf_conntrack_acct}"
 PF_CT_TOT="$PF_RUN_DIR/.ct.tot"
 PF_CT_DST="$PF_RUN_DIR/.ct.dst"
 
@@ -733,15 +734,14 @@ _pf_catch_on() {
 #     while the estimate is under it (server think time, one slow connect:
 #     a server blocked on it is never timed again), nor while there is no
 #     estimate yet and one can still come ($8 = the server: its location
-#     is still to come, _pf_geo_nofix) and it is not being played (in
-#     session it is taken and the guard keeps it in); with Ping Catch one
-#     over the catch from one connect is never taken: the server stays out
-#     of the game (held, or blocked on an estimate over the catch) until a
-#     second connect confirms it or a lower reading lets it in; with no
-#     limit (watch only, pure distance) only one far over the estimate (over
-#     hs_sus_x times it plus hs_sus_ms) is not -- the first reply of a flow
-#     that is not a handshake (telemetry, a late matchmaking answer) reads
-#     seconds. A second connect lands either;
+#     is still to come, _pf_geo_nofix), being played or not; with Ping
+#     Catch one over the catch from one connect is never taken: the server
+#     stays out of the game (held, or blocked on an estimate over the
+#     catch) until a second connect confirms it or a lower reading lets it
+#     in; with no limit (watch only, pure distance) only one far over the
+#     estimate (over hs_sus_x times it plus hs_sus_ms) is not -- the first
+#     reply of a flow that is not a handshake (telemetry, a late
+#     matchmaking answer) reads seconds. A second connect lands either;
 #   - an own figure (ICMP or handshake): only a LOWER reading is taken, so
 #     one over the limit never replaces one under it; the same handshake low
 #     timed on more connects updates the count;
@@ -786,7 +786,7 @@ _pf_fold() {
 		return 1
 	elif [ "$s" = real ] && [ "$n" -lt 2 ] && [ "$_LIM" -gt 0 ] && [ "$m" -gt "$_LIM" ] \
 	   && ! [ "$om" -gt 0 ] 2>/dev/null \
-	   && [ -n "$8" ] && ! _pf_geo_nofix "$8" && ! _pf_in_session "$8"; then
+	   && [ -n "$8" ] && ! _pf_geo_nofix "$8"; then
 		return 1
 	fi
 	_F_MS=$m; _F_SRC=$s; _F_N=0
@@ -853,18 +853,18 @@ _pf_reading() {
 # server is IN SESSION stays allowed and is marked due ($PF_RUN_DIR/.due-<ip>);
 # once the session is over pf_due_apply grades it again, blocked then only
 # if still over. In session (_pf_sess_tick, from the daemon's conntrack
-# snapshot): its reply packets reached conn_min_pps, then any reply packet
-# keeps it in, and it ends match_end_wait s after the last one; a server
-# first seen while another server of the same device was at game rate in
-# the last 5 s (a relay or host handoff) is in session from its first
-# packet, and its first verdict is guarded too (_pf_decide). With Ping
-# Catch neither holds for a server the game was not let through to (held
-# in neither set, _pf_let_in): a new server there gets in on its own ping
-# only, a handoff too. .play-<ip> = the last packet of a server in
-# session. tmpfs: kept over a daemon restart, gone at boot, disable, Clear
-# cache, New game and forget. A change the user makes from the live
-# controls (mode, limit, radius, Ping Catch, presets, Re-check cache) runs
-# with PF_USER_NOW=1 and lands at once.
+# snapshot): its OWN reply packets reached conn_min_pps, then any reply
+# packet keeps it in, and it ends match_end_wait s after the last one. So
+# a new server is judged on its own figures, also straight after another
+# game or when a match moves server: until 2.1.1.2 one first seen within
+# 5 s of another server of the device at game rate (a handoff) was in
+# session from its first packet and let in on trust. With Ping Catch only
+# a server the game was let through to (_pf_let_in) is kept.
+# .play-<ip> = the last packet of a server in session. tmpfs: kept over a
+# daemon restart, gone at boot, disable, Clear cache, New game and forget.
+# A change the user makes from the live controls (mode, limit, radius,
+# Ping Catch, presets, Re-check cache) runs with PF_USER_NOW=1 and lands
+# at once.
 _pf_in_session() {
 	local t=""
 	[ -f "$PF_RUN_DIR/.play-$1" ] && read -r t < "$PF_RUN_DIR/.play-$1" 2>/dev/null
@@ -883,10 +883,10 @@ _pf_defer() {
 # One awk per daemon loop over this tick's snapshot (game-port UDP rows of
 # $PF_CT_DST). $PF_RUN_DIR/.sess, one line per server: ip reply-packets
 # epoch last-at-game-rate last-packet-in-session (0 = not in session)
-# device. A handoff is per device; only a server that reached game rate
-# itself is kept in by a stray packet. A stamp gone (forget, evict) ends
-# its session; the stamp of a server gone from the snapshot and out of
-# session is removed.
+# device. A server enters at game rate of its own (a new one has no rate
+# yet: no handoff), and only one that reached it is kept in by a stray
+# packet. A stamp gone (forget, evict) ends its session; the stamp of a
+# server gone from the snapshot and out of session is removed.
 _pf_sess_tick() {   # now
 	[ "${PF_CT_FRESH:-0}" = 1 ] || return 0
 	local f="$PF_RUN_DIR/.sess" gone
@@ -897,7 +897,6 @@ _pf_sess_tick() {   # now
 			while ((getline l < sf) > 0) {
 				split(l, a, "\t"); P[a[1]] = a[2]; T[a[1]] = a[3]; G[a[1]] = a[4]; S[a[1]] = a[5]; D[a[1]] = a[6]
 				if (a[5] + 0) { o = dir "/.play-" a[1]; if ((getline x < o) <= 0) { S[a[1]] = 0; G[a[1]] = 0 }; close(o) }
-				if (now - G[a[1]] <= 5) H[a[6]] = 1
 			}
 			close(sf)
 		}
@@ -911,7 +910,7 @@ _pf_sess_tick() {   # now
 					dt = now - T[ip]; if (dt < 1) dt = 1
 					if (d / dt >= cmp + 0) { G[ip] = now; s = now }
 					else if (d > 0 && s && G[ip] + 0 > 0) s = now
-				} else if (H[D[ip]]) s = now
+				}
 				if (s == now) { o = dir "/.play-" ip; print now > o; close(o) }
 				printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", ip, C[ip], now, G[ip], s, D[ip] > out
 			}
@@ -3122,11 +3121,19 @@ pf_geo_cache_prune() {
 #               P2P host) is keyed on the remote too.
 # PF_CT_FRESH=1 says the files are this tick's; a CLI verb reads the table
 # itself.
+# Only the lines that name a device as a source reach the awk (the device
+# opened the flow, or the remote did and the device answers): a fixed-string
+# grep costs far less than the awk's split of every line (2.1.1.1). With no
+# such line the awk cannot see whether accounting is on: the sysctl says.
 _pf_ct_snap() {
 	PF_CT_FRESH=0
 	[ -r "$PF_CT_PROC" ] || return 0
-	[ -n "$GAMING_IP4$GAMING_IP6" ] || return 0
-	awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" '
+	local _g _a=1
+	set --
+	for _g in $GAMING_IP4 $GAMING_IP6; do set -- "$@" -e "src=$_g "; done
+	[ $# -gt 0 ] || return 0
+	{ read -r _a < "$PF_CT_ACCT"; } 2>/dev/null
+	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" '
 	BEGIN { n = split(gips, A, /[ \t]+/); for (i = 1; i <= n; i++) if (A[i] != "") G[A[i]] = 1
 		ni = split(ign, R, " "); for (i = 1; i <= ni; i++) { split(R[i], q, "-"); IL[i] = q[1] + 0; IH[i] = q[2] + 0 } }
 	function game(p, a,    i) {
@@ -3156,8 +3163,8 @@ _pf_ct_snap() {
 		# printed a frozen negative byte count.
 		if (dst != "") printf "%s\t%s\t%.0f\t%.0f\t%d\n", dst, src, (np >= 2 ? p2 : p1), b2, game(dport, dst)
 	}
-	END { if (!acct && NR > 0) print "-1 -1" > tot; else print udp + 0, all + 0 > tot }
-	' "$PF_CT_PROC" > "$PF_CT_DST.$$" 2>/dev/null || return 0
+	END { if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot }
+	' > "$PF_CT_DST.$$" 2>/dev/null || return 0
 	mv "$PF_CT_DST.$$" "$PF_CT_DST" 2>/dev/null && mv "$PF_CT_TOT.$$" "$PF_CT_TOT" 2>/dev/null && PF_CT_FRESH=1
 	return 0
 }
@@ -4252,11 +4259,11 @@ _pf_classify() {
 # are decided here, so the rules are written once:
 #   - a pin keeps its list state (its figure is still recorded);
 #   - with keep = 1 an allow the figure would block stays allowed while the
-#     server is in session, and is blocked after it (_pf_defer); so does a
-#     new row in session (a handoff) where its mode lets a server with no
-#     figure in; a change the user makes from the live controls
-#     (PF_USER_NOW=1) is not kept; with Ping Catch only a server the game
-#     was let through to is kept (_pf_let_in), a new row never;
+#     server is in session, and is blocked after it (_pf_defer); a new row
+#     never (no handoff: it is judged on its own figures); a change the
+#     user makes from the live controls (PF_USER_NOW=1) is not kept; with
+#     Ping Catch only a server the game was let through to is kept
+#     (_pf_let_in);
 #   - otherwise the figure decides.
 # _pf_decide <ip> <old state> <ping> <src> <lat> <lon> <country> <connects>
 # <keep>: the state into _V, and _VW = 1 for an allow that waits for the
@@ -4268,12 +4275,7 @@ _pf_decide() {
 	_pf_classify "$3" "$5" "$6" "$4" "$1" "$7" "$8"; _V=$_CL; _VW=$_CLW
 	# While a mode is tried nothing is blocked: the verdict shows as it is.
 	[ "$_V" = blocked ] && [ "$9" = 1 ] && [ "${PF_USER_NOW:-0}" != 1 ] && [ "${PF_TRYING:-0}" != 1 ] || return 0
-	if [ -z "$2" ]; then
-		_pf_catch_on && return 0
-		_pf_in_session "$1" || return 0
-		_pf_classify -1 "$5" "$6" pending "$1" "$7" 0
-		[ "$_CL" = allowed ] || return 0
-	elif [ "$2" != allowed ] || { _pf_catch_on && ! _pf_let_in "$1"; }; then return 0; fi
+	if [ "$2" != allowed ] || { _pf_catch_on && ! _pf_let_in "$1"; }; then return 0; fi
 	_pf_defer "$1" && _V=allowed
 	return 0
 }
@@ -7281,13 +7283,12 @@ Either mode
   is put on the list as a prefix.
   A server being played is not cut: a block found while it is in session
   waits until $PF_MATCH_END_WAIT seconds after its last packet. In session:
-  its packets reached game rate (a flow it opened through a port forward
-  counts), or it is new while another server of the same device was at
-  game rate in the last 5 s (a handoff: its first verdict waits too). With
-  Ping Catch only a server the game was let through to is kept, and a new
-  one (a handoff too) gets in on its own ping only. ignore_ports never
-  count. A change from the live controls (mode, limit, radius, catch,
-  profile, Re-check cache) lands at once. With telemetry, a server is
+  its own packets reached game rate (a flow it opened through a port
+  forward counts). So a new server is judged on its own ping, also
+  straight after another game. With Ping Catch only a server the game was
+  let through to is kept. ignore_ports never count. A change from the live
+  controls (mode, limit, radius, catch, profile, Re-check cache) lands at
+  once. With telemetry, a server is
   graded on its play: at the end of a stretch with enough in-play
   readings its median becomes its figure. A stop or restart
   mid-match grades nothing.

@@ -302,9 +302,9 @@ return view.extend({
 		}
 		// The versions on this card are read once at load, so a finished
 		// update shows 100% and Update complete, then reloads the page, or
-		// opens the login page when the app was reinstalled (its job ends the
-		// sessions 8 s after the update). A failed one stays put and points
-		// to its log.
+		// opens the login page when the app was reinstalled (the sessions from
+		// before end 8 s after the update; a login made after it stays). A
+		// failed one stays put and points to its log.
 		var luciUpd = false;
 		function finish(msg, ok) {
 			var next = function() {

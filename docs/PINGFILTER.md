@@ -230,11 +230,12 @@ Ping Filter log on **System → Logs**.
    its own ping is graded. With a country list it is let in on its
    estimate: every new server is held there, so nothing could time it.
 5. **While you play on it**, Ping Filter's own re-grades never cut the
-   server: a block waits until 30 s after its last game packet. With Ping
-   Catch that covers only a server the game was let through to: a held one
-   is not being played, and a new one is judged on its own ping even
-   mid-match. The Dashboard and Map controls, **Always block**, **New game**
-   and **Clear cache** act at once.
+   server: a block waits until 30 s after its last game packet. A server
+   counts as played only once its own game traffic flows at game rate, so
+   a new one is judged on its own ping, also straight after another game
+   or when a match moves to another server. With Ping Catch only a server
+   the game was let through to is kept. The Dashboard and Map controls,
+   **Always block**, **New game** and **Clear cache** act at once.
 6. **Graded by playing**: when you stop playing on a server, the ping
    measured during play becomes its figure and it is graded again. A
    figure from the game's first exchange stays when it is at or under the

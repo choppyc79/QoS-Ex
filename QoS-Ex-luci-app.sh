@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.4.1.7"
+VERSION="1.4.1.8"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="7ced254d38161a81fc3183fb8785a1585eaf9dc1657683fb596ff0cfccd5637c"
+LUCI_TAR_SHA="acb99eafd821c2e00490fc835bc178ecb5d5a3dacfcb7b5e3b1e559746ec85cb"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -141,20 +141,35 @@ flush_luci() {
 	# Network and opened a 404. Done through rpcd's own session
 	# object: the reload above stays (a restart would also 502 in-flight
 	# requests). The all-zero id is rpcd's anonymous session, never ours.
-	# An update from the Maintenance tab (QOS_EX_KEEP_SESSIONS=1) leaves
-	# that to its job, which logs out once the update has ended, so the page
-	# can follow it to the end.
+	ubus -t 5 wait_for session >/dev/null 2>&1
+	_sids=$(ubus call session list 2>/dev/null \
+		| sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]\{32\}\)".*/\1/p' \
+		| grep -vx 00000000000000000000000000000000)
+	# An update from the Maintenance tab (QOS_EX_KEEP_SESSIONS=1): its page
+	# follows the update to its end (@@RC= in the update log), then opens
+	# the login page. So the sessions listed now end 8 s after that end,
+	# and a login made on that page, not one of them, stays. Through
+	# 1.4.1.7 the update job ended every session 8 s on, a new login too,
+	# whose next click said "Session expired". Done here, not in the job,
+	# so the update that installs this already works so (the job is the
+	# old app's). Off every lock and pipe of the install; it stops waiting
+	# for the end after 300 s.
 	if [ "${QOS_EX_KEEP_SESSIONS:-0}" = 1 ] && [ "${1:-install}" = install ]; then
-		: > /var/run/qos-ex-logout
+		[ -n "$_sids" ] || return "$_fl"
+		_ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
+		# shellcheck disable=SC2016 # the helper's own script, expanded where it runs
+		$_ss sh -c 'i=0
+			while [ "$i" -lt 300 ] && ! grep -q "^@@RC=" /var/log/qos-ex-update.log 2>/dev/null; do
+				sleep 1; i=$((i + 1))
+			done
+			sleep 8
+			for sid in $1; do ubus call session destroy "{\"ubus_rpc_session\":\"$sid\"}"; done' \
+			qos-ex-logout "$_sids" </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
 		return "$_fl"
 	fi
-	ubus -t 5 wait_for session >/dev/null 2>&1
-	ubus call session list 2>/dev/null \
-		| sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]\{32\}\)".*/\1/p' \
-		| while read -r sid; do
-			[ "$sid" = "00000000000000000000000000000000" ] && continue
-			ubus call session destroy "{\"ubus_rpc_session\":\"$sid\"}" >/dev/null 2>&1
-		done
+	for sid in $_sids; do
+		ubus call session destroy "{\"ubus_rpc_session\":\"$sid\"}" >/dev/null 2>&1
+	done
 	return "$_fl"
 }
 

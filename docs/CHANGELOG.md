@@ -5,7 +5,21 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.0 · shaper 3.2.3.1**
+Current: **LuCI app 1.4.1.8 · Ping Filter 2.1.1.2 · shaper 3.2.3.1**
+
+## Ping Filter 2.1.1.2
+
+- Fixed: with a ping limit, a server first seen within 5 seconds of a server you were playing on was let in for its whole match, however far over the limit. After a match on a 56 ms server in Tel Aviv, the next one went to a server in Mumbai at 176 ms with an 85 ms limit, and it was blocked only when that match ended. A server now counts as played only once its own game traffic flows at game rate, so a new one is judged on its own ping at once, as with Ping Catch since 2.1.0.0.
+- Changed: a new server's first handshake over the limit, while it has no estimate yet, now waits for its location or a second connect in every case. Right after another game it used to count at once.
+- Not changed: a server the game is let through to is still kept until the game on it ends. If a game moves a match to a new server over the limit, the match is cut, as with Ping Catch.
+
+## LuCI app 1.4.1.8
+
+- Fixed: after an update from **System → Maintenance** that reinstalled the app, logging in again within a few seconds of the login page appearing did not last: about 8 s after the update every LuCI session was ended, the new one too, and the next click said **Session expired**. Now only the sessions from before the update end, and a login made after it stays. The update that installs this version already works this way.
+
+## Ping Filter 2.1.1.1
+
+- Changed: every pass of its loop (each second during a game) the Ping Filter now reads only the lines of its watched devices from the router's connection table, not every connection, and finds the same ones. On a busy network that costs far less: measured off the router with OpenWrt's own BusyBox, one read took about 21 ms at 1,000 connections and 31-44 ms at 4,000, where it took 280 ms and 1.1 s. On the dev branch, `sh /root/qos-ex-check.sh` shows the time it takes on your router.
 
 ## LuCI app 1.4.1.7
 
