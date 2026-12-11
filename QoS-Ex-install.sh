@@ -24,8 +24,8 @@ sh QoS-Ex-install.sh [-t TOKEN] [-b REF] [-n] [-a] [-r] [-h]
             fetch this installer and its manifest; the feed is public.
   -b REF    branch: main, dev or v2 (testing 2.0.0) (default: the update
             branch set on System -> Maintenance; unset, the branch
-            installed; else main). -b main or -b dev also makes it the
-            update branch.
+            installed; else main). -b with a branch also makes it the
+            update branch, so Update now in LuCI follows it.
   -n        check only: say what would be done, change nothing
   -a        reinstall all four packages
   -r        remove the QoS-Ex packages, keep the settings (and the feed,
@@ -37,7 +37,7 @@ EOF
 }
 
 REPO="choppyc79/QoS-Ex"
-FEED_BASE="https://choppyc79.github.io/QoS-Ex"
+FEED_BASE="${QOS_EX_FEED:-https://choppyc79.github.io/QoS-Ex}"
 REF=""
 DEST="/root"
 TOKEN_FILE="/etc/qos-ex/gh-token"
@@ -73,7 +73,12 @@ fi
 _ok()   { printf '  %sok%s  %s\n' "$_G" "$_0" "$*"; }
 _info() { printf '  %s..  %s%s\n' "$_D" "$*" "$_0"; }
 _warn() { printf '  %s!!%s  %s\n' "$_Y" "$_0" "$*"; }
-die() { printf '  %sXX%s  %s\n' "$_R" "$_0" "$*" >&2; _log "ERR " "FAILED - $*"; exit 1; }
+die() {
+	printf '  %sXX%s  %s\n' "$_R" "$_0" "$*" >&2; _log "ERR " "FAILED - $*"
+	# The feed line as it was, when the packages did not change.
+	[ -n "$FEED_FILE" ] && [ -z "$FEED_KEEP" ] && { cat "$TMP/.feed" > "$FEED_FILE"; } 2>/dev/null
+	exit 1
+}
 # VERSION= of a script (first 40 lines), empty if absent.
 _ver() { head -n 40 "$1" 2>/dev/null | sed -n 's/^VERSION="\([0-9][0-9.]*\)".*/\1/p' | head -n 1; }
 # "v1 -> v2"; the one version when there was none before, or the same.
@@ -119,6 +124,12 @@ _pm_run() {
 	grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2
 	return "$_rc"
 }
+# $1 URL -> $2 file (the feed's versions.txt).
+_fetch() {
+	{ [ -n "$HAVE_WGET" ] && wget -q -T 20 -O "$2" "$1" 2>/dev/null; } ||
+		{ [ -n "$HAVE_CURL" ] && curl -fsSL --connect-timeout 10 --max-time 60 -o "$2" "$1" 2>/dev/null; }
+}
+_autostart() { for _f in /etc/rc.d/S[0-9][0-9]qos-ex /etc/rc.d/S[0-9][0-9]QoS-Ex; do [ -e "$_f" ] && return 0; done; return 1; }
 # Installed version of package $1 with its build (3.3.0.0-r392: test
 # builds of a branch differ only there), empty if not installed.
 _pv() {
@@ -129,8 +140,12 @@ _pv() {
 }
 _pvs() { _vr=$(_pv qos-ex); _vl=$(_pv luci-app-qos-ex); _vp=$(_pv qos-ex-pf); _vs=$(_pv qos-ex-shaper); }
 
-# The feed's key and line for $REF. Our line only: other lines stay.
+# The feed's key and line for $REF. Our line only: other lines stay. The
+# file as it was is kept in $TMP: die() puts it back until FEED_KEEP is set
+# (the packages came from the new feed).
 _feed_set() {
+	case "$PM" in apk) FEED_FILE=/etc/apk/repositories.d/customfeeds.list ;; *) FEED_FILE=/etc/opkg/customfeeds.conf ;; esac
+	cat "$FEED_FILE" > "$TMP/.feed" 2>/dev/null || : > "$TMP/.feed"
 	case "$PM" in
 	apk)
 		mkdir -p "${APK_KEY_FILE%/*}" /etc/apk/repositories.d || return 1
@@ -223,7 +238,7 @@ main() {
 	# main. The LuCI app's update check takes the same one.
 	if [ -z "$REF" ]; then
 		REF=$(uci -q get qos-ex.settings.update_branch 2>/dev/null)
-		case "$REF" in main|dev) ;; *)
+		case "$REF" in main|dev|v2) ;; *)
 			REF=""; [ -r /etc/qos-ex/installed-ref ] && read -r REF < /etc/qos-ex/installed-ref
 			case "$REF" in dev|v2) ;; *) REF=main ;; esac ;;
 		esac
@@ -357,12 +372,38 @@ main() {
 		_pm_run "installed from the feed" "$ADD" qos-ex || die "install failed - see the lines above" ;;
 	upgrade)
 		_os=$_vs; _op=$_vp; _ol=$_vl; _or=$_vr
+		_iref=""; [ -r /etc/qos-ex/installed-ref ] && read -r _iref < /etc/qos-ex/installed-ref
 		# shellcheck disable=SC2086  # one word per package
 		if [ "$ALL" = 1 ]; then
 			case "$PM" in
 			apk)  _pm_run "reinstalled" fix -r $PKGS ;;
 			opkg) _pm_run "reinstalled" install --force-reinstall $PKGS ;;
 			esac || die "reinstall failed - see the lines above"
+		elif [ -n "$_iref" ] && [ "$_iref" != "$REF" ]; then
+			# Another branch: its feed's versions, older or newer. apk takes
+			# them pinned (name=version: only these four move), then unpinned
+			# so later upgrades follow; opkg cannot go back a version, so its
+			# four are removed (settings stay) and installed from the feed.
+			_fetch "$_feed/versions.txt" "$TMP/versions.txt" ||
+				die "could not read $_feed/versions.txt - nothing changed; try again"
+			case "$PM" in
+			apk)
+				_pin=""
+				for p in $PKGS; do
+					_v=$(awk -v p="$p" '$1 == p { print $2; exit }' "$TMP/versions.txt")
+					[ -n "$_v" ] || die "the $REF feed has no $p - nothing changed"
+					_pin="$_pin $p=$_v"
+				done
+				_pm_run "switched $_iref -> $REF" add $_pin || die "switch failed - see the lines above"
+				_pm_run "following the $REF feed" add $PKGS || die "switch failed - see the lines above" ;;
+			opkg)
+				_auto=0; _autostart && _auto=1
+				_pm_run "removed the $_iref packages (settings kept)" remove $PKGS ||
+					die "switch failed - see the lines above"
+				_pm_run "installed from the $REF feed" install qos-ex ||
+					die "install from the $REF feed failed - settings are kept: run sh /root/QoS-Ex-install.sh again"
+				[ "$_auto" = 1 ] || _svc disable ;;
+			esac
 		else
 			# Our packages only: never the router's own (apk add -u would
 			# upgrade their dependencies too).
@@ -372,8 +413,7 @@ main() {
 	move)
 		_os=$(_ver /usr/sbin/qos-ex.sh); _op=$(_ver /usr/sbin/qos-ex-pf.sh)
 		_ol=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' /www/luci-static/resources/qos-ex/qos-ex.css 2>/dev/null)
-		_auto=0
-		for _f in /etc/rc.d/S[0-9][0-9]qos-ex /etc/rc.d/S[0-9][0-9]QoS-Ex; do [ -e "$_f" ] && _auto=1; done
+		_auto=0; _autostart && _auto=1
 		_info "moving the 1.x script install to the packages (settings and Ping Filter lists kept)"
 		for _s in qos-ex QoS-Ex; do
 			[ -x /etc/init.d/$_s ] && /etc/init.d/$_s stop >/dev/null 2>&1 </dev/null 8>&-
@@ -396,6 +436,7 @@ main() {
 		[ "$_auto" = 1 ] || _svc disable ;;
 	esac
 
+	FEED_KEEP=1
 	# Running as before: the packages start the service; one that was off
 	# stays off (a fresh install starts only when set up and enabled).
 	[ "$MODE" != fresh ] && [ "$_was" = 0 ] && _svc stop
@@ -426,7 +467,7 @@ main() {
 }
 
 # What is installed came from $REF: the Maintenance tab reads it to tell a
-# branch switch from an update. A branch (main, dev) is also the one
+# branch switch from an update. A branch (main, dev, v2) is also the one
 # updates follow from now on, as if picked on System -> Maintenance.
 # The release the manifest names is what the banner shows beside the name.
 _ref_done() {
@@ -435,7 +476,7 @@ _ref_done() {
 	_rel=$(sed -n '1s/.* release=\([0-9][0-9.]*\).*/\1/p' "$TMP/SHA256SUMS" 2>/dev/null)
 	if [ -n "$_rel" ]; then echo "$_rel" > /etc/qos-ex/installed-release 2>/dev/null
 	else rm -f /etc/qos-ex/installed-release 2>/dev/null; fi
-	case "$REF" in main|dev)
+	case "$REF" in main|dev|v2)
 		[ -f /etc/config/qos-ex ] && [ "$(uci -q get qos-ex.settings.update_branch)" != "$REF" ] &&
 			uci -q set qos-ex.settings.update_branch="$REF" && uci -q commit qos-ex ;;
 	esac
