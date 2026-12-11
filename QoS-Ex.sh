@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.2.3.1"
+VERSION="3.3.0.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -5094,6 +5094,8 @@ case "${1:-help}" in
 		;;
 	install)   _lib_install fetch && install_all ;;
 	install_uci) _lib_install && install_uci ;;
+	stage)     _lib_install && stage_files "${2:-}" ;;
+	pkg_setup) _lib_install && pkg_setup ;;
 	migrate)   load_config || exit 1; _lib_install && uci_migrate ;;
 	install_hotplug)   _lib_install && install_hotplug ;;
 	remove_hotplug)    _lib_install && remove_hotplug ;;
@@ -5141,6 +5143,7 @@ Commands:
   install_hotplug    Install the hotplug (ifup) hook only
   remove_hotplug     Remove the hotplug (ifup) hook only
   install_uci        Write the default config if there is none, else migrate
+  stage <folder>     Write the shaper's package files under <folder> (package builds)
   autosetup ...      Router check, line speed test and suggested settings
                      (qos-ex.sh autosetup for its commands)
 
