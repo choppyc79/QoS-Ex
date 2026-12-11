@@ -5095,7 +5095,7 @@ case "${1:-help}" in
 	install)   _lib_install fetch && install_all ;;
 	install_uci) _lib_install && install_uci ;;
 	stage)     _lib_install && stage_files "${2:-}" ;;
-	pkg_setup) _lib_install && pkg_setup ;;
+	pkg_setup) _lib_install && pkg_setup "${2:-}" ;;
 	pkg_remove) _lib_install && pkg_remove ;;
 	migrate)   load_config || exit 1; _lib_install && uci_migrate ;;
 	install_hotplug)   _lib_install && install_hotplug ;;
