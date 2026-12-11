@@ -5,7 +5,13 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.8 · Ping Filter 2.1.1.1 · shaper 3.2.3.1**
+Current: **LuCI app 1.4.1.8 · Ping Filter 2.1.1.2 · shaper 3.2.3.1**
+
+## Ping Filter 2.1.1.2
+
+- Fixed: with a ping limit, a server first seen within 5 seconds of a server you were playing on was let in for its whole match, however far over the limit. After a match on a 56 ms server in Tel Aviv, the next one went to a server in Mumbai at 176 ms with an 85 ms limit, and it was blocked only when that match ended. A server now counts as played only once its own game traffic flows at game rate, so a new one is judged on its own ping at once, as with Ping Catch since 2.1.0.0.
+- Changed: a new server's first handshake over the limit, while it has no estimate yet, now waits for its location or a second connect in every case. Right after another game it used to count at once.
+- Not changed: a server the game is let through to is still kept until the game on it ends. If a game moves a match to a new server over the limit, the match is cut, as with Ping Catch.
 
 ## LuCI app 1.4.1.8
 
