@@ -119,11 +119,12 @@ _pm_run() {
 	grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2
 	return "$_rc"
 }
-# Installed version of package $1 (no -rN), empty if not installed.
+# Installed version of package $1 with its build (3.3.0.0-r392: test
+# builds of a branch differ only there), empty if not installed.
 _pv() {
 	case "$PM" in
-	apk)  apk info -v 2>/dev/null | sed -n "s/^$1-\([0-9][^-]*\)-r[0-9]*$/\1/p" | head -n 1 ;;
-	opkg) opkg list-installed 2>/dev/null | sed -n "s/^$1 - \([^-]*\)-r[0-9]*$/\1/p" | head -n 1 ;;
+	apk)  apk info -v 2>/dev/null | sed -n "s/^$1-\([0-9][^-]*-r[0-9]*\)$/\1/p" | head -n 1 ;;
+	opkg) opkg list-installed 2>/dev/null | sed -n "s/^$1 - \([0-9][^-]*-r[0-9]*\)$/\1/p" | head -n 1 ;;
 	esac
 }
 _pvs() { _vr=$(_pv qos-ex); _vl=$(_pv luci-app-qos-ex); _vp=$(_pv qos-ex-pf); _vs=$(_pv qos-ex-shaper); }
