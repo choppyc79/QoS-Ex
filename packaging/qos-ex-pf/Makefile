@@ -15,12 +15,16 @@ PKG_MAINTAINER:=Ash Clarke <clarkeaj@hotmail.co.uk>
 
 include $(INCLUDE_DIR)/package.mk
 
+# Outside packages go in EXTRA_DEPENDS (inside the Package define: the
+# SDK's defaults empty it before): written into the package as they are,
+# with no build order, so the SDK does not build them.
 define Package/qos-ex-pf
   SECTION:=net
   CATEGORY:=Network
   TITLE:=QoS-Ex Ping Filter (game server grading and blocking)
   URL:=https://github.com/choppyc79/QoS-Ex
-  DEPENDS:=+qos-ex-shaper +conntrack
+  DEPENDS:=+qos-ex-shaper
+  EXTRA_DEPENDS:=conntrack (>=0)
   PKGARCH:=all
 endef
 
