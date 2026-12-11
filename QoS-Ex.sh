@@ -5111,11 +5111,8 @@ case "${1:-help}" in
 $SCRIPT_NAME v$VERSION — QoS-Ex Unified Shaper (CAKE / HFSC / HTB)
 Usage: $0 {start|stop|restart|reload|enable|disable|status|stats|install|uninstall|version}
 
-Installed by running this script over SSH, or from the package (docs/BUILD.md).
-Keep all three scripts (QoS-Ex.sh, QoS-Ex-PF.sh, QoS-Ex-luci-app.sh),
-lib/install.sh and qos-ex-luci.tar.gz (the LuCI app's files) in /root:
-'sh QoS-Ex.sh install' pulls in the other two automatically;
-'sh /root/QoS-Ex-install.sh' fetches them all.
+QoS-Ex comes as the qos-ex package from its own feed:
+'sh /root/QoS-Ex-install.sh' updates it (docs/SETUP.md).
 
 Configuration lives in UCI: /etc/config/$UCI_CFG
 Edit directly, via 'uci set', or via the LuCI web app.
