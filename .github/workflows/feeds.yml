@@ -64,6 +64,7 @@ jobs:
           path: |
             out/*.apk
             out/*.ipk
+            out/modules.txt
           if-no-files-found: error
           retention-days: 3
 
