@@ -218,6 +218,21 @@ _keep_self() {
 	done
 	return 0
 }
+# The check script (a testing tool): kept as /root/qos-ex-check.sh on a
+# testing branch (dev, v2), from the same commit as the manifest; main
+# removes it. Not a package: it rides with this installer, as in 1.x.
+_check_script() {
+	_c="$DEST/qos-ex-check.sh"
+	_w=""; [ "$REF" != main ] && _w=$(awk '$2 == "qos-ex-check.sh" { print $1; exit }' "$TMP/SHA256SUMS")
+	if [ -z "$_w" ]; then rm -f "$_c"; return 0; fi
+	if _get qos-ex-check.sh "$TMP/qos-ex-check.sh" &&
+		[ "$(sha256sum "$TMP/qos-ex-check.sh" | cut -d' ' -f1)" = "$_w" ] &&
+		cp "$TMP/qos-ex-check.sh" "$_c.new" && chmod 755 "$_c.new" && mv -f "$_c.new" "$_c"; then
+		return 0
+	fi
+	rm -f "$_c.new"
+	_warn "the check script could not be fetched (${GET_ERR:-it does not match the manifest}) - run the installer again for it"
+}
 # The LuCI app changed: LuCI sessions end. Run from Maintenance (Update
 # now), the page's job ends them 8 s after it has shown the end; over SSH,
 # now.
@@ -472,7 +487,15 @@ main() {
 	# install starts the service; one that was off stays off (a fresh
 	# install starts only when set up and enabled).
 	[ "$MODE" != fresh ] && [ "$_was" = 0 ] && _svc stop
+	# The Ping Filter's jitter tap needs a tcpdump. The package cannot ask
+	# for one (tcpdump-mini or full tcpdump: OpenWrt has no "either" need),
+	# so as in 1.x the small one is added only when neither is there.
+	if ! command -v tcpdump >/dev/null 2>&1; then
+		_pm_run "tcpdump-mini added (the Ping Filter's jitter readings)" "$ADD" tcpdump-mini ||
+			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
+	fi
 	_keep_self
+	_check_script
 	_pvs; _mods
 	if [ -z "$_vr" ] || [ -z "$_vs" ] || [ -z "$_vp" ] || [ -z "$_vl" ]; then
 		die "QoS-Ex missing after the install - run sh /root/QoS-Ex-install.sh -a"
