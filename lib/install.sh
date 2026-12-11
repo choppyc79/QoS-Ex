@@ -1313,7 +1313,11 @@ install_fw4_include() {
 #   shaper (and the service file) -> the service, if it was running;
 #   Ping Filter alone             -> the Ping Filter, if it was running;
 #   LuCI app                      -> LuCI's caches and rpcd, no restart.
-# The sums are kept in QX_PARTS. $1 = pkg when run from the package's
+# The sums are kept in QX_PARTS, with the shaper's version: the next run
+# hands it to uci_migrate as _osh (the shaper being replaced), as
+# install_all does, so a setting moved once on an update moves on a package
+# update too. A move from a 1.x script install has none (every one-time move
+# up to shaper 3.2.3.1 ran there). $1 = pkg when run from the package's
 # postinst; empty at the first boot of an image (procd starts what is
 # enabled, and the ifup hook a line that comes up).
 QX_PARTS=/etc/qos-ex/pkg-parts
@@ -1326,7 +1330,8 @@ _part_sum() {
 	esac 2>/dev/null | sha256sum | cut -c1-16
 }
 pkg_setup() {
-	local init="/etc/init.d/$SVC_NAME" new=0 t old chg="" n v
+	local init="/etc/init.d/$SVC_NAME" new=0 t old chg="" n v _osh
+	_osh=$(sed -n 's/^version /v/p' "$QX_PARTS" 2>/dev/null)
 	_svc_old_drop && msg "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
 	install_uci
 	owut_remove add
@@ -1338,6 +1343,7 @@ pkg_setup() {
 	rm -f "$t" 2>/dev/null
 	old=$(cat "$QX_PARTS" 2>/dev/null)
 	mkdir -p "${QX_PARTS%/*}"
+	{ echo "version $VERSION"
 	for n in shaper pf luci; do
 		v=$(_part_sum $n); echo "$n $v"
 		case "
@@ -1345,7 +1351,7 @@ $old
 " in *"
 $n $v
 "*) ;; *) chg="$chg $n" ;; esac
-	done > "$QX_PARTS.new" && mv -f "$QX_PARTS.new" "$QX_PARTS"
+	done; } > "$QX_PARTS.new" && mv -f "$QX_PARTS.new" "$QX_PARTS"
 	[ "$new" = 1 ] && "$init" enable >/dev/null 2>&1
 	[ "$1" = pkg ] || return 0
 	case "$chg" in *luci*)
