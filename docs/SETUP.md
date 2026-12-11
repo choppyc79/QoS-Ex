@@ -310,10 +310,9 @@ router is online, with your settings.
 - **Attended Sysupgrade** (the page that builds a new image for you on
   OpenWrt's server): that server does not have QoS-Ex, so the build fails
   with *Impossible package selection*. Tick *Advanced* on that page, delete
-  `qos-ex`, `qos-ex-shaper`, `qos-ex-pf` and `luci-app-qos-ex` from the
-  package list, then build.
-- **owut** (the same, over SSH, OpenWrt 25.12): QoS-Ex already lists its
-  packages for owut to leave out (`option remove` in
+  `qos-ex` from the package list, then build.
+- **owut** (the same, over SSH, OpenWrt 25.12): QoS-Ex already lists itself
+  for owut to leave out (`option remove` in
   `/etc/config/attendedsysupgrade`), so `owut upgrade` works as it is.
 
 **Back up settings.** **System → Maintenance → Settings backup → Download
