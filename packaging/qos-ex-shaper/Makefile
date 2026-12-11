@@ -51,4 +51,13 @@ define Package/qos-ex-shaper/install
 	$(INSTALL_DATA) ./files/keep $(1)/lib/upgrade/keep.d/qos-ex
 endef
 
+# On removal (not an upgrade): QoS-Ex's names out of owut's build-list
+# removals. No exit here: the SDK joins this to its own prerm steps.
+define Package/qos-ex-shaper/prerm
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT}" ] && [ "$${PKG_UPGRADE}" != 1 ]; then
+	/usr/sbin/qos-ex.sh pkg_remove >/dev/null 2>&1
+fi
+endef
+
 $(eval $(call BuildPackage,qos-ex-shaper))
