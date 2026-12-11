@@ -1,10 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# QoS-Ex installer (2.x): QoS-Ex comes as packages from its own signed feed,
-# apk on OpenWrt 25.12, opkg on 24.10. This script adds the feed's key and
-# line for the branch, then installs or upgrades the packages with the
+# QoS-Ex installer (2.x): QoS-Ex comes as one package, qos-ex, from its own
+# signed feed, apk on OpenWrt 25.12, opkg on 24.10. This script adds the
+# feed's key and line for the branch, then installs or upgrades it with the
 # router's own package manager. A router still on the 1.x script install
-# is moved to the packages by itself: settings and Ping Filter lists stay.
+# (or on the four-package test builds of 2.0.0) is moved to it by itself:
+# settings and Ping Filter lists stay.
 # Safe to re-run; also works piped (wget ... | sh).
 # The result -- and why, when it fails -- goes to the QoS-Ex log
 # (/var/log/qos-ex.log, the app's Logs page) and to syslog.
@@ -27,8 +28,8 @@ sh QoS-Ex-install.sh [-t TOKEN] [-b REF] [-n] [-a] [-r] [-h]
             installed; else main). -b with a branch also makes it the
             update branch, so Update now in LuCI follows it.
   -n        check only: say what would be done, change nothing
-  -a        reinstall all four packages
-  -r        remove the QoS-Ex packages, keep the settings (and the feed,
+  -a        reinstall the package
+  -r        remove the QoS-Ex package, keep the settings (and the feed,
             so QoS-Ex can be put back from System -> Software). To go back
             to the 1.x script install after it, run that branch's line:
               wget -O- https://raw.githubusercontent.com/choppyc79/QoS-Ex/main/QoS-Ex-install.sh | sh
@@ -43,9 +44,11 @@ DEST="/root"
 TOKEN_FILE="/etc/qos-ex/gh-token"
 LOG="/var/log/qos-ex.log"
 SYSUP_CONF="/etc/sysupgrade.conf"
-# The packages: the meta package `qos-ex` (version = the release) pulls in
-# the three parts, each with its own version. Removed in this order.
-PKGS="qos-ex luci-app-qos-ex qos-ex-pf qos-ex-shaper"
+# The package (version = the release; the modules keep theirs in their
+# scripts), and the parts of the four-package test builds before it, in
+# the order they are removed.
+PKGS="qos-ex"
+OLD_PKGS="qos-ex luci-app-qos-ex qos-ex-pf qos-ex-shaper"
 # The feed's public keys. This installer is checked against the branch's
 # manifest (SHA256SUMS) before it runs, so the keys come with that check.
 APK_KEY_FILE="/etc/apk/keys/qos-ex.pem"
@@ -138,7 +141,15 @@ _pv() {
 	opkg) opkg list-installed 2>/dev/null | sed -n "s/^$1 - \([0-9][^-]*-r[0-9]*\)$/\1/p" | head -n 1 ;;
 	esac
 }
-_pvs() { _vr=$(_pv qos-ex); _vl=$(_pv luci-app-qos-ex); _vp=$(_pv qos-ex-pf); _vs=$(_pv qos-ex-shaper); }
+_pvs() { _vr=$(_pv qos-ex); _vparts=$(_pv qos-ex-shaper); }
+# The modules' versions, from their installed scripts; _lsum = the LuCI
+# app's stylesheet (its stamp moves with every build of the app).
+_css=/www/luci-static/resources/qos-ex/qos-ex.css
+_mods() {
+	_vs=$(_ver /usr/sbin/qos-ex.sh); _vp=$(_ver /usr/sbin/qos-ex-pf.sh)
+	_vl=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$_css" 2>/dev/null)
+	_lsum=$(sha256sum "$_css" 2>/dev/null | cut -c1-16)
+}
 
 # The feed's key and line for $REF. Our line only: other lines stay. The
 # file as it was is kept in $TMP: die() puts it back until FEED_KEEP is set
@@ -268,15 +279,15 @@ main() {
 	trap 'rm -rf "$TMP"' EXIT
 	trap 'exit 1' INT TERM
 
-	# -r: the packages go, settings, Ping Filter lists and the feed stay.
+	# -r: the package goes, settings, Ping Filter lists and the feed stay.
 	if [ "$REMOVE" = 1 ]; then
-		_pvs
-		[ -n "$_vs$_vp$_vl$_vr" ] || die "no QoS-Ex packages installed - nothing to remove"
-		_rm=""; for p in $PKGS; do [ -n "$(_pv "$p")" ] && _rm="$_rm $p"; done
+		_rm=""; for p in $OLD_PKGS; do [ -n "$(_pv "$p")" ] && _rm="$_rm $p"; done
+		case "$(_pv qos-ex)" in 3.*) _rm="" ;; esac
+		[ -n "$_rm" ] || die "no QoS-Ex package installed - nothing to remove"
 		[ "$NOINST" = 1 ] && { _info "check only (-n): would remove:$_rm"; exit 0; }
 		# shellcheck disable=SC2086  # one word per package
-		_pm_run "removed:$_rm" "$DEL" $_rm || die "removing the packages failed - see the lines above"
-		[ -n "$_vl" ] && _end_sessions
+		_pm_run "removed:$_rm" "$DEL" $_rm || die "removing the package failed - see the lines above"
+		_end_sessions
 		rm -f /etc/qos-ex/installed-ref /etc/qos-ex/installed-release 2>/dev/null
 		_ok "kept /etc/config/qos-ex and /etc/qos-ex (settings, Ping Filter lists) and the feed"
 		_log INFO "packages removed:$_rm - settings kept"
@@ -336,19 +347,23 @@ main() {
 		( umask 077; printf '%s\n' "$TOKEN" > "$TOKEN_FILE" ) && chmod 600 "$TOKEN_FILE"
 	fi
 
-	# What is here now: packages, the 1.x script install, or nothing. An
-	# own-firmware build of 1.x carries a package named qos-ex at the
-	# shaper's version (3.x): that is the script install too.
-	_pvs
+	# What is here now: the package, the four-package test builds of 2.0.0
+	# (split), the 1.x script install, or nothing. An own-firmware build of
+	# 1.x carries a package named qos-ex at the shaper's version (3.x): that
+	# is the script install too.
+	_pvs; _mods
 	_wrap=""; case "$_vr" in 3.*) _wrap=1; _vr="" ;; esac
-	if [ -n "$_vs" ]; then MODE=upgrade
+	if [ -n "$_vparts" ]; then MODE="split"
+	elif [ -n "$_vr" ]; then MODE=upgrade
 	elif [ -n "$_wrap" ] || [ -e /usr/sbin/qos-ex.sh ]; then MODE=move
 	else MODE=fresh; fi
+	_os=$_vs; _op=$_vp; _ol=$_vl; _or=$_vr; _olsum=$_lsum
 	_feed="$FEED_BASE/$REF/$PM"
 	if [ "$NOINST" = 1 ]; then
 		_info "check only (-n): $PM, feed $_feed, would $( case $MODE in
-			upgrade) echo "upgrade the QoS-Ex packages" ;;
-			move) echo "move the 1.x script install to the packages (settings kept)" ;;
+			upgrade) echo "upgrade the QoS-Ex package" ;;
+			split) echo "put the four QoS-Ex test packages together as one (settings kept)" ;;
+			move) echo "move the 1.x script install to the package (settings kept)" ;;
 			*) echo "install QoS-Ex" ;; esac)"
 		exit 0
 	fi
@@ -356,10 +371,14 @@ main() {
 	_feed_set || die "could not write the feed's key and line for $PM"
 	_ok "feed: $_feed (signed, key installed)"
 	"$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
-	# The feed must offer QoS-Ex before anything is changed.
-	case "$PM" in
-	apk)  "$PM" add -s qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
-	opkg) "$PM" install --noaction qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	# The feed must offer QoS-Ex before anything is changed. With the four
+	# test packages here a dry run would meet their files: the package is
+	# fetched instead (the feed and its signature).
+	case "$PM:$MODE" in
+	apk:split)  "$PM" fetch -o "$TMP" qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	opkg:split) ( cd "$TMP" && "$PM" download qos-ex ) > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	apk:*)  "$PM" add -s qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	opkg:*) "$PM" install --noaction qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
 	esac || {
 		grep -i 'qos.ex\|untrusted\|signature\|error' "$TMP/.upd" "$TMP/.sim" | tail -n 8 | sed 's/^[^:]*://; s/^/      /' >&2
 		die "the feed cannot install QoS-Ex now (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
@@ -370,20 +389,34 @@ main() {
 	case "$MODE" in
 	fresh)
 		_pm_run "installed from the feed" "$ADD" qos-ex || die "install failed - see the lines above" ;;
+	split)
+		# The four test packages out (their removal stops and disables the
+		# service; settings stay), the one package in.
+		_auto=0; _autostart && _auto=1
+		_rm=""; for p in $OLD_PKGS; do [ -n "$(_pv "$p")" ] && _rm="$_rm $p"; done
+		# shellcheck disable=SC2086  # one word per package
+		_pm_run "removed the four QoS-Ex test packages (settings kept)" "$DEL" $_rm ||
+			die "removing the four test packages failed - see the lines above"
+		_pm_run "installed from the feed" "$ADD" qos-ex ||
+			die "install from the feed failed - settings are kept: run sh /root/QoS-Ex-install.sh again"
+		[ "$_auto" = 1 ] || _svc disable ;;
 	upgrade)
-		_os=$_vs; _op=$_vp; _ol=$_vl; _or=$_vr
 		_iref=""; [ -r /etc/qos-ex/installed-ref ] && read -r _iref < /etc/qos-ex/installed-ref
 		# shellcheck disable=SC2086  # one word per package
 		if [ "$ALL" = 1 ]; then
+			# opkg reinstalls by removing first: the removal step takes the
+			# service out, the install puts it back enabled.
+			_auto=0; _autostart && _auto=1
 			case "$PM" in
 			apk)  _pm_run "reinstalled" fix -r $PKGS ;;
 			opkg) _pm_run "reinstalled" install --force-reinstall $PKGS ;;
 			esac || die "reinstall failed - see the lines above"
+			[ "$_auto" = 1 ] || _svc disable
 		elif [ -n "$_iref" ] && [ "$_iref" != "$REF" ]; then
-			# Another branch: its feed's versions, older or newer. apk takes
-			# them pinned (name=version: only these four move), then unpinned
-			# so later upgrades follow; opkg cannot go back a version, so its
-			# four are removed (settings stay) and installed from the feed.
+			# Another branch: its feed's build, older or newer. apk takes it
+			# pinned (name=version: only it moves), then unpinned so later
+			# upgrades follow; opkg cannot go back a version, so it is
+			# removed (settings stay) and installed from the feed.
 			_fetch "$_feed/versions.txt" "$TMP/versions.txt" ||
 				die "could not read $_feed/versions.txt - nothing changed; try again"
 			case "$PM" in
@@ -398,23 +431,21 @@ main() {
 				_pm_run "following the $REF feed" add $PKGS || die "switch failed - see the lines above" ;;
 			opkg)
 				_auto=0; _autostart && _auto=1
-				_pm_run "removed the $_iref packages (settings kept)" remove $PKGS ||
+				_pm_run "removed the $_iref package (settings kept)" remove $PKGS ||
 					die "switch failed - see the lines above"
 				_pm_run "installed from the $REF feed" install qos-ex ||
 					die "install from the $REF feed failed - settings are kept: run sh /root/QoS-Ex-install.sh again"
 				[ "$_auto" = 1 ] || _svc disable ;;
 			esac
 		else
-			# Our packages only: never the router's own (apk add -u would
-			# upgrade their dependencies too).
+			# Our package only: never the router's own (apk add -u would
+			# upgrade its dependencies too).
 			_pm_run "checked the feed for updates" upgrade $PKGS ||
 				die "upgrade failed - see the lines above"
 		fi ;;
 	move)
-		_os=$(_ver /usr/sbin/qos-ex.sh); _op=$(_ver /usr/sbin/qos-ex-pf.sh)
-		_ol=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' /www/luci-static/resources/qos-ex/qos-ex.css 2>/dev/null)
 		_auto=0; _autostart && _auto=1
-		_info "moving the 1.x script install to the packages (settings and Ping Filter lists kept)"
+		_info "moving the 1.x script install to the package (settings and Ping Filter lists kept)"
 		for _s in qos-ex QoS-Ex; do
 			[ -x /etc/init.d/$_s ] && /etc/init.d/$_s stop >/dev/null 2>&1 </dev/null 8>&-
 		done
@@ -437,29 +468,30 @@ main() {
 	esac
 
 	FEED_KEEP=1
-	# Running as before: the packages start the service; one that was off
-	# stays off (a fresh install starts only when set up and enabled).
+	# Running as before: an upgrade restarts only what changed, a new
+	# install starts the service; one that was off stays off (a fresh
+	# install starts only when set up and enabled).
 	[ "$MODE" != fresh ] && [ "$_was" = 0 ] && _svc stop
 	_keep_self
-	_pvs
-	if [ -z "$_vs" ] || [ -z "$_vp" ] || [ -z "$_vl" ]; then
-		die "QoS-Ex packages missing after the install - run sh /root/QoS-Ex-install.sh -a"
+	_pvs; _mods
+	if [ -z "$_vr" ] || [ -z "$_vs" ] || [ -z "$_vp" ] || [ -z "$_vl" ]; then
+		die "QoS-Ex missing after the install - run sh /root/QoS-Ex-install.sh -a"
 	fi
 	for _x in "LuCI app:$_ol:$_vl" "Ping Filter:$_op:$_vp" "shaper:$_os:$_vs"; do
 		_n=${_x%%:*}; _a=${_x#*:}; _a=${_a%%:*}; _b=${_x##*:}
 		if [ "$_a" = "$_b" ]; then _info "$_n v$_b unchanged"; else _ok "$_n $(_vv "$_a" "$_b")"; fi
 	done
-	[ "$_ol" != "$_vl" ] && _end_sessions
+	[ "$_olsum" != "$_lsum" ] && _end_sessions
 	_got="app v$_vl · PF v$_vp · shaper v$_vs"
-	if [ "$MODE" = upgrade ] && [ "$_os$_op$_ol" = "$_vs$_vp$_vl" ]; then
+	if [ "$MODE" = upgrade ] && [ "$_or" = "$_vr" ]; then
 		_ok "already up to date"
 		_log INFO "already up to date ($PM, $REF) - $_got"
 	else
-		case "$MODE" in fresh) _w=installed ;; move) _w="moved to the packages" ;; *) _w=updated ;; esac
+		case "$MODE" in fresh) _w=installed ;; move) _w="moved to the package" ;; split) _w="now one package" ;; *) _w=updated ;; esac
 		printf '%sQoS-Ex %s: %s%s\n' "$_G" "$_w" "$_got" "$_0"
 		[ "$MODE" = fresh ] && [ "$(uci -q get qos-ex.autosetup.done)" != 1 ] &&
 			echo "  Next: open LuCI -> Network -> QoS-Ex to run Auto Setup."
-		[ "$MODE" != fresh ] && [ "$_ol" != "$_vl" ] && echo "  Next: log in to LuCI again - the app was updated."
+		[ "$MODE" != fresh ] && [ "$_olsum" != "$_lsum" ] && echo "  Next: log in to LuCI again - the app was updated."
 		_log INFO "OK ($PM, $REF) - $_w: $_got"
 	fi
 	_ref_done
