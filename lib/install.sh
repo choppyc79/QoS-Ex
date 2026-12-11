@@ -1062,6 +1062,29 @@ install_summary() {
 	return 0
 }
 
+# The installed qos-ex package's version, empty if none (the package
+# database is read, no package manager run).
+_pkg_qx_ver() {
+	if [ -f /lib/apk/db/installed ]; then
+		awk '$0 == "P:qos-ex" { f = 1; next } f && /^V:/ { print substr($0, 3); exit } /^$/ { f = 0 }' /lib/apk/db/installed
+	elif [ -f /usr/lib/opkg/status ]; then
+		awk '$0 == "Package: qos-ex" { f = 1; next } f && /^Version: / { print $2; exit } /^$/ { f = 0 }' /usr/lib/opkg/status
+	fi
+}
+# The QoS-Ex feed's line and key (QoS-Ex-install.sh writes them); the
+# router's other feeds stay.
+_qx_feed_del() {
+	local f
+	for f in /etc/apk/repositories.d/customfeeds.list /etc/opkg/customfeeds.conf; do
+		[ -f "$f" ] || continue
+		grep -v -e '/QoS-Ex/[a-z0-9]*/apk/packages\.adb$' -e '^src/gz qos_ex ' "$f" > "$f.qx"
+		[ $? -le 1 ] && mv -f "$f.qx" "$f"
+		rm -f "$f.qx" 2>/dev/null
+	done
+	rm -f /etc/apk/keys/qos-ex.pem /etc/opkg/keys/567b40a06460019d 2>/dev/null
+	ui_ok "QoS-Ex package feed and key removed"
+}
+
 uninstall_all() {
 	local luci_sh self _keep=0 _st=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
@@ -1171,6 +1194,20 @@ uninstall_all() {
 	grep -q 'QoS-Ex shaper, install half' /root/lib/install.sh 2>/dev/null && rm -f /root/lib/install.sh
 	rmdir /root/lib 2>/dev/null
 	ui_ok "$QOS_EX_BIN and /root scripts removed"
+
+	# Installed as the qos-ex package (2.x): the package manager is told too,
+	# or it keeps listing qos-ex; then the feed's line and key go. Not the
+	# own-firmware 1.x package (named qos-ex at the shaper's version, 3.x):
+	# its own removal runs `uninstall keep`.
+	case "$(_pkg_qx_ver)" in
+	''|3.*) ;;
+	*)
+		if command -v apk >/dev/null 2>&1; then apk del qos-ex >/dev/null 2>&1
+		else opkg remove qos-ex >/dev/null 2>&1; fi
+		if [ -n "$(_pkg_qx_ver)" ]; then ui_warn "the qos-ex package is still listed - remove it on System -> Software"
+		else ui_ok "qos-ex package removed"; fi
+		_qx_feed_del ;;
+	esac
 
 	printf '%s%s removed%s\n' "$UI_G" "$DISPLAY_NAME" "$UI_0"
 	# Last act: delete the running script; nothing after this is guaranteed.
