@@ -669,6 +669,25 @@ pingfilter() {
 		else
 			info "handshake timing off (hs_rtt=$(pfk hs_rtt): Lite, or no conntrack tool)"
 		fi
+		# 2.1.1.1: the conntrack snapshot, taken every daemon loop (each second
+		# in a match), hands its awk only the lines of the watched devices. The
+		# Ping Filter's own function in a subshell, writing into this check's
+		# files: 10 reads, the time of one.
+		# shellcheck disable=SC1091,SC2034,SC2317 # the Ping Filter's code reads them
+		x=$(sed '/^case "\${1:-}" in$/,$d' "$PFB" > "$T/pf.lib"; . "$T/pf.lib"
+			RUN_LOG=""; _pf_warn_once() { :; }; _pf_warn_clear() { :; }
+			pf_load_config; PF_CT_DST="$T/ct.dst"; PF_CT_TOT="$T/ct.tot"
+			a=$(cs); i=0; while [ $i -lt 10 ]; do _pf_ct_snap; i=$((i + 1)); done
+			echo "$(($(cs) - a)) $PF_CT_FRESH")
+		n=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
+		# shellcheck disable=SC2016 # the code's own text, read literally
+		if [ "${x#* }" != 1 ]; then
+			info "conntrack snapshot not taken (no watched device with an address, or no conntrack table)"
+		elif grep -q 'grep -F "\$@" "\$PF_CT_PROC"' "$PFB"; then
+			pass "conntrack snapshot reads only the lines of the watched devices: $(lines "$T/ct.dst") row(s) from ${n:-?} entries, ${x%% *} ms a read (2.1.1.1)"
+		else
+			fail "conntrack snapshot reads every line (a Ping Filter older than 2.1.1.1): ${x%% *} ms a read, ${n:-?} entries"
+		fi
 	else
 		info "Ping Filter off"
 	fi
