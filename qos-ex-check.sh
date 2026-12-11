@@ -688,6 +688,29 @@ pingfilter() {
 		else
 			fail "conntrack snapshot reads every line (a Ping Filter older than 2.1.1.1): ${x%% *} ms a read, ${n:-?} entries"
 		fi
+		# 2.1.1.2: a server counts as played only once its own packets reach
+		# game rate, so one first seen while another server of the same
+		# device is played is judged on its own ping (no handoff). The Ping
+		# Filter's own session tick and verdict in a subshell, on made-up
+		# servers in this check's files: ping mode, an 85 ms limit, a new
+		# server at 176 ms a second after another one at game rate.
+		# shellcheck disable=SC1091,SC2034,SC2317 # the Ping Filter's code reads them
+		x=$(sed '/^case "\${1:-}" in$/,$d' "$PFB" > "$T/pf.lib"; . "$T/pf.lib"
+			RUN_LOG=""; _pf_warn_once() { :; }; _pf_warn_clear() { :; }
+			pf_load_config; PF_RUN_DIR="$T/hof"; PF_CT_DST="$T/hof/ct"; PF_CT_FRESH=1
+			PF_BLOCK_MODE=ping; PF_THRESHOLD_MS=85; PF_COUNTRIES=""; PF_TRYING=0; PF_USER_NOW=0
+			mkdir -p "$PF_RUN_DIR"; n=$(date +%s)
+			printf '192.0.2.10\t100\t%s\t%s\t%s\t10.0.0.9\n' $((n - 1)) $((n - 1)) $((n - 1)) > "$PF_RUN_DIR/.sess"
+			echo $((n - 1)) > "$PF_RUN_DIR/.play-192.0.2.10"
+			printf '192.0.2.10\t10.0.0.9\t150\t0\t1\n198.51.100.20\t10.0.0.9\t2\t0\t1\n' > "$PF_CT_DST"
+			_pf_sess_tick "$n"; _pf_decide 198.51.100.20 "" 176 real "" "" "" 1 1
+			p=no; [ -f "$PF_RUN_DIR/.play-198.51.100.20" ] && p=yes
+			echo "$_V $p")
+		if [ "$x" = "blocked no" ]; then
+			pass "a server new while another is played is judged on its own ping: 176 ms blocked at 85 (2.1.1.2)"
+		else
+			fail "a server new while another is played is let in on trust, kept for its match (a Ping Filter older than 2.1.1.2): ${x:-no answer}"
+		fi
 	else
 		info "Ping Filter off"
 	fi
