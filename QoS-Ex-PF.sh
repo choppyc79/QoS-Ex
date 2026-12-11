@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.1.1.2"
+VERSION="2.2.0.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -263,7 +263,8 @@ pf_filter_ips() {
 	echo "$_valid"
 }
 
-. /lib/functions.sh
+# Not for `stage`: it runs on a package build host, which has no OpenWrt.
+[ "${1:-}" = stage ] || . /lib/functions.sh
 
 # Narrow GAMING_IP4/6 to the pf_devices selection (exact entries, so CIDR
 # entries select cleanly). PF never monitors a device that is not a gaming
@@ -7208,7 +7209,7 @@ Usage: $0 {start|stop|restart|reload|status|servers|scan}
        $0 geo_check <ip>          # why a location lookup fails
        $0 {verify|nfterr|devices|dump|grades}
        $0 matchmaking             # TCP/443 flows of the gaming devices (JSON)
-       $0 {install|uninstall|version}
+       $0 {install|uninstall|version|stage <folder>}
 
 Devices
   Ping Filter watches the gaming devices ticked in Ping Filter -> Settings
@@ -7332,6 +7333,16 @@ install_self() {
 	return 0
 }
 
+# Its package files under a folder ($1, absolute), at package build time: the
+# script and the sysctl line install_self writes.
+stage_self() {
+	local r="$1"
+	case "$r" in /?*) ;; *) err "stage: give an absolute folder"; return 1 ;; esac
+	mkdir -p "$r${PF_BIN%/*}" "$r${PF_SYSCTL%/*}" &&
+	cp "$0" "$r$PF_BIN" && chmod 755 "$r$PF_BIN" &&
+	echo "net.netfilter.nf_conntrack_acct=1" > "$r$PF_SYSCTL" && chmod 644 "$r$PF_SYSCTL"
+}
+
 uninstall_self() {
 	pf_load_config
 	# Take the daemon out of procd first. Left registered, it is respawned 5 s
@@ -7363,7 +7374,7 @@ _pf_rundir_safe() {
 }
 
 case "${1:-}" in
-	install|uninstall|version) ;;
+	install|uninstall|version|stage) ;;
 	*) _pf_rundir_safe || { err "ping filter: $PF_RUN_DIR is not this user's own directory - refusing to run (remove it, then restart QoS-Ex)"; exit 1; }
 	   # First verb since boot: the saved lists come back from flash before
 	   # anything can create an empty live file, which the next save (every
@@ -7374,6 +7385,7 @@ esac
 
 case "${1:-}" in
 	install)   install_self ;;
+	stage)     stage_self "${2:-}" ;;
 	uninstall) uninstall_self ;;
 	version)   echo "$DISPLAY_NAME v$VERSION" ;;
 	"")        pf_load_config; pf_dispatch help ;;
