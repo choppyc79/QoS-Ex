@@ -5,7 +5,32 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.5 · Ping Filter 2.1.0.8 · shaper 3.2.2.9**
+Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.0 · shaper 3.2.3.1**
+
+## LuCI app 1.4.1.7
+
+- Changed: Auto Setup shows the queue as **CAKE**, **HFSC** or **HTB**, as Setup does (it showed `cake → hfsc`).
+
+## Ping Filter 2.1.1.0
+
+- Fixed: **×** on a server, and **Clear cache**, now also clear what the handshake timing remembers about it. Before, the next connect to that server brought back its old lowest reading and connect count.
+
+## Shaper 3.2.3.1
+
+- Fixed: each stop wrote "Stopped" to the log twice.
+- Changed: Auto Setup's reasons call the router mid-range or high-end, as its page does (they said mid-spec or high-spec).
+
+## LuCI app 1.4.1.6
+
+- Changed: **System → Status** names the service `/etc/init.d/qos-ex` and its ifup hook `99-qos-ex` (shaper 3.2.3.0).
+
+## Ping Filter 2.1.0.9
+
+- Changed: its messages name the service `/etc/init.d/qos-ex`, and its uninstall takes its background service out of procd under that name (shaper 3.2.3.0).
+
+## Shaper 3.2.3.0
+
+- Changed: the service is now named `qos-ex`, in lowercase like OpenWrt's own: `/etc/init.d/qos-ex` (also on **System → Startup**, and `service qos-ex restart` over SSH), and its ifup hook `/etc/hotplug.d/iface/99-qos-ex`. An update stops the old `QoS-Ex` service, removes its init script, start-at-boot link and hook, and keeps start at boot on or off as it was. The system log tags stay `QoS-Ex` and `QoS-Ex-hotplug`, so `logread -e QoS-Ex` finds its lines as before.
 
 ## LuCI app 1.4.1.5
 

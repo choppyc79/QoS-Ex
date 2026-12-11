@@ -87,7 +87,7 @@ function shown(key, v) {
 	switch (key) {
 	case 'settings.download_kbps':
 	case 'settings.upload_kbps': return v === '0' ? _('not shaped') : mbit(v);
-	case 'settings.qdisc': return h.qdiscDisplay(v);
+	case 'settings.qdisc': return String(h.qdiscDisplay(v)).toUpperCase();
 	case 'settings.nft_mode': return h.nftModeDisplay(v);
 	case 'settings.overhead': return v + ' ' + _('bytes');
 	case 'settings.download_on': return v === 'lan' ? _('the LAN device') : _('the IFB off the WAN');

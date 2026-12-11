@@ -33,9 +33,9 @@
 # addresses and log lines: read it before you post it.
 
 OUT=/tmp/qos-ex-check.txt
-Q=/usr/sbin/qos-ex.sh PFB=/usr/sbin/qos-ex-pf.sh INIT=/etc/init.d/QoS-Ex
+Q=/usr/sbin/qos-ex.sh PFB=/usr/sbin/qos-ex-pf.sh INIT=/etc/init.d/qos-ex
 STAMP=/var/run/qos-ex-started PFR=/var/run/qos-ex-pingfilter
-HOOK=/etc/hotplug.d/iface/99-QoS-Ex LOCK=/var/run/QoS-Ex-hotplug.lock
+HOOK=/etc/hotplug.d/iface/99-qos-ex LOCK=/var/run/qos-ex-hotplug.lock
 NP=0 NF=0
 
 pass() { NP=$((NP + 1)); echo "PASS $*"; }
@@ -135,6 +135,23 @@ shaper() {
 		elif [ "$(st $k)" = 1 ]; then pass "health $k"
 		else fail "health $k=$(st $k)"; fi
 	done
+	# Shaper 3.2.3.0: the service is qos-ex; an update took QoS-Ex out.
+	o=""
+	for x in /etc/init.d/QoS-Ex /etc/rc.d/[SK][0-9][0-9]QoS-Ex /etc/hotplug.d/iface/99-QoS-Ex /var/run/QoS-Ex-hotplug.lock; do
+		[ -e "$x" ] && o="$o $x"
+	done
+	[ -z "$o" ] && pass "no QoS-Ex init script, rc.d link or ifup hook left: the service is qos-ex (shaper 3.2.3.0)" ||
+		fail "left from the service's old name:$o"
+	if ubus list service >/dev/null 2>&1; then
+		ubus call service list > "$T/svc" 2>/dev/null
+		jsonfilter -i "$T/svc" -e '@["QoS-Ex"]' >/dev/null 2>&1 && fail "procd still has a service named QoS-Ex" ||
+			pass "procd has no service named QoS-Ex (shaper 3.2.3.0)"
+		if [ "$(st running)" = 1 ] || [ "$(st pf_only)" = 1 ]; then
+			[ "$(jsonfilter -i "$T/svc" -e '@["qos-ex"].instances.pingfilter.running' 2>/dev/null)" = true ] &&
+				pass "procd runs the service as qos-ex, its Ping Filter instance up (shaper 3.2.3.0)" ||
+				fail "procd runs no Ping Filter instance under qos-ex"
+		fi
+	fi
 	case "$(st wan_match)" in
 		1) pass "WAN $(st wan) is the internet line" ;;
 		0) fail "WAN mismatch: set to $(st wan), the line is on $(st wan_live)" ;;
@@ -615,6 +632,13 @@ pingfilter() {
 			if [ -z "$lp" ]; then info "the handshake listener is not running now"
 			elif [ "$li" = "$(pfk ignore_ports)" ]; then pass "the handshake listener leaves out the Ignore UDP ports set now: ${li:-none} (2.1.0.4)"
 			else fail "the handshake listener leaves out older Ignore UDP ports: ${li:-none}; set now: $(pfk ignore_ports)"; fi
+			# 2.1.1.0: a server forgotten with x or Clear cache is forgotten by
+			# the listener too (its program reads the .hsf- token files).
+			if [ -n "$lp" ]; then
+				if { tr '\0' '\n' < "/proc/$lp/cmdline"; } 2>/dev/null | grep -q 'hsf-'; then
+					pass "the handshake listener drops a server forgotten with x or Clear cache (2.1.1.0)"
+				else fail "the handshake listener keeps a forgotten server's figure (a listener older than 2.1.1.0)"; fi
+			fi
 			# 2.1.0.5: a 32-bit conntrack 1.4.8 prints its event times with no
 			# usable fraction of a second (its 64-bit time to a 32-bit %ld): the
 			# Ping Filter then times no first exchange here (hs_bad=1) and keeps
@@ -732,7 +756,12 @@ test_burst() {
 test_restart() {
 	sec "TEST restart (shaping and Ping Filter off ~10 s)"
 	W=$(sv WAN) I=$(sv IFB) DLON=$(sv DLON)
+	t0=$(date '+%Y-%m-%d %H:%M:%S')
 	svc stop >/dev/null 2>&1; sleep 2
+	# 3.2.3.1: a stop writes one Stopped line to the log (it wrote two).
+	ns=$(awk -v t="$t0" '($1 " " $2) >= t && $NF == "Stopped" { n++ } END { print n + 0 }' /var/log/qos-ex.log 2>/dev/null)
+	if [ "$ns" = 1 ]; then pass "stopped: one Stopped line in the log (3.2.3.1)"
+	else fail "stopped: ${ns:-no} Stopped lines in the log for one stop"; fi
 	[ "$(shaper_tables)" = 0 ] && pass "stopped: no shaper table" || fail "stopped: $(shaper_tables) shaper table(s) left"
 	k=$(rootkind "$W"); case "$k" in cake|cake_mq|hfsc|htb) fail "stopped: $W still has a $k root" ;; *) pass "stopped: $W root back to ${k:-none}" ;; esac
 	if [ "$DLON" = lan ]; then
@@ -744,13 +773,15 @@ test_restart() {
 	n=$(ls /var/run/qos-ex/qos_ex_*.nft 2>/dev/null | wc -l)
 	[ "$n" = 0 ] && pass "stopped: no rule-set file" || fail "stopped: $n rule-set file(s) left"
 	t=$(now); svc start >/dev/null 2>&1
-	# 3.2.1.7: once the init script has returned, nothing holds procd's QoS-Ex
+	# 3.2.1.7: once the init script has returned, nothing holds procd's qos-ex
 	# lock (before, the Ping Filter's location check kept it up to 25 s).
 	h=""
 	for p in /proc/[0-9]*; do
-		case "$(readlink "$p/fd/1000" 2>/dev/null)" in *procd_QoS-Ex.lock) h="$h $(cat "$p/comm" 2>/dev/null)/${p#/proc/}" ;; esac
+		# A process gone before its name is read held nothing (seen in a VM).
+		case "$(readlink "$p/fd/1000" 2>/dev/null)" in *procd_qos-ex.lock)
+			c=$(cat "$p/comm" 2>/dev/null) && [ -n "$c" ] && h="$h $c/${p#/proc/}" ;; esac
 	done
-	[ -z "$h" ] && pass "started: procd's QoS-Ex lock free once the init script returned" || fail "started: procd's QoS-Ex lock still held by$h"
+	[ -z "$h" ] && pass "started: procd's qos-ex lock free once the init script returned" || fail "started: procd's qos-ex lock still held by$h"
 	wait_running 30 && pass "started: running again after $(($(now) - t)) s" || fail "started: not running after 30 s"
 }
 

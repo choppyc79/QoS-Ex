@@ -191,11 +191,11 @@ return view.extend({
 				? fileRow(st.pf_bin || '/usr/sbin/qos-ex-pf.sh', st.pf_stale)
 				: muted(_('not installed')));
 		row(instRows, _('procd init'), st.init === '1'
-			? E([], [ E('code', {}, '/etc/init.d/QoS-Ex'),
+			? E([], [ E('code', {}, '/etc/init.d/qos-ex'),
 				dim(st.init_enabled === '1' ? _('enabled') : _('not enabled')) ])
 			: E('span', { 'class': 'qos-ex-err' }, _('missing')));
 		row(instRows, _('Hotplug'), st.hotplug === '1'
-			? E([], [ E('code', {}, '99-QoS-Ex'), dim(_('on ') + (st.wan || '?') + _(' up')) ])
+			? E([], [ E('code', {}, '99-qos-ex'), dim(_('on ') + (st.wan || '?') + _(' up')) ])
 			: E('span', { 'class': 'qos-ex-err' }, _('missing')));
 		row(instRows, _('Config'), E('code', {}, '/etc/config/qos-ex'));
 		row(instRows, _('Packages'), pkgVal);
