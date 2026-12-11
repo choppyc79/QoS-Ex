@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# qos-ex-shaper, after install or upgrade (and at the first boot of an image):
+# the old QoS-Ex service out, /etc/config/qos-ex seeded or topped up. OpenWrt
+# then enables a new service and starts it.
+[ -x /usr/sbin/qos-ex.sh ] && /usr/sbin/qos-ex.sh pkg_setup >/dev/null 2>&1
+exit 0
