@@ -31,13 +31,17 @@ sh QoS-Ex-install.sh [-t TOKEN] [-b REF] [-n] [-a] [-r] [-h]
   -a        reinstall the package
   -r        remove the QoS-Ex package, keep the settings (and the feed,
             so QoS-Ex can be put back from System -> Software). To go back
-            to the 1.x script install after it, run that branch's line:
-              wget -O- https://raw.githubusercontent.com/choppyc79/QoS-Ex/main/QoS-Ex-install.sh | sh
+            to the last 1.x script install after it, run its tag's line:
+              wget -O- https://raw.githubusercontent.com/choppyc79/QoS-Ex/v1.1.5/QoS-Ex-install.sh | sh -s -- -b v1.1.5
+            It stays until the next update: 1.x follows main, so Update
+            now (or its installer without -b v1.1.5) brings 2.x back.
   -h        this help
 EOF
 }
 
 REPO="choppyc79/QoS-Ex"
+# The last 1.x release: the way back from the package (-r).
+ONEX="v1.1.5"
 FEED_BASE="${QOS_EX_FEED:-https://choppyc79.github.io/QoS-Ex}"
 REF=""
 DEST="/root"
@@ -306,7 +310,10 @@ main() {
 		rm -f /etc/qos-ex/installed-ref /etc/qos-ex/installed-release 2>/dev/null
 		_ok "kept /etc/config/qos-ex and /etc/qos-ex (settings, Ping Filter lists) and the feed"
 		_log INFO "packages removed:$_rm - settings kept"
-		printf '%sQoS-Ex removed.%s Back to the 1.x script install:\n  wget -O- https://raw.githubusercontent.com/%s/main/QoS-Ex-install.sh | sh\n' "$_G" "$_0" "$REPO"
+		# The last 1.x release, from its tag: main is 2.x. 1.x takes any tag
+		# as main for updates, so the next update brings 2.x back.
+		printf '%sQoS-Ex removed.%s Back to the 1.x script install (%s):\n  wget -O- https://raw.githubusercontent.com/%s/%s/QoS-Ex-install.sh | sh -s -- -b %s\n  (it stays until the next update: Update now brings 2.x back)\n' \
+			"$_G" "$_0" "$ONEX" "$REPO" "$ONEX" "$ONEX"
 		exit 0
 	fi
 
