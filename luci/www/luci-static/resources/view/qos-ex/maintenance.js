@@ -174,7 +174,7 @@ return view.extend({
 		var upd = null, updating = false;
 		// The branch picked differs from the one installed.
 		function switching() { var r = upd || {}; return !!(r.branch && r.installed && r.branch !== r.installed); }
-		// Installed as packages (2.x): the installed packages against the
+		// Installed as a package (2.x): the installed package against the
 		// branch's feed, which is what an update installs; else the scripts
 		// against GitHub.
 		function inst(k) { var r = upd || {}; return r.pkg ? (r['p_' + k] || '') : LOCAL[k]; }
@@ -212,7 +212,7 @@ return view.extend({
 			[ /service started|ok {2}QoS-Ex started/, 95, _('Starting QoS-Ex') ],
 			// The package installer (2.x).
 			[ /ok {2}feed: /, 20, _('Package feed added') ],
-			[ /moving the 1\.x|checked the feed|installed from the|switched .* -> |removed the .* packages/, 60, _('Installing the packages') ],
+			[ /moving the 1\.x|checked the feed|installed from the|switched .* -> |removed the .* packages?/, 60, _('Installing the package') ],
 			[ /QoS-Ex (updated|installed|moved)/, 95, _('Starting QoS-Ex') ]
 		];
 		function paintProg(pct, label) {
@@ -304,7 +304,7 @@ return view.extend({
 			btnUpd.textContent = sw ? _('Switch to %s').format(r.branch) : _('Update now');
 			btnUpd.disabled = sw ? !(r.checked && !r.error) : !newer.length;
 			dom.content(updNote, r.error ? E('span', { 'class': 'qos-ex-err' }, [ '⚠ ' + r.error ])
-				: (sw && r.checked) ? (r.pkg ? _('Installed from %s — Switch to %s installs the packages of its feed').format(r.installed, r.branch)
+				: (sw && r.checked) ? (r.pkg ? _('Installed from %s — Switch to %s installs the package of its feed').format(r.installed, r.branch)
 					: _('Installed from %s — Switch to %s installs its files').format(r.installed, r.branch))
 				: r.checked ? (newer.length ? _('Update available — checked %s').format(ago(r.checked))
 				                           : _('Up to date — checked %s').format(ago(r.checked)))
