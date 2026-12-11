@@ -159,19 +159,40 @@ hver() { head -n 40 "$1" 2>/dev/null | sed -n 's/^VERSION="\([0-9][0-9.]*\)".*/\
 # views' own calls reaching GitHub; Check now (force) still works.
 upd_auto() { case "$(uci -q get "$UCI_PKG".settings.update_check)" in 0|no|off|false) return 1 ;; esac; return 0; }
 # The branch updates come from (qos-ex.settings.update_branch): main
-# (releases) or dev (testing). Unset (Reset to defaults, a settings file
-# without it) = the branch installed, so a router stays on its branch.
-# Nothing else reaches a URL.
+# (releases), dev (testing) or v2 (testing 2.0.0, set by the installer's
+# -b v2). Unset (Reset to defaults, a settings file without it) = the
+# branch installed, so a router stays on its branch. Nothing else reaches
+# a URL.
 upd_ref() {
 	case "$(uci -q get "$UCI_PKG".settings.update_branch)" in
-		dev) echo dev ;; main) echo main ;; *) upd_iref ;;
+		dev) echo dev ;; main) echo main ;; v2) echo v2 ;; *) upd_iref ;;
 	esac
 }
 # The branch the last update installed (QoS-Ex-install.sh writes it); main
 # before the first one.
 upd_iref() {
 	_r=""; [ -r /etc/qos-ex/installed-ref ] && read -r _r < /etc/qos-ex/installed-ref
-	case "$_r" in dev) echo dev ;; *) echo main ;; esac
+	case "$_r" in dev|v2) echo "$_r" ;; *) echo main ;; esac
+}
+# The package feed QoS-Ex installs from (2.x), by the router's package
+# manager: apk (OpenWrt 25.12) or opkg (24.10).
+FEED_BASE="https://choppyc79.github.io/QoS-Ex"
+pkg_fmt() { if command -v apk >/dev/null 2>&1; then echo apk; else echo opkg; fi; }
+# The installed QoS-Ex packages' versions as JSON keys ("pkg":true,
+# "p_luci":"1.5.0.0-r392",...), read from the package database (no package
+# manager run); nothing when QoS-Ex is not installed as packages.
+pkg_inst() {
+	if [ -f /lib/apk/db/installed ]; then _db=/lib/apk/db/installed; _pk='P:'; _vk='V:'
+	else _db=/usr/lib/opkg/status; _pk='Package: '; _vk='Version: '; fi
+	[ -f "$_db" ] || return 0
+	awk -v pk="$_pk" -v vk="$_vk" '
+		index($0, pk) == 1 { p = substr($0, length(pk) + 1) }
+		index($0, vk) == 1 { v[p] = substr($0, length(vk) + 1) }
+		END {
+			if (!("qos-ex-shaper" in v)) exit
+			printf "\"pkg\":true,\"p_luci\":\"%s\",\"p_pf\":\"%s\",\"p_shaper\":\"%s\",",
+				v["luci-app-qos-ex"], v["qos-ex-pf"], v["qos-ex-shaper"]
+		}' "$_db"
 }
 # update_run holds this lock from its first step, through the downloads,
 # and hands it to its job, which keeps it to the end: one start at a time.
@@ -677,7 +698,7 @@ EOL
 				# The branch asked and the one installed; a check of another
 				# branch is not this one's.
 				_br=$(upd_ref)
-				_ex="$_ex\"branch\":\"$_br\",\"installed\":\"$(upd_iref)\","
+				_ex="$_ex\"branch\":\"$_br\",\"installed\":\"$(upd_iref)\",$(pkg_inst)"
 				[ -s "$_c" ] && [ "$(jsonfilter -i "$_c" -e '@.ref' 2>/dev/null)" != "$_br" ] && rm -f "$_c"
 				_ct=$(jsonfilter -i "$_c" -e '@.checked' 2>/dev/null)
 				case "$_ct" in ''|*[!0-9]*) _ct=0 ;; esac
@@ -709,8 +730,15 @@ EOL
 					_e="GitHub not reachable ($_ce): no network or HTTPS (ca-bundle + libustream), or a private repo without a valid /etc/qos-ex/gh-token"
 					upd_log "ERR " "check FAILED - $_e"
 				fi
-				printf '{"checked":%s,"ref":"%s","shaper":"%s","pf":"%s","luci":"%s","error":"%s"}\n' \
-					"$_now" "$_br" "$_s" "$_p" "$_l" "$_e" > "$_c.$$" && mv -f "$_c.$$" "$_c"
+				# The branch's package feed: what Update now installs (the
+				# manifest above can be ahead while the feed is being built).
+				_fv=$(wget -q -T 15 -O - "$FEED_BASE/$_br/$(pkg_fmt)/versions.txt" 2>/dev/null)
+				_fl=$(printf '%s\n' "$_fv" | awk '$1 == "luci-app-qos-ex" { print $2 }')
+				_fp=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-pf" { print $2 }')
+				_fs=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-shaper" { print $2 }')
+				case "$_fl$_fp$_fs" in *[!0-9.r-]*) _fl=""; _fp=""; _fs="" ;; esac
+				printf '{"checked":%s,"ref":"%s","shaper":"%s","pf":"%s","luci":"%s","f_luci":"%s","f_pf":"%s","f_shaper":"%s","error":"%s"}\n' \
+					"$_now" "$_br" "$_s" "$_p" "$_l" "$_fl" "$_fp" "$_fs" "$_e" > "$_c.$$" && mv -f "$_c.$$" "$_c"
 				fi
 				# Reply = extra keys + the cache object (last result, even when off).
 				_j='{}'; [ -s "$_c" ] && read -r _j < "$_c"
@@ -732,7 +760,7 @@ EOL
 			update_branch)
 				read_params
 				json_get_var br branch 2>/dev/null
-				case "$br" in main|dev) ;; *) json_err "the branch must be main or dev" ;; esac
+				case "$br" in main|dev|v2) ;; *) json_err "the branch must be main, dev or v2" ;; esac
 				uci -q set "$UCI_PKG".settings.update_branch="$br" && uci -q commit "$UCI_PKG" \
 					|| json_err "could not save the setting"
 				rm -f /var/run/qos-ex-update.json
