@@ -301,8 +301,20 @@ Advanced → Update branch** → `dev`, then **Switch to dev**. Pick `main` and
 **Switch to main** to go back. Settings are kept. On `dev` the installer
 also keeps a check script in `/root`: see [Over SSH](#8-over-ssh).
 
-**Firmware upgrade (sysupgrade).** Keep *Keep settings* ticked. QoS-Ex
-reinstalls itself on the first boot once the router is online.
+**Firmware upgrade.** Keep *Keep settings* ticked. A new firmware image
+has no QoS-Ex in it: QoS-Ex reinstalls itself on the first boot, once the
+router is online, with your settings.
+
+- **System → Backup / Flash Firmware → Flash new firmware image**, or
+  `sysupgrade` over SSH: nothing else to do.
+- **Attended Sysupgrade** (the page that builds a new image for you on
+  OpenWrt's server): that server does not have QoS-Ex, so the build fails
+  with *Impossible package selection*. Tick *Advanced* on that page, delete
+  `qos-ex`, `qos-ex-shaper`, `qos-ex-pf` and `luci-app-qos-ex` from the
+  package list, then build.
+- **owut** (the same, over SSH, OpenWrt 25.12): QoS-Ex already lists its
+  packages for owut to leave out (`option remove` in
+  `/etc/config/attendedsysupgrade`), so `owut upgrade` works as it is.
 
 **Back up settings.** **System → Maintenance → Settings backup → Download
 settings** saves `QoS-Ex Settings.cfg`; **Restore from file…** puts it
