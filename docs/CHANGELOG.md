@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.1 · shaper 3.2.3.1**
+Current: **LuCI app 1.4.1.8 · Ping Filter 2.1.1.1 · shaper 3.2.3.1**
+
+## LuCI app 1.4.1.8
+
+- Fixed: after an update from **System → Maintenance** that reinstalled the app, logging in again within a few seconds of the login page appearing did not last: about 8 s after the update every LuCI session was ended, the new one too, and the next click said **Session expired**. Now only the sessions from before the update end, and a login made after it stays. The update that installs this version already works this way.
 
 ## Ping Filter 2.1.1.1
 
