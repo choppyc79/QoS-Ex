@@ -1267,28 +1267,94 @@ install_fw4_include() {
 	return 1
 }
 
-# What the qos-ex-shaper package runs after it is installed or upgraded (its
-# uci-defaults script), before OpenWrt's own postinst enables a new service
-# and starts it: the old QoS-Ex service out, the config seeded or topped up.
+# QoS-Ex as one package (qos-ex). Its service file is not one of the
+# package's files: OpenWrt's postinst would restart the service after every
+# upgrade (shaping and the Ping Filter drop, LuCI logs out), even for a
+# change to the LuCI app alone. pkg_setup writes it instead and restarts
+# only what changed, by each part's files (not its version: test builds
+# change code under the same one):
+#   shaper (and the service file) -> the service, if it was running;
+#   Ping Filter alone             -> the Ping Filter, if it was running;
+#   LuCI app                      -> LuCI's caches and rpcd, no restart.
+# The sums are kept in QX_PARTS. $1 = pkg when run from the package's
+# postinst; empty at the first boot of an image (procd starts what is
+# enabled, and the ifup hook a line that comes up).
+QX_PARTS=/etc/qos-ex/pkg-parts
+_part_sum() {
+	case "$1" in
+	shaper) cat "$QOS_EX_BIN" "$QX_LIB" "/etc/init.d/$SVC_NAME" ;;
+	pf)     cat "$PF_BIN" ;;
+	luci)   ls /www/luci-static/resources/view/qos-ex
+	        cat /usr/libexec/rpcd/qos-ex /www/luci-static/resources/qos-ex/qos-ex.css ;;
+	esac 2>/dev/null | sha256sum | cut -c1-16
+}
 pkg_setup() {
+	local init="/etc/init.d/$SVC_NAME" new=0 t old chg="" n v
 	_svc_old_drop && msg "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
 	install_uci
 	owut_remove add
+	[ -f "$init" ] || new=1
+	t=$(mktemp "/etc/init.d/.$SVC_NAME.XXXXXX") || return 1
+	if emit_init_script "$QOS_EX_BIN" > "$t" && ! cmp -s "$t" "$init"; then
+		chmod 755 "$t" && mv -f "$t" "$init"
+	fi
+	rm -f "$t" 2>/dev/null
+	old=$(cat "$QX_PARTS" 2>/dev/null)
+	mkdir -p "${QX_PARTS%/*}"
+	for n in shaper pf luci; do
+		v=$(_part_sum $n); echo "$n $v"
+		case "
+$old
+" in *"
+$n $v
+"*) ;; *) chg="$chg $n" ;; esac
+	done > "$QX_PARTS.new" && mv -f "$QX_PARTS.new" "$QX_PARTS"
+	[ "$new" = 1 ] && "$init" enable >/dev/null 2>&1
+	[ "$1" = pkg ] || return 0
+	case "$chg" in *luci*)
+		rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* 2>/dev/null
+		[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 ;;
+	esac
+	if [ "$new" = 1 ]; then
+		"$init" start >/dev/null 2>&1 </dev/null
+		msg "package: service $SVC_NAME set up and started"
+		return 0
+	fi
+	if [ -f /var/run/qos-ex-started ]; then
+		case "$chg" in
+		*shaper*) "$init" restart >/dev/null 2>&1 </dev/null ;;
+		*pf*)
+			[ "$(uci -q get "$UCI_CFG.pingfilter.enabled")" = 1 ] && [ ! -e /var/run/qos-ex-pingfilter/.stopped ] &&
+				"$PF_BIN" restart >/dev/null 2>&1 </dev/null ;;
+		esac
+	fi
+	msg "package: changed:${chg:- nothing}"
 }
-# What the qos-ex-shaper package runs before it is removed (not upgraded).
+# What the package runs before it is removed (not upgraded): the service
+# stopped and taken out (it is not one of the package's files), QoS-Ex out
+# of owut's list.
 pkg_remove() {
+	local init="/etc/init.d/$SVC_NAME"
+	if [ -f "$init" ]; then
+		"$init" stop >/dev/null 2>&1 </dev/null
+		"$init" disable >/dev/null 2>&1
+		rm -f "$init"
+	fi
+	rm -f "$QX_PARTS"
 	owut_remove del
 }
 
 # Attended sysupgrade builds the new image on OpenWrt's server from the
-# router's own package list, and QoS-Ex's packages are in no official
-# repository: owut refuses to build ("missing in target version"). owut
-# leaves out the packages named in its `remove` option (comma or space
-# separated, as -r takes them), so QoS-Ex adds its four there at install
-# (add) and takes them out at removal (del); other names stay. After the
-# flash the reinstall hook puts QoS-Ex back from the feed. Only with owut's
-# config present (/etc/config/attendedsysupgrade, section owut 'owut').
-QX_PKGS="qos-ex qos-ex-shaper qos-ex-pf luci-app-qos-ex"
+# router's own package list, and QoS-Ex is in no official repository: owut
+# refuses to build ("missing in target version"). owut leaves out the
+# packages named in its `remove` option (comma or space separated, as -r
+# takes them), so QoS-Ex adds itself there at install (add) and takes
+# itself out at removal (del); other names stay, and the names of the
+# four-package test builds go. After the flash the reinstall hook puts
+# QoS-Ex back from the feed. Only with owut's config present
+# (/etc/config/attendedsysupgrade, section owut 'owut').
+QX_PKGS="qos-ex"
+QX_OLD_PKGS="qos-ex qos-ex-shaper qos-ex-pf luci-app-qos-ex"
 owut_remove() {
 	local c=attendedsysupgrade cur out w p keep
 	[ -f /etc/config/$c ] || return 0
@@ -1296,7 +1362,7 @@ owut_remove() {
 	out=""
 	for w in $cur; do
 		keep=1
-		for p in $QX_PKGS; do [ "$w" = "$p" ] && keep=0; done
+		for p in $QX_OLD_PKGS; do [ "$w" = "$p" ] && keep=0; done
 		[ "$keep" = 1 ] && out="$out $w"
 	done
 	[ "$1" = add ] && out="$out $QX_PKGS"
