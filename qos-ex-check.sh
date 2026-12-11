@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # QoS-Ex check: does what is installed work as this version should?
-# A testing tool: on a router that follows the dev branch, QoS-Ex-install.sh
-# keeps this file as /root/qos-ex-check.sh, fetched with the scripts it
-# checks. Run as root on the router:
+# A testing tool: on a router that follows a testing branch (dev),
+# QoS-Ex-install.sh keeps this file as /root/qos-ex-check.sh, from the
+# same commit as what it checks. Run as root on the router:
 #
 #   sh /root/qos-ex-check.sh            read-only report: changes nothing
 #   sh /root/qos-ex-check.sh match      the same, plus the game flows and the Ping Filter's
@@ -70,11 +70,21 @@ wait_running() {
 	return 1
 }
 
-# An installed part against the copy QoS-Ex-install.sh keeps in /root:
+# The qos-ex package's version (2.x), empty on a script install.
+pkgv() {
+	if [ -f /lib/apk/db/installed ]; then
+		awk '$0 == "P:qos-ex" { f = 1; next } f && /^V:/ { print substr($0, 3); exit } /^$/ { f = 0 }' /lib/apk/db/installed
+	elif [ -f /usr/lib/opkg/status ]; then
+		awk '$0 == "Package: qos-ex" { f = 1; next } f && /^Version: / { print $2; exit } /^$/ { f = 0 }' /usr/lib/opkg/status
+	fi
+}
+# An installed part against the copy QoS-Ex-install.sh keeps in /root (a
+# script install), or from the package:
 # part NAME INSTALLED COPY
 part() {
 	v=$(ver "$2")
 	if [ ! -f "$2" ]; then fail "$1 missing ($2)"
+	elif [ -n "$PV" ] && [ ! -f "$3" ]; then pass "$1${v:+ $v}, from the qos-ex package $PV"
 	elif [ ! -f "$3" ]; then info "$1${v:+ $v} (no $3 to compare with)"
 	elif cmp -s "$2" "$3"; then pass "$1${v:+ $v}, the same as $3"
 	else w=$(ver "$3"); fail "$1${v:+ $v} differs from $3${w:+ ($w)} - run: sh /root/QoS-Ex-install.sh"; fi
@@ -83,6 +93,7 @@ part() {
 versions() {
 	sec "Versions"
 	info "router: $(cat /tmp/sysinfo/model 2>/dev/null), $(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_DESCRIPTION"), kernel $(uname -r), up $(($(now) / 60)) min"
+	PV=$(pkgv)
 	part "shaper" "$Q" /root/QoS-Ex.sh
 	part "shaper library" /usr/lib/qos-ex/install.sh /root/lib/install.sh
 	part "Ping Filter" "$PFB" /root/QoS-Ex-PF.sh
@@ -91,6 +102,7 @@ versions() {
 	v=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$css" 2>/dev/null)
 	h=$(sed -n '1s/.*qos-ex-luci v[0-9.]* #\([0-9a-f]*\).*/\1/p' "$css" 2>/dev/null)
 	if [ -z "$v" ]; then fail "LuCI app missing"
+	elif [ -n "$PV" ] && [ ! -f /root/QoS-Ex-luci-app.sh ]; then pass "LuCI app $v, from the qos-ex package $PV"
 	elif [ ! -f /root/QoS-Ex-luci-app.sh ]; then info "LuCI app $v (no /root/QoS-Ex-luci-app.sh to compare with)"
 	elif [ "$h" = "$(sha256sum /root/QoS-Ex-luci-app.sh | cut -c1-10)" ]; then pass "LuCI app $v, installed by /root/QoS-Ex-luci-app.sh"
 	else fail "LuCI app $v was not installed by /root/QoS-Ex-luci-app.sh ($(ver /root/QoS-Ex-luci-app.sh)) - run: sh /root/QoS-Ex-install.sh"; fi
