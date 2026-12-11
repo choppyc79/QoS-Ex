@@ -1273,6 +1273,45 @@ install_fw4_include() {
 pkg_setup() {
 	_svc_old_drop && msg "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
 	install_uci
+	owut_remove add
+}
+# What the qos-ex-shaper package runs before it is removed (not upgraded).
+pkg_remove() {
+	owut_remove del
+}
+
+# Attended sysupgrade builds the new image on OpenWrt's server from the
+# router's own package list, and QoS-Ex's packages are in no official
+# repository: owut refuses to build ("missing in target version"). owut
+# leaves out the packages named in its `remove` option (comma or space
+# separated, as -r takes them), so QoS-Ex adds its four there at install
+# (add) and takes them out at removal (del); other names stay. After the
+# flash the reinstall hook puts QoS-Ex back from the feed. Only with owut's
+# config present (/etc/config/attendedsysupgrade, section owut 'owut').
+QX_PKGS="qos-ex qos-ex-shaper qos-ex-pf luci-app-qos-ex"
+owut_remove() {
+	local c=attendedsysupgrade cur out w p keep
+	[ -f /etc/config/$c ] || return 0
+	cur=$(uci -q get $c.owut.remove | tr ',' ' ')
+	out=""
+	for w in $cur; do
+		keep=1
+		for p in $QX_PKGS; do [ "$w" = "$p" ] && keep=0; done
+		[ "$keep" = 1 ] && out="$out $w"
+	done
+	[ "$1" = add ] && out="$out $QX_PKGS"
+	# shellcheck disable=SC2086  # split on purpose: one name a word
+	out=$(echo $out | tr ' ' ',')
+	# shellcheck disable=SC2086
+	cur=$(echo $cur | tr ' ' ',')
+	[ "$out" = "$cur" ] && return 0
+	if [ "$(uci -q get $c.owut)" != owut ]; then
+		[ "$1" = add ] || return 0
+		uci -q set $c.owut=owut
+	fi
+	uci -q delete $c.owut.remove
+	[ -n "$out" ] && uci -q set $c.owut.remove="$out"
+	uci -q commit $c
 }
 
 # The shaper's files for its package, written under a folder ($1, absolute)
