@@ -16,7 +16,8 @@ You need:
   not vendor firmware built on it (GL.iNet's, for example) or forks such
   as ImmortalWrt.
 - SSH access as root, for the install.
-- An internet connection on the router (the installer downloads packages).
+- An internet connection on the router (QoS-Ex and the packages it needs
+  are downloaded).
 - LuCI, for the web app.
 
 Find these before you start:
@@ -55,9 +56,17 @@ Turn off anything that conflicts:
    it says what to do next.
 4. Open LuCI and log in again (the installer logs LuCI out).
 
+QoS-Ex is one package, `qos-ex`, from its own signed feed. The installer
+adds the feed and its key to the router's package manager (`apk` on 25.12,
+`opkg` on 24.10), then installs the package with everything it needs. The
+package manager refuses a package the key did not sign. It also shows
+QoS-Ex on **System → Software**.
+
 QoS-Ex is installed **switched off**. Nothing is shaped until you set it up.
-The installer checks every file against the release manifest before
-anything is put in place.
+
+**Already on QoS-Ex 1.x?** **Update now** (or the same line) moves it to
+the package by itself: settings and the Ping Filter's server list stay,
+and QoS-Ex runs, or stays off, as before.
 
 > **Download fails on a minimal image?** Install HTTPS support, then run
 > the line again:
@@ -66,10 +75,6 @@ anything is put in place.
 > apk add ca-bundle libustream-mbedtls       # OpenWrt 25.12
 > opkg update && opkg install ca-bundle libustream-mbedtls   # OpenWrt 24.10
 > ```
-
-**Manual install.** Copy `QoS-Ex.sh`, `QoS-Ex-PF.sh`, `QoS-Ex-luci-app.sh`,
-`QoS-Ex-install.sh` and `qos-ex-luci.tar.gz` to `/root`, and
-`lib/install.sh` to `/root/lib/`, then run `cd /root && sh QoS-Ex.sh install`.
 
 **Your own firmware.** See [BUILD.md](BUILD.md).
 
@@ -292,18 +297,20 @@ debug report** (addresses, MACs and your location are removed). Press
 ## 7. Update, back up, remove
 
 **Update.** **System → Maintenance → Versions & updates → Update now**.
-Only the parts that changed are reinstalled; settings are kept. A failed
-update says why on **System → Logs** (Update log); nothing is installed
-unless every file matched the release manifest.
+The package is updated from the feed; settings are kept. Only what
+changed restarts: a new shaper restarts shaping, a new Ping Filter only
+the Ping Filter, a new web app nothing (LuCI logs out once). A failed
+update says why on **System → Logs** (Update log).
 
 **Test the dev branch.** **System → Maintenance → Versions & updates →
-Advanced → Update branch** → `dev`, then **Switch to dev**. Pick `main` and
-**Switch to main** to go back. Settings are kept. On `dev` the installer
-also keeps a check script in `/root`: see [Over SSH](#8-over-ssh).
+Advanced → Update branch** → `dev`, then **Switch to dev**: the package
+comes from the `dev` feed from then on. Pick `main` and **Switch to main**
+to go back. Settings are kept. On `dev` the installer also keeps a check
+script in `/root`: see [Over SSH](#8-over-ssh).
 
 **Firmware upgrade.** Keep *Keep settings* ticked. A new firmware image
-has no QoS-Ex in it: QoS-Ex reinstalls itself on the first boot, once the
-router is online, with your settings.
+has no QoS-Ex in it: QoS-Ex reinstalls itself from its feed on the first
+boot, once the router is online, with your settings.
 
 - **System → Backup / Flash Firmware → Flash new firmware image**, or
   `sysupgrade` over SSH: nothing else to do.
@@ -323,13 +330,10 @@ back. Server history is not in the file.
 erases the settings and turns QoS-Ex off; it then opens on **Auto Setup**.
 
 **Remove.** **System → Maintenance → Danger zone → Uninstall QoS-Ex**
-removes the shaper, Ping Filter, the web app, the settings, the server
-history, the copies in `/root` and the QoS-Ex package feed. The packages
-QoS-Ex needed (`tc-full` and others) stay, and flow
-offloading goes back the way QoS-Ex found it. One small menu file stays,
-so an old QoS-Ex bookmark opens Status → Overview instead of an error;
-`rm /usr/share/luci/menu.d/luci-app-qos-ex.json /tmp/luci-indexcache*`
-removes it.
+removes the `qos-ex` package (shaper, Ping Filter, web app), the
+settings, the server history, the installer in `/root` and the QoS-Ex
+package feed. The packages QoS-Ex needed (`tc-full` and others) stay, and
+flow offloading goes back the way QoS-Ex found it.
 
 ---
 
@@ -344,10 +348,12 @@ Every command below works in the router's shell (BusyBox ash).
 sh /root/QoS-Ex-install.sh
 ```
 
-It installs only the parts that changed and lists each part as unchanged
-or with its old and new version. Options: `-a` reinstall all, `-b REF` a
-branch, tag or commit (`-b main` or `-b dev` also sets the update branch),
-`-n` download only, `-t TOKEN` replace the saved token. Its result goes to
+It updates the package from the feed and lists each part as unchanged or
+with its old and new version. Options: `-a` reinstall the package, `-b
+main` or `-b dev` a branch (it also becomes the update branch), `-n` check
+only (change nothing), `-r` remove the package but keep the settings. On
+a router without a tcpdump it also adds `tcpdump-mini`, which the Ping
+Filter's jitter readings need. Its result goes to
 `/var/log/qos-ex.log` (**System → Logs**) and the system log; an update
 from **System → Maintenance** also keeps its whole output in
 `/var/log/qos-ex-update.log`.
@@ -378,7 +384,7 @@ The download queue is on `ifb-<wan>` (for example
 `tc qdisc show dev ifb-pppoe-wan`), or on the LAN device (`br-lan`) when
 **Download shaped on** is the LAN device.
 
-**Check (dev branch only).**
+**Check (`dev` branch only).**
 
 ```sh
 sh /root/qos-ex-check.sh          # read-only: each line is PASS, FAIL, INFO or SKIP
@@ -387,9 +393,8 @@ sh /root/qos-ex-check.sh match    # the same, plus the game's flows: run it duri
 
 A testing tool: the installer keeps this script in `/root` only on a
 router that follows the `dev` branch, fetched with the version it checks;
-switching to `main` removes it. It compares what is installed with the
-copies in `/root`, then checks the queues, the rules, the DSCP restore and
-the Ping Filter. The report is also saved to `/tmp/qos-ex-check.txt`. It
+switching to `main` removes it. It names the package version installed,
+then checks the queues, the rules, the DSCP restore and the Ping Filter. The report is also saved to `/tmp/qos-ex-check.txt`. It
 holds LAN and game-server addresses and log lines, so read it before you
 post it. A test named after the command (`reload`, `restart`, `redial` and
 others) changes something for a moment: the list, with what each one does,
@@ -445,8 +450,8 @@ undo` puts back what the last apply changed, shaping on or off as it was.
 **Remove.**
 
 ```sh
-qos-ex.sh uninstall        # everything; a copy of the settings stays in /tmp/qos-ex.bak until reboot
-qos-ex.sh uninstall keep   # keep the settings and server history for a later reinstall
+qos-ex.sh uninstall        # everything, the package too; a copy of the settings stays in /tmp/qos-ex.bak until reboot
+qos-ex.sh uninstall keep   # the same, but the settings and server history stay for a later reinstall
 ```
 
 ---
