@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.0 · shaper 3.2.3.1**
+Current: **LuCI app 1.4.1.7 · Ping Filter 2.1.1.1 · shaper 3.2.3.1**
+
+## Ping Filter 2.1.1.1
+
+- Changed: every pass of its loop (each second during a game) the Ping Filter now reads only the lines of its watched devices from the router's connection table, not every connection, and finds the same ones. On a busy network that costs far less: measured off the router with OpenWrt's own BusyBox, one read took about 21 ms at 1,000 connections and 31-44 ms at 4,000, where it took 280 ms and 1.1 s. On the dev branch, `sh /root/qos-ex-check.sh` shows the time it takes on your router.
 
 ## LuCI app 1.4.1.7
 
