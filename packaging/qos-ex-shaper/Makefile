@@ -13,6 +13,11 @@ PKG_RELEASE:=$(or $(QX_RELEASE),1)
 # The Ping Filter's own needs go with qos-ex-pf; tcpdump-mini is left out
 # (full tcpdump stands in for it and the two clash).
 QX_DEPS:=$(filter-out conntrack tcpdump-mini,$(shell sed -n 's/^PKG_DEPS_BACKEND="\(.*\)"$$/\1/p' $(QX)/QoS-Ex.sh))
+# Outside packages go in EXTRA_DEPENDS (inside the Package define: the
+# SDK's defaults empty it before): written into the package as they are,
+# with no build order, so the SDK does not build them (a kmod in DEPENDS
+# makes it build every kernel module).
+QX_EXTRA:=$(shell echo firewall4 $(QX_DEPS) | sed 's/ / (>=0), /g; s/$$/ (>=0)/')
 
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Ash Clarke <clarkeaj@hotmail.co.uk>
@@ -24,7 +29,7 @@ define Package/qos-ex-shaper
   CATEGORY:=Network
   TITLE:=QoS-Ex gaming shaper (CAKE / HFSC / HTB)
   URL:=https://github.com/choppyc79/QoS-Ex
-  DEPENDS:=+firewall4 $(addprefix +,$(QX_DEPS))
+  EXTRA_DEPENDS:=$(QX_EXTRA)
   PKGARCH:=all
 endef
 
