@@ -1267,6 +1267,37 @@ install_fw4_include() {
 	return 1
 }
 
+# What the qos-ex-shaper package runs after it is installed or upgraded (its
+# uci-defaults script), before OpenWrt's own postinst enables a new service
+# and starts it: the old QoS-Ex service out, the config seeded or topped up.
+pkg_setup() {
+	_svc_old_drop && msg "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
+	install_uci
+}
+
+# The shaper's files for its package, written under a folder ($1, absolute)
+# by the same code that installs them: the backend, this library, the live
+# counters slice, the init script, the ifup hook and the fw4 include. Run at
+# package build time; nothing on this machine changes but that folder.
+stage_files() {
+	local r="$1" self
+	case "$r" in /?*) ;; *) err "stage: give an absolute folder"; return 1 ;; esac
+	self="$(resolve_self_path)"
+	if [ ! -f "$self" ] || [ ! -f "$_QX_LIB" ]; then
+		err "stage: QoS-Ex.sh or lib/install.sh not found"; return 1
+	fi
+	mkdir -p "$r${QOS_EX_BIN%/*}" "$r${QX_LIB%/*}" "$r/etc/init.d" "$r/etc/hotplug.d/iface" "$r${FW4_INC%/*}" || return 1
+	if ! { cp "$self" "$r$QOS_EX_BIN" && chmod 755 "$r$QOS_EX_BIN" &&
+	       cp "$_QX_LIB" "$r$QX_LIB" && chmod 644 "$r$QX_LIB"; }; then
+		err "stage: copy failed"; return 1
+	fi
+	{ echo "# QoS-Ex live counters, sliced from $QOS_EX_BIN at install (### LIVE markers); not edited by hand."
+	  sed -n '/^### LIVE BEGIN/,/^### LIVE END/p' "$self"; } | _stage_write "$r$QX_LIVE" 644 || return 1
+	emit_init_script "$QOS_EX_BIN" | _stage_write "$r/etc/init.d/$SVC_NAME" 755 || return 1
+	emit_hotplug "$QOS_EX_BIN" "/etc/init.d/$SVC_NAME" | _stage_write "$r/etc/hotplug.d/iface/99-$SVC_NAME" 755 || return 1
+	printf 'include "%s/qos_ex_*.nft"\n' "$NFT_DIR" > "$r$FW4_INC" && chmod 644 "$r$FW4_INC"
+}
+
 ################################################################################
 ### AUTO SETUP: router check, line speed test, suggested settings            ###
 ################################################################################
