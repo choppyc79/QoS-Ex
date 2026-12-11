@@ -17,13 +17,17 @@ PKG_MAINTAINER:=Ash Clarke <clarkeaj@hotmail.co.uk>
 
 include $(INCLUDE_DIR)/package.mk
 
+# Outside packages go in EXTRA_DEPENDS (inside the Package define: the
+# SDK's defaults empty it before): written into the package as they are,
+# with no build order, so the SDK does not build them.
 define Package/luci-app-qos-ex
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI app for QoS-Ex
   URL:=https://github.com/choppyc79/QoS-Ex
-  DEPENDS:=+luci-base +rpcd +qos-ex-shaper
+  DEPENDS:=+qos-ex-shaper
+  EXTRA_DEPENDS:=luci-base (>=0), rpcd (>=0)
   PKGARCH:=all
 endef
 
