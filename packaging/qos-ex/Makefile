@@ -67,10 +67,12 @@ endef
 
 # On removal (not an upgrade): the service stopped and taken out, QoS-Ex
 # out of owut's list. No exit here: the SDK joins this to its own prerm.
+# Never fails: opkg keeps a package whose prerm fails, and Uninstall QoS-Ex
+# (qos-ex.sh uninstall) removes the script before it removes the package.
 define Package/qos-ex/prerm
 #!/bin/sh
-if [ -z "$${IPKG_INSTROOT}" ] && [ "$${PKG_UPGRADE}" != 1 ]; then
-	/usr/sbin/qos-ex.sh pkg_remove >/dev/null 2>&1
+if [ -z "$${IPKG_INSTROOT}" ] && [ "$${PKG_UPGRADE}" != 1 ] && [ -x /usr/sbin/qos-ex.sh ]; then
+	/usr/sbin/qos-ex.sh pkg_remove >/dev/null 2>&1 || :
 fi
 endef
 
