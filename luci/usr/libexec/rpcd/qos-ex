@@ -178,21 +178,35 @@ upd_iref() {
 # manager: apk (OpenWrt 25.12) or opkg (24.10).
 FEED_BASE="https://choppyc79.github.io/QoS-Ex"
 pkg_fmt() { if command -v apk >/dev/null 2>&1; then echo apk; else echo opkg; fi; }
-# The installed QoS-Ex packages' versions as JSON keys ("pkg":true,
-# "p_luci":"1.5.0.0-r392",...), read from the package database (no package
-# manager run); nothing when QoS-Ex is not installed as packages.
+# QoS-Ex installed as a package: JSON keys "pkg":true and each module's
+# version with the package's build ("p_shaper":"3.3.0.0-r410", ...), as
+# the feed's versions.txt lists them; the package database is read, no
+# package manager run. The four-package test builds of 2.0.0 carry their
+# own versions. Nothing for the 1.x script install (an own-firmware 1.x
+# package named qos-ex has the shaper's version, 3.x).
 pkg_inst() {
 	if [ -f /lib/apk/db/installed ]; then _db=/lib/apk/db/installed; _pk='P:'; _vk='V:'
 	else _db=/usr/lib/opkg/status; _pk='Package: '; _vk='Version: '; fi
 	[ -f "$_db" ] || return 0
-	awk -v pk="$_pk" -v vk="$_vk" '
+	_pv=$(awk -v pk="$_pk" -v vk="$_vk" '
 		index($0, pk) == 1 { p = substr($0, length(pk) + 1) }
 		index($0, vk) == 1 { v[p] = substr($0, length(vk) + 1) }
 		END {
-			if (!("qos-ex-shaper" in v)) exit
-			printf "\"pkg\":true,\"p_luci\":\"%s\",\"p_pf\":\"%s\",\"p_shaper\":\"%s\",",
-				v["luci-app-qos-ex"], v["qos-ex-pf"], v["qos-ex-shaper"]
-		}' "$_db"
+			if ("qos-ex-shaper" in v) print v["luci-app-qos-ex"], v["qos-ex-pf"], v["qos-ex-shaper"]
+			else if ("qos-ex" in v && v["qos-ex"] !~ /^3\./) print "-", v["qos-ex"]
+		}' "$_db")
+	case "$_pv" in
+	'') return 0 ;;
+	'- '*)
+		_b=${_pv##*-}
+		_l=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' /www/luci-static/resources/qos-ex/qos-ex.css 2>/dev/null)
+		printf '"pkg":true,"p_luci":"%s-%s","p_pf":"%s-%s","p_shaper":"%s-%s",' \
+			"$_l" "$_b" "$(hver /usr/sbin/qos-ex-pf.sh)" "$_b" "$(hver "$QOS_EX_BIN")" "$_b" ;;
+	*)
+		# shellcheck disable=SC2086  # three versions, one a word
+		set -- $_pv
+		printf '"pkg":true,"p_luci":"%s","p_pf":"%s","p_shaper":"%s",' "$1" "$2" "$3" ;;
+	esac
 }
 # update_run holds this lock from its first step, through the downloads,
 # and hands it to its job, which keeps it to the end: one start at a time.
