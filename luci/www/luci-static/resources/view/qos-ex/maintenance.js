@@ -556,7 +556,7 @@ return view.extend({
 				E('div', {}, _('Uninstall')),
 				E('div', {}, [ btnUninst,
 					E('div', { 'class': 'cbi-value-description' },
-						_('Removes QoS-Ex. Installed packages stay; flow offloading goes back as it was.')) ])
+						_('Removes QoS-Ex. The packages it needed stay; flow offloading goes back as it was.')) ])
 			])
 		]);
 
