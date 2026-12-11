@@ -25,4 +25,16 @@ if ls ./*.ipk >/dev/null 2>&1; then
 	gzip -9nc Packages > Packages.gz
 	"$B/usign" -S -m Packages -s "$UK"
 fi
+# versions.txt: "<package> <version>-r<build>" for each package, read by
+# the LuCI app's update check (no package-manager run on the router).
+for f in ./*.apk ./*.ipk; do
+	[ -f "$f" ] || continue
+	b=${f#./}
+	case "$b" in
+	*.apk) b=${b%.apk}; v=${b##*-}; b=${b%-*}; v=${b##*-}-$v; b=${b%-*} ;;
+	*.ipk) b=${b%_*.ipk}; v=${b##*_}; b=${b%_*} ;;
+	esac
+	echo "$b $v"
+done | sort > versions.txt
 ls -l
+cat versions.txt
