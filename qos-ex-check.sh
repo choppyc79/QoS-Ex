@@ -70,7 +70,7 @@ wait_running() {
 	return 1
 }
 
-# The qos-ex package's version (2.x), empty on a script install.
+# The qos-ex package's version, empty when it is not installed.
 pkgv() {
 	if [ -f /lib/apk/db/installed ]; then
 		awk '$0 == "P:qos-ex" { f = 1; next } f && /^V:/ { print substr($0, 3); exit } /^$/ { f = 0 }' /lib/apk/db/installed
@@ -78,34 +78,27 @@ pkgv() {
 		awk '$0 == "Package: qos-ex" { f = 1; next } f && /^Version: / { print $2; exit } /^$/ { f = 0 }' /usr/lib/opkg/status
 	fi
 }
-# An installed part against the copy QoS-Ex-install.sh keeps in /root (a
-# script install), or from the package:
-# part NAME INSTALLED COPY
+# An installed part, from the qos-ex package: part NAME INSTALLED
 part() {
 	v=$(ver "$2")
 	if [ ! -f "$2" ]; then fail "$1 missing ($2)"
-	elif [ -n "$PV" ] && [ ! -f "$3" ]; then pass "$1${v:+ $v}, from the qos-ex package $PV"
-	elif [ ! -f "$3" ]; then info "$1${v:+ $v} (no $3 to compare with)"
-	elif cmp -s "$2" "$3"; then pass "$1${v:+ $v}, the same as $3"
-	else w=$(ver "$3"); fail "$1${v:+ $v} differs from $3${w:+ ($w)} - run: sh /root/QoS-Ex-install.sh"; fi
+	elif [ -n "$PV" ]; then pass "$1${v:+ $v}, from the qos-ex package $PV"
+	else fail "$1${v:+ $v}: no qos-ex package installed - run: sh /root/QoS-Ex-install.sh"; fi
 }
 
 versions() {
 	sec "Versions"
 	info "router: $(cat /tmp/sysinfo/model 2>/dev/null), $(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_DESCRIPTION"), kernel $(uname -r), up $(($(now) / 60)) min"
 	PV=$(pkgv)
-	part "shaper" "$Q" /root/QoS-Ex.sh
-	part "shaper library" /usr/lib/qos-ex/install.sh /root/lib/install.sh
-	part "Ping Filter" "$PFB" /root/QoS-Ex-PF.sh
-	# The app's stylesheet names the installer that wrote it: version and sha256.
+	part "shaper" "$Q"
+	part "shaper library" /usr/lib/qos-ex/install.sh
+	part "Ping Filter" "$PFB"
+	# The app's stylesheet names its version.
 	css=/www/luci-static/resources/qos-ex/qos-ex.css
 	v=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$css" 2>/dev/null)
-	h=$(sed -n '1s/.*qos-ex-luci v[0-9.]* #\([0-9a-f]*\).*/\1/p' "$css" 2>/dev/null)
 	if [ -z "$v" ]; then fail "LuCI app missing"
-	elif [ -n "$PV" ] && [ ! -f /root/QoS-Ex-luci-app.sh ]; then pass "LuCI app $v, from the qos-ex package $PV"
-	elif [ ! -f /root/QoS-Ex-luci-app.sh ]; then info "LuCI app $v (no /root/QoS-Ex-luci-app.sh to compare with)"
-	elif [ "$h" = "$(sha256sum /root/QoS-Ex-luci-app.sh | cut -c1-10)" ]; then pass "LuCI app $v, installed by /root/QoS-Ex-luci-app.sh"
-	else fail "LuCI app $v was not installed by /root/QoS-Ex-luci-app.sh ($(ver /root/QoS-Ex-luci-app.sh)) - run: sh /root/QoS-Ex-install.sh"; fi
+	elif [ -n "$PV" ]; then pass "LuCI app $v, from the qos-ex package $PV"
+	else fail "LuCI app $v: no qos-ex package installed - run: sh /root/QoS-Ex-install.sh"; fi
 	[ -f /usr/lib/qos-ex/live.sh ] && pass "/usr/lib/qos-ex/live.sh present (light counters)" || fail "/usr/lib/qos-ex/live.sh missing"
 	info "update_branch=$(uci -q get qos-ex.settings.update_branch || echo unset), installed-ref=$(cat /etc/qos-ex/installed-ref 2>/dev/null || echo none)"
 	# LuCI app 1.4.1.1: the release the manifest named at the last installer
@@ -203,7 +196,6 @@ shaper() {
 	[ "$(st ct_acct)" = 1 ] && pass "nf_conntrack_acct on" || fail "nf_conntrack_acct=$(st ct_acct)"
 	[ -z "$(st pkg_missing)" ] && pass "no package missing" || fail "packages missing: $(st pkg_missing)"
 	[ -n "$(st ct_mark_users)" ] && info "the conntrack mark is also used by: $(st ct_mark_users)"
-	[ "$(st backend_stale)$(st pf_stale)" = 00 ] || info "a /root copy differs from the installed one (backend_stale=$(st backend_stale) pf_stale=$(st pf_stale))"
 	# Multi-queue CAKE is gone (shaper 3.2.1.0): no status key, no setting.
 	grep -q '^cake_mq=' "$T/status" && fail "status still reports cake_mq=$(st cake_mq)" || pass "no cake_mq in the status (multi-queue CAKE removed)"
 	v=$(uci -q get qos-ex.cake.mq); [ -z "$v" ] && pass "cake.mq retired from the settings" || fail "cake.mq still set: $v"
