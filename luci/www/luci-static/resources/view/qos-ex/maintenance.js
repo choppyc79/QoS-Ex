@@ -174,11 +174,10 @@ return view.extend({
 		var upd = null, updating = false;
 		// The branch picked differs from the one installed.
 		function switching() { var r = upd || {}; return !!(r.branch && r.installed && r.branch !== r.installed); }
-		// Installed as a package (2.x): the installed package against the
-		// branch's feed, which is what an update installs; else the scripts
-		// against GitHub.
-		function inst(k) { var r = upd || {}; return r.pkg ? (r['p_' + k] || '') : LOCAL[k]; }
-		function avail(k) { var r = upd || {}; return r.pkg ? (r['f_' + k] || '') : (r[k] || ''); }
+		// The installed package against the branch's feed, which is what an
+		// update installs.
+		function inst(k) { return (upd || {})['p_' + k] || ''; }
+		function avail(k) { return (upd || {})['f_' + k] || ''; }
 		function differs() {
 			return NAMES.map(function(n) { return n[0]; }).filter(function(k) {
 				return avail(k) && inst(k) && h.verCmp(avail(k), inst(k)) !== 0;
@@ -196,23 +195,12 @@ return view.extend({
 			E('div', { 'class': 'qx-meter', 'style': 'height:8px;margin-top:6px' }, progBar) ]);
 		var updFail = E('div', { 'class': 'qos-ex-err', 'style': 'display:none;margin-top:10px' }, '');
 		var logsUrl = L.url('admin', 'network', 'qos-ex', 'system', 'logs');
-		// The steps QoS-Ex-install.sh and the installers it runs print, in
-		// order: the furthest one in the log is the progress. Each takes the
-		// line of an installer from before shaper 3.2.0.9 too (a branch can
-		// still have one).
+		// The steps QoS-Ex-install.sh prints, in order: the furthest one in
+		// the log is the progress.
 		var STEPS = [
-			[ /qos-ex: source |ok {2}GitHub /, 10, _('Connecting to GitHub') ],
-			[ /qos-ex: fetched |ok {2}downloaded and checked/, 25, _('Downloaded and checked') ],
-			[ /QoS-Ex v[0-9.]+ install|ok {2}stopped /, 35, _('Installing the shaper') ],
-			[ /packages:/, 45, _('Installing the shaper: packages') ],
-			[ /config:|ok {2}settings:/, 55, _('Installing the shaper: settings') ],
-			[ /procd init|ok {2}shaper v/, 65, _('Installing the shaper: service') ],
-			[ /QoS-Ex-PF v|qos-ex: PingFilter|ok {2}Ping ?Filter/, 75, _('Installing Ping Filter') ],
-			[ /QoS-Ex-luci v|qos-ex: LuCI app|ok {2}LuCI/, 85, _('Installing the LuCI app') ],
-			[ /service started|ok {2}QoS-Ex started/, 95, _('Starting QoS-Ex') ],
-			// The package installer (2.x).
+			[ /ok {2}GitHub /, 10, _('Connecting to GitHub') ],
 			[ /ok {2}feed: /, 20, _('Package feed added') ],
-			[ /moving the 1\.x|checked the feed|installed from the|switched .* -> |removed the .* packages?/, 60, _('Installing the package') ],
+			[ /moving the 1\.x|checked the feed|installed from the|switched .* -> |removed the .* package/, 60, _('Installing the package') ],
 			[ /QoS-Ex (updated|installed|moved)/, 95, _('Starting QoS-Ex') ]
 		];
 		function paintProg(pct, label) {
@@ -275,8 +263,7 @@ return view.extend({
 			var r = upd || {}, sw = switching(), newer = sw ? differs() : h.updNewer(r, LOCAL);
 			if (r.branch) selBr.value = r.branch;
 			lnkLog.href = repo + '/blob/' + encodeURIComponent(r.branch || 'main') + '/docs/CHANGELOG.md';
-			var lat = r.pkg ? (r.branch ? _('In the feed (%s)').format(r.branch) : _('In the feed'))
-				: (r.branch ? _('Latest (%s)').format(r.branch) : _('Latest'));
+			var lat = r.branch ? _('In the feed (%s)').format(r.branch) : _('In the feed');
 			if (r.branch === 'v2' || r.installed === 'v2') {
 				if (!selBr.querySelector('option[value="v2"]'))
 					selBr.appendChild(E('option', { 'value': 'v2' }, _('v2 — testing 2.0.0')));
@@ -288,13 +275,13 @@ return view.extend({
 			NAMES.forEach(function(n) {
 				var loc = inst(n[0]), rem = avail(n[0]), c = h.verCmp(rem, loc), st;
 				// GitHub ahead of the feed: pushed, the feed still being built.
-				var gh = r.pkg && r[n[0]] && rem && h.verCmp(r[n[0]], rem.replace(/-r[0-9]+$/, '')) > 0;
+				var gh = r[n[0]] && rem && h.verCmp(r[n[0]], rem.replace(/-r[0-9]+$/, '')) > 0;
 				if (!loc)       st = E('span', { 'class': 'qos-ex-muted' }, _('not installed'));
-				else if (!rem)  st = E('span', { 'class': 'qos-ex-muted' }, r.pkg ? _('not in the feed') : '—');
+				else if (!rem)  st = E('span', { 'class': 'qos-ex-muted' }, _('not in the feed'));
 				else if (sw && c !== 0) st = E('span', { 'class': 'qos-ex-warn-text' }, '⇄ ' + _('changes on switch'));
 				else if (c > 0) st = E('span', { 'class': 'qos-ex-warn-text' }, '⬆ ' + _('update available'));
 				else if (gh)    st = E('span', { 'class': 'qos-ex-muted' }, _('v%s on GitHub, not in the feed yet').format(r[n[0]]));
-				else if (c < 0) st = E('span', { 'class': 'qos-ex-muted' }, r.pkg ? _('newer than the feed') : _('newer than GitHub'));
+				else if (c < 0) st = E('span', { 'class': 'qos-ex-muted' }, _('newer than the feed'));
 				else            st = E('span', { 'class': 'qos-ex-ok' }, '✔ ' + _('up to date'));
 				kids.push(E('div', {}, n[1]), E('div', {}, E('code', {}, [ loc ? n[2] + loc : '?' ])),
 					E('div', {}, rem ? E('code', {}, [ n[2] + rem ]) : '—'), E('div', {}, st));
@@ -304,8 +291,7 @@ return view.extend({
 			btnUpd.textContent = sw ? _('Switch to %s').format(r.branch) : _('Update now');
 			btnUpd.disabled = sw ? !(r.checked && !r.error) : !newer.length;
 			dom.content(updNote, r.error ? E('span', { 'class': 'qos-ex-err' }, [ '⚠ ' + r.error ])
-				: (sw && r.checked) ? (r.pkg ? _('Installed from %s — Switch to %s installs the package of its feed').format(r.installed, r.branch)
-					: _('Installed from %s — Switch to %s installs its files').format(r.installed, r.branch))
+				: (sw && r.checked) ? _('Installed from %s — Switch to %s installs the package of its feed').format(r.installed, r.branch)
 				: r.checked ? (newer.length ? _('Update available — checked %s').format(ago(r.checked))
 				                           : _('Up to date — checked %s').format(ago(r.checked)))
 				: r.off ? _('Automatic check off — use Check now') : _('Not checked yet'));
@@ -396,8 +382,7 @@ return view.extend({
 			var what = NAMES.filter(function(n) { return has(n[0]); }).map(function(n) { return n[1]; }).join(', ');
 			if (!confirm((sw ? _('Switch to the %s branch on GitHub?').format(br) + (what ? ' ' + _('Changes: %s.').format(what) : '') +
 					(br === 'dev' ? ' ' + _('dev is for testing; switch back to main to undo.') : '')
-				: ((upd || {}).pkg ? _('Update from the %s package feed: %s?').format(br, what)
-					: _('Update from GitHub: %s?').format(what))) + '\n\n' +
+				: _('Update from the %s package feed: %s?').format(br, what)) + '\n\n' +
 				(has('shaper') ? _('Shaping restarts for a few seconds.') + ' ' : '') +
 				(has('pf') && !has('shaper') ? _('Ping Filter restarts.') + ' ' : '') +
 				(has('luci') ? _('LuCI logs you out when the app is reinstalled.') : ''))) return;
