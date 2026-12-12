@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The QoS-Ex package feeds on GitHub Pages: on every push to main, dev or
+# v2, the packages of all three branches are built (apk with the 25.12 SDK,
+# ipk with the 24.10 SDK), indexed, signed and published together:
+#   https://choppyc79.github.io/QoS-Ex/<branch>/apk/packages.adb
+#   https://choppyc79.github.io/QoS-Ex/<branch>/opkg/Packages
+# A branch without packaging/ has no feed yet and is skipped.
+name: feeds
+
+on:
+  push:
+    branches: [main, dev, v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feeds
+  cancel-in-progress: false
+
+env:
+  SDK_APK: "25.12.5"
+  SDK_IPK: "24.10.8"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, dev, v2]
+        fmt: [apk, opkg]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+      - id: has
+        run: |
+          if [ -f packaging/build.sh ]; then echo "build=1" >> "$GITHUB_OUTPUT"; else echo "no packaging/ on ${{ matrix.branch }}: skipped"; fi
+      - id: sdk
+        if: steps.has.outputs.build == '1'
+        run: |
+          if [ "${{ matrix.fmt }}" = apk ]; then echo "rel=$SDK_APK" >> "$GITHUB_OUTPUT"; else echo "rel=$SDK_IPK" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.has.outputs.build == '1'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential gawk gettext libncurses-dev python3 python3-setuptools rsync unzip zstd file
+      - if: steps.has.outputs.build == '1'
+        uses: actions/cache@v6
+        with:
+          path: ~/sdk-dl
+          key: openwrt-sdk-${{ steps.sdk.outputs.rel }}
+      - if: steps.has.outputs.build == '1'
+        run: sh packaging/getsdk.sh "${{ steps.sdk.outputs.rel }}" ~/sdk-dl ~/sdk
+      - if: steps.has.outputs.build == '1'
+        run: sh packaging/build.sh ~/sdk out "$(git rev-list --count HEAD)"
+      - if: steps.has.outputs.build == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: feed-${{ matrix.branch }}-${{ matrix.fmt }}
+          path: |
+            out/*.apk
+            out/*.ipk
+            out/modules.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: feed-*
+          path: art
+      - run: |
+          set -eu
+          n=$(ls art | wc -l)
+          [ "$n" -gt 0 ] || { echo "no feed was built"; exit 1; }
+          for d in art/feed-*; do
+            b=${d#art/feed-}; fmt=${b##*-}; b=${b%-*}
+            mkdir -p "site/$b/$fmt"; cp "$d"/* "site/$b/$fmt/"
+          done
+      - uses: actions/cache@v6
+        with:
+          path: ~/sdk-dl
+          key: openwrt-sdk-${{ env.SDK_APK }}
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q zstd
+          sh packaging/getsdk.sh "$SDK_APK" ~/sdk-dl ~/sdk
+      - env:
+          APK_KEY: ${{ secrets.APK_KEY }}
+          USIGN_KEY: ${{ secrets.USIGN_KEY }}
+        run: |
+          set -eu
+          if [ -z "$APK_KEY" ] || [ -z "$USIGN_KEY" ]; then echo "the signing keys are not set"; exit 1; fi
+          k=$(mktemp -d); trap 'rm -rf "$k"' EXIT
+          ( umask 077; printf '%s\n' "$APK_KEY" > "$k/apk.pem"; printf '%s\n' "$USIGN_KEY" > "$k/usign.sec" )
+          for d in site/*/*; do sh packaging/index.sh ~/sdk "$d" "$k/apk.pem" "$k/usign.sec"; done
+          mkdir -p site/keys
+          cp keys/qos-ex-apk.pem keys/qos-ex-usign.pub site/keys/
+          {
+            echo '<!DOCTYPE html><meta charset="utf-8"><title>QoS-Ex package feeds</title>'
+            echo '<h1>QoS-Ex package feeds</h1><p>Signed feeds for OpenWrt 25.12 (apk) and 24.10 (opkg). Install with the line in <a href="https://github.com/choppyc79/QoS-Ex">the README</a>.</p><ul>'
+            for f in site/*/apk/packages.adb site/*/opkg/Packages site/keys/*; do
+              if [ -f "$f" ]; then f=${f#site/}; echo "<li><a href=\"$f\">$f</a></li>"; fi
+            done
+            echo '</ul>'
+          } > site/index.html
+          find site -type f | sort
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.2.3.1"
+VERSION="3.3.0.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -3419,27 +3419,6 @@ _live_ok() {
 ################################################################################
 ### STATUS / STATS                                                           ###
 ################################################################################
-# 1 when the /root source differs from the installed copy (reload runs the
-# installed one). Absent source or any failure = 0: never a false positive.
-_file_drift() {
-	local src="$1" dst="$2" a b
-	[ -f "$src" ] && [ -f "$dst" ] || { echo 0; return 0; }
-	[ "$(readlink -f "$src" 2>/dev/null)" = "$(readlink -f "$dst" 2>/dev/null)" ] && { echo 0; return 0; }
-	# Size first: no read at all when lengths differ (polled path).
-	a=$(wc -c < "$src" 2>/dev/null)
-	b=$(wc -c < "$dst" 2>/dev/null)
-	[ -n "$a" ] && [ -n "$b" ] || { echo 0; return 0; }
-	[ "$a" != "$b" ] && { echo 1; return 0; }
-	# cmp, else md5sum.
-	if command -v cmp >/dev/null 2>&1; then
-		cmp -s "$src" "$dst" >/dev/null 2>&1 && echo 0 || echo 1
-	else
-		a=$(md5sum "$src" 2>/dev/null | cut -d" " -f1)
-		b=$(md5sum "$dst" 2>/dev/null | cut -d" " -f1)
-		[ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && echo 1 || echo 0
-	fi
-}
-
 # The LAN device for download_on lan: netifd's device for the lan
 # interface, else br-lan when it exists. Empty = none found.
 _lan_dev() {
@@ -3669,8 +3648,6 @@ state() {
 	[ -r /etc/qos-ex/installed-ref ] && read -r _br < /etc/qos-ex/installed-ref
 	case "$_br" in dev) ;; *) _br=main ;; esac
 	echo "branch=$_br"
-	echo "backend_stale=$(_file_drift "/root/$SCRIPT_NAME.sh" "$QOS_EX_BIN")"
-	echo "pf_stale=$(_file_drift "/root/$SCRIPT_NAME-PF.sh" "$PF_BIN")"
 	echo "cfg_sum=$(md5sum "/etc/config/$UCI_CFG" 2>/dev/null | cut -c1-12)"
 	echo "ifb_up=$st_ifb"
 	echo "root_qdisc=$st_root"
@@ -3744,8 +3721,6 @@ status() {
 	echo "@@STATE@@"
 	echo "version=$VERSION"
 	echo "script_path=$(readlink -f "$0" 2>/dev/null || echo "$0")"
-	echo "backend_stale=$(_file_drift "/root/$SCRIPT_NAME.sh" "$QOS_EX_BIN")"
-	echo "pf_stale=$(_file_drift "/root/$SCRIPT_NAME-PF.sh" "$PF_BIN")"
 	# No location service answered the Ping Filter (its geo-svc "down").
 	local _pfon _pfgeo=""
 	config_get _pfon pingfilter enabled 0
@@ -4051,10 +4026,6 @@ status() {
 		echo "       (0xff0000bf), so $_s's line choices will not hold; its default,"
 		echo "       0x3F00, does not overlap (uci show $_s.globals)"
 	done
-	[ "$(_file_drift "/root/$SCRIPT_NAME.sh" "$QOS_EX_BIN")" = 1 ] && \
-		echo "  [!!] /root/$SCRIPT_NAME.sh differs from $QOS_EX_BIN - reload/restart rebuild from the INSTALLED copy; run: sh QoS-Ex.sh install"
-	[ "$(_file_drift "/root/$SCRIPT_NAME-PF.sh" "$PF_BIN")" = 1 ] && \
-		echo "  [!!] /root/$SCRIPT_NAME-PF.sh differs from $PF_BIN - run: sh QoS-Ex-PF.sh install"
 	if [ "$st_init" = 1 ]; then
 		[ "$st_init_en" = 1 ] && echo "  [ok] Init enabled" || echo "  [ok] Init installed (not enabled)"
 	else
@@ -5094,6 +5065,9 @@ case "${1:-help}" in
 		;;
 	install)   _lib_install fetch && install_all ;;
 	install_uci) _lib_install && install_uci ;;
+	stage)     _lib_install && stage_files "${2:-}" ;;
+	pkg_setup) _lib_install && pkg_setup "${2:-}" ;;
+	pkg_remove) _lib_install && pkg_remove ;;
 	migrate)   load_config || exit 1; _lib_install && uci_migrate ;;
 	install_hotplug)   _lib_install && install_hotplug ;;
 	remove_hotplug)    _lib_install && remove_hotplug ;;
@@ -5108,11 +5082,8 @@ case "${1:-help}" in
 $SCRIPT_NAME v$VERSION — QoS-Ex Unified Shaper (CAKE / HFSC / HTB)
 Usage: $0 {start|stop|restart|reload|enable|disable|status|stats|install|uninstall|version}
 
-Installed by running this script over SSH, or from the package (docs/BUILD.md).
-Keep all three scripts (QoS-Ex.sh, QoS-Ex-PF.sh, QoS-Ex-luci-app.sh),
-lib/install.sh and qos-ex-luci.tar.gz (the LuCI app's files) in /root:
-'sh QoS-Ex.sh install' pulls in the other two automatically;
-'sh /root/QoS-Ex-install.sh' fetches them all.
+QoS-Ex comes as the qos-ex package from its own feed:
+'sh /root/QoS-Ex-install.sh' updates it (docs/SETUP.md).
 
 Configuration lives in UCI: /etc/config/$UCI_CFG
 Edit directly, via 'uci set', or via the LuCI web app.
@@ -5141,6 +5112,7 @@ Commands:
   install_hotplug    Install the hotplug (ifup) hook only
   remove_hotplug     Remove the hotplug (ifup) hook only
   install_uci        Write the default config if there is none, else migrate
+  stage <folder>     Write the shaper's package files under <folder> (package builds)
   autosetup ...      Router check, line speed test and suggested settings
                      (qos-ex.sh autosetup for its commands)
 

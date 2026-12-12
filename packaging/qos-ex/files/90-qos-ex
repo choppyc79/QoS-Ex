@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# qos-ex, after install or upgrade (and at the first boot of an image): the
+# old QoS-Ex service out, /etc/config/qos-ex seeded or topped up, the
+# service file written, and only the parts that changed restarted. From
+# the package's postinst ($pkgname set) it also starts or restarts; at the
+# first boot of an image, procd and the ifup hook start it.
+[ -x /usr/sbin/qos-ex.sh ] && /usr/sbin/qos-ex.sh pkg_setup ${pkgname:+pkg} >/dev/null 2>&1
+exit 0

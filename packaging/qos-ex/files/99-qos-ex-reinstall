@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# QoS-Ex: puts its packages back after a sysupgrade. A new image holds no
+# QoS-Ex packages; its settings, this file, the feed's key and line and the
+# installer are kept (/lib/upgrade/keep.d/qos-ex), so on the first boot the
+# packages come from the feed of the update branch again.
+# A uci-defaults script that exits 0 is deleted: this one exits non-zero to
+# stay armed, and does nothing while QoS-Ex is installed (also when the
+# package's own install runs it).
+h=/etc/uci-defaults/99-qos-ex-reinstall
+[ -x /usr/sbin/qos-ex.sh ] && exit 1
+[ -f /root/QoS-Ex-install.sh ] || exit 0
+logger -t QoS-Ex "packages missing after a sysupgrade - reinstalling from the feed once a default route exists"
+# In the background, once there is a default route: uci-defaults run early
+# in boot, before netifd has brought up the WAN.
+(
+	n=0
+	while [ "$n" -lt 600 ] && [ -z "$(ip route show default 2>/dev/null)$(ip -6 route show default 2>/dev/null)" ]; do
+		sleep 10; n=$((n + 10))
+	done
+	# The package brings its own copy of this file: none may be in the way
+	# (apk keeps an unowned file under /etc and writes .apk-new beside it).
+	cp "$h" /tmp/.qos-ex-reinstall 2>/dev/null && rm -f "$h"
+	if sh /root/QoS-Ex-install.sh >/dev/null 2>&1; then
+		logger -t QoS-Ex "reinstalled after the sysupgrade"
+	else
+		cp /tmp/.qos-ex-reinstall "$h" 2>/dev/null
+		logger -t QoS-Ex "reinstall after the sysupgrade failed - run: sh /root/QoS-Ex-install.sh"
+	fi
+	rm -f /tmp/.qos-ex-reinstall
+) </dev/null >/dev/null 2>&1 &
+exit 1

@@ -25,9 +25,11 @@ Gaming-focused traffic shaping and game-server filtering for OpenWrt
 - A router fast enough to shape your line in software.
 - LuCI, for the web app.
 
-The installer adds the packages it needs: `tc-full kmod-sched
-kmod-sched-cake kmod-sched-ctinfo kmod-ifb ip-full conntrack
-coreutils-timeout tcpdump-mini`.
+QoS-Ex is one package, `qos-ex`, from its own signed feed. The installer
+adds the feed to the router's package manager and installs the package with
+what it needs: `tc-full kmod-sched kmod-sched-cake kmod-sched-ctinfo
+kmod-ifb ip-full conntrack coreutils-timeout`, and `tcpdump-mini` when the
+router has no tcpdump.
 
 ## Quick install
 
@@ -47,7 +49,7 @@ Setup**.
 | [SETUP.md](docs/SETUP.md) | Install, first setup, common tasks, troubleshooting, updates, SSH commands; every shaper setting |
 | [PINGFILTER.md](docs/PINGFILTER.md) | Ping Filter: set up, modes, common tasks, troubleshooting, SSH commands; every Ping Filter setting |
 | [LUCI-GUIDE.md](docs/LUCI-GUIDE.md) | The web app, page by page |
-| [BUILD.md](docs/BUILD.md) | Building QoS-Ex into your own firmware, or as a package |
+| [BUILD.md](docs/BUILD.md) | Building QoS-Ex into your own firmware |
 | [CHANGELOG.md](docs/CHANGELOG.md) | What changed in each version |
 
 Problems: [report form](https://github.com/choppyc79/QoS-Ex/issues/new/choose)

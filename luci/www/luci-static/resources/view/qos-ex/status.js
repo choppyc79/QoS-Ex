@@ -64,7 +64,7 @@ function card(title, rows, extra) {
 // The @@STATE@@ keys state() and status() both carry: comparing them tells
 // whether the full report is worth fetching again.
 var LITE = [ 'version', 'enabled', 'qdisc', 'nft_mode', 'wan', 'ifb',
-	'ul_kbps_eff', 'dl_kbps_eff', 'backend_stale', 'pf_stale', 'ifb_up',
+	'ul_kbps_eff', 'dl_kbps_eff', 'ifb_up',
 	'root_qdisc', 'ingress_qdisc', 'ctinfo', 'nft_table', 'init', 'hotplug',
 	'running', 'shape_up', 'shape_dn', 'pf_only' ];
 function liteSig(s) {
@@ -78,11 +78,8 @@ function yesNo(v) {
 }
 
 // An installed file, flagged when it differs from the copy in /root.
-function fileRow(path, stale, note) {
-	return E([], [ E('code', {}, [ path ]),
-		stale === '1'
-			? E('span', { 'class': 'qos-ex-warn-text' }, ' · ' + _('differs from /root — re-run installer'))
-			: (note ? dim(note) : '') ]);
+function fileRow(path, note) {
+	return E([], [ E('code', {}, [ path ]), note ? dim(note) : '' ]);
 }
 
 // Download then upload, arrow first: "↓ 800  ↑ 800 Mbps".
@@ -185,10 +182,10 @@ return view.extend({
 
 		var instRows = [];
 		row(instRows, _('Shaper'),
-			fileRow(st.script_bin || '/usr/sbin/qos-ex.sh', st.backend_stale, 'v' + (st.version || '?')));
+			fileRow(st.script_bin || '/usr/sbin/qos-ex.sh', 'v' + (st.version || '?')));
 		row(instRows, _('Ping Filter'),
 			st.pf_installed === '1'
-				? fileRow(st.pf_bin || '/usr/sbin/qos-ex-pf.sh', st.pf_stale)
+				? fileRow(st.pf_bin || '/usr/sbin/qos-ex-pf.sh')
 				: muted(_('not installed')));
 		row(instRows, _('procd init'), st.init === '1'
 			? E([], [ E('code', {}, '/etc/init.d/qos-ex'),

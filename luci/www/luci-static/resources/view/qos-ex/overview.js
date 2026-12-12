@@ -140,7 +140,6 @@ return view.extend({
 		h.barFeed(loaded[1]);
 
 		view.boxes = {
-			stale: E('div'),
 			alert: E('div'),
 			setup: E('div'),
 			now:   E('div', { 'class': 'cbi-section qos-ex-card qx-now' }),
@@ -291,7 +290,7 @@ return view.extend({
 		});
 
 		var b = view.boxes;
-		return E([], [ head, b.stale, b.alert, b.setup,
+		return E([], [ head, b.alert, b.setup,
 			E('div', { 'class': 'qx-hero' }, [ b.now, ctl ]),
 			tiles, b.flows, b.queue, b.glance, b.health ]);
 	},
@@ -491,18 +490,6 @@ return view.extend({
 		var pfOn = j.enabled === 1 || j.enabled === '1';
 		var act = (pfOn && (running || pfo)) ? (j.activity || 'idle') : 'off';
 		var cnt = h.pfCounts(j);
-
-		// ---- Installed copy out of date (every control is affected). -----
-		var staleWho = [];
-		if (st.backend_stale === '1') staleWho.push([ '/root/QoS-Ex.sh', '/usr/sbin/qos-ex.sh' ]);
-		if (st.pf_stale      === '1') staleWho.push([ '/root/QoS-Ex-PF.sh', '/usr/sbin/qos-ex-pf.sh' ]);
-		fill(b.stale, JSON.stringify(staleWho), function() { return staleWho.length ? E('div', { 'class': 'cbi-section qos-ex-card qx-alert' }, [
-			E('h3', { 'class': 'qos-ex-card-title' }, _('Installed copy is out of date')),
-			E('div', {}, staleWho.map(function(w) {
-				return E('div', {}, [ E('code', {}, [ w[0] ]), ' ≠ ', E('code', {}, [ w[1] ]), ' — ',
-					_('update from System → Maintenance') ]);
-			}))
-		]) : []; });
 
 		// ---- Needs attention: only when a check fails or a warning holds. -
 		var warns = [];

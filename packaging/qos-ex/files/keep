@@ -1,0 +1,7 @@
+/etc/qos-ex/
+/etc/uci-defaults/99-qos-ex-reinstall
+/etc/apk/keys/qos-ex.pem
+/etc/apk/repositories.d/customfeeds.list
+/etc/opkg/keys/567b40a06460019d
+/etc/opkg/customfeeds.conf
+/root/QoS-Ex-install.sh

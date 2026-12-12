@@ -1,53 +1,59 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# QoS-Ex bootstrap: fetch the scripts and the LuCI app's files from GitHub
-# into /root and run the installer; on the dev (testing) branch the check
-# script (qos-ex-check.sh) comes too. Safe to re-run to upgrade; also works
-# piped (wget ... | sh).
-# Source order: private (a token, when there is one), then public, then
-# install. The result -- and why, when it fails -- goes to the QoS-Ex log
+# QoS-Ex installer (2.x): QoS-Ex comes as one package, qos-ex, from its own
+# signed feed, apk on OpenWrt 25.12, opkg on 24.10. This script adds the
+# feed's key and line for the branch, then installs or upgrades it with the
+# router's own package manager. A router still on the 1.x script install
+# is moved to it by itself: settings and Ping Filter lists stay.
+# Safe to re-run; also works piped (wget ... | sh).
+# The result -- and why, when it fails -- goes to the QoS-Ex log
 # (/var/log/qos-ex.log, the app's Logs page) and to syslog.
 #
 # One-line install/upgrade over SSH: see README.md. After the first run this
 # file is kept as /root/QoS-Ex-install.sh, so later upgrades are just:
 #   sh /root/QoS-Ex-install.sh
 #
-# It was called install.sh until LuCI app 1.2.7.4; run under either name it
-# leaves only QoS-Ex-install.sh in /root. The repo has no install.sh any more:
-# a router still on that name updates with this file (see README.md).
-#
 # Everything runs from main(), called on the last line: when piped, sh has
 # the whole script before anything executes.
 
 usage() {
 	cat <<'EOF'
-sh QoS-Ex-install.sh [-t TOKEN] [-b REF] [-n] [-a] [-h]
+sh QoS-Ex-install.sh [-t TOKEN] [-b REF] [-n] [-a] [-r] [-h]
   -t TOKEN  GitHub token (fine-grained, Contents: read on this repo). Also
-            read from $GH_TOKEN, then /etc/qos-ex/gh-token. A token is tried
-            first; without one, or if it is refused, the repo is tried as
-            public; if that fails too, a token is asked for on the terminal.
-            Saved (once it works) to /etc/qos-ex/gh-token (0600, kept over
-            sysupgrade).
-  -b REF    branch/tag/commit (default: the update branch set on
-            System -> Maintenance, main or dev; unset, the branch
-            installed; else main). -b main or -b dev also makes it the
-            update branch.
-  -n        download only, do not install
-  -a        reinstall all three (default: only the parts whose file on
-            GitHub differs from the installed one)
+            read from $GH_TOKEN, then /etc/qos-ex/gh-token. Only used to
+            fetch this installer and its manifest; the feed is public.
+  -b REF    branch: main, dev or v2 (testing 2.0.0) (default: the update
+            branch set on System -> Maintenance; unset, the branch
+            installed; else main). -b with a branch also makes it the
+            update branch, so Update now in LuCI follows it.
+  -n        check only: say what would be done, change nothing
+  -a        reinstall the package
+  -r        remove the QoS-Ex package, keep the settings (and the feed,
+            so QoS-Ex can be put back from System -> Software)
   -h        this help
 EOF
 }
 
 REPO="choppyc79/QoS-Ex"
+FEED_BASE="${QOS_EX_FEED:-https://choppyc79.github.io/QoS-Ex}"
 REF=""
-FILES="QoS-Ex.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh"
-# The LuCI app's files: QoS-Ex-luci-app.sh installs from this tarball and
-# names it by sha256 (LUCI_TAR_SHA). Fetched and checked with the scripts.
-LUCI_TAR="qos-ex-luci.tar.gz"
 DEST="/root"
 TOKEN_FILE="/etc/qos-ex/gh-token"
 LOG="/var/log/qos-ex.log"
+SYSUP_CONF="/etc/sysupgrade.conf"
+# The package (version = the release; the modules keep theirs in their
+# scripts).
+PKGS="qos-ex"
+# The feed's public keys. This installer is checked against the branch's
+# manifest (SHA256SUMS) before it runs, so the keys come with that check.
+APK_KEY_FILE="/etc/apk/keys/qos-ex.pem"
+OPKG_KEY_FILE="/etc/opkg/keys/567b40a06460019d"
+APK_KEY='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExU7Ic70Cadf2TxZMbmJtr3U9z/W4
+YOxwXpVzhZoJ1GGIXT4PUwqXL/R1h5UpwaL8GwkDG4I73+jjq110Jri72A==
+-----END PUBLIC KEY-----'
+OPKG_KEY='untrusted comment: QoS-Ex feed key
+RWRWe0CgZGABnbNqNt1Q4MB3Wqh/n1rVcLlitDQQXdo+cM1w6zUckn6P'
 
 # $1 level (INFO / "ERR "), $2 text: the shaper's log line format.
 _log() {
@@ -55,8 +61,8 @@ _log() {
 	logger -t QoS-Ex "update: $2" 2>/dev/null
 	return 0
 }
-# One line per step, as the installers it runs print them: ok, .. (a note),
-# !! (a warning), XX (an error). Colour only on a terminal.
+# One line per step: ok, .. (a note), !! (a warning), XX (an error).
+# Colour only on a terminal.
 _B=""; _D=""; _G=""; _Y=""; _R=""; _0=""
 if [ -t 1 ] && [ "${QOS_EX_NO_COLOR:-0}" != 1 ]; then
 	_B=$(printf '\033[1m'); _D=$(printf '\033[2m'); _G=$(printf '\033[32m')
@@ -65,50 +71,25 @@ fi
 _ok()   { printf '  %sok%s  %s\n' "$_G" "$_0" "$*"; }
 _info() { printf '  %s..  %s%s\n' "$_D" "$*" "$_0"; }
 _warn() { printf '  %s!!%s  %s\n' "$_Y" "$_0" "$*"; }
-die() { printf '  %sXX%s  %s\n' "$_R" "$_0" "$*" >&2; _log "ERR " "FAILED - $*"; exit 1; }
+die() {
+	printf '  %sXX%s  %s\n' "$_R" "$_0" "$*" >&2; _log "ERR " "FAILED - $*"
+	# The feed line as it was, when the packages did not change.
+	[ -n "$FEED_FILE" ] && [ -z "$FEED_KEEP" ] && { cat "$TMP/.feed" > "$FEED_FILE"; } 2>/dev/null
+	exit 1
+}
 # VERSION= of a script (first 40 lines), empty if absent.
 _ver() { head -n 40 "$1" 2>/dev/null | sed -n 's/^VERSION="\([0-9][0-9.]*\)".*/\1/p' | head -n 1; }
 # "v1 -> v2"; the one version when there was none before, or the same.
 _vv() { if [ -n "$1" ] && [ "$1" != "$2" ]; then echo "v$1 -> v$2"; else echo "v$2"; fi; }
-# The versions by module (LuCI app 1.x, Ping Filter 2.x, shaper 3.x): of the
-# scripts in $1, or with no $1 of what is installed.
-_vl() {
-	if [ -n "$1" ]; then
-		echo "app v$(_ver "$1/QoS-Ex-luci-app.sh") · PF v$(_ver "$1/QoS-Ex-PF.sh") · shaper v$(_ver "$1/QoS-Ex.sh")"
-	else
-		echo "app v$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$_css" 2>/dev/null) · PF v$(_ver /usr/sbin/qos-ex-pf.sh) · shaper v$(_ver /usr/sbin/qos-ex.sh)"
-	fi
-}
-# A child installer as one ok line: on success only its problem lines (!!,
-# XX, ERROR, warning) are shown, on failure all of it (the shaper's _ui_run).
-_run() {
-	_lbl="$1"; shift
-	"$@" > "$TMP/.run" 2>&1; _rc=$?
-	if [ "$_rc" = 0 ]; then
-		_ok "$_lbl"
-		grep -E '!!|XX|ERROR|[Ww]arn' "$TMP/.run" | sed 's/^[[:space:]]*/      /'
-		return 0
-	fi
-	printf '  %sXX%s  %s (exit %s)\n' "$_R" "$_0" "$_lbl" "$_rc" >&2
-	sed 's/^[[:space:]]*/      /' "$TMP/.run" >&2
-	return "$_rc"
-}
 
-# $1 repo path, $2 out. With a token, the Contents API (raw media type): it
-# serves private repos and is not CDN-cached after a push. Without one,
-# raw.githubusercontent.com: the API allows only 60 anonymous calls an hour
-# per internet address, shared by everything behind it; raw has no such
-# limit, but may serve a file up to 5 min old after a push, and the manifest
-# check below refuses such a mixed set.
-# wget first (uclient-fetch, BusyBox or GNU), then curl, as the app's update
-# check does: each is tried in turn, so a downloader without TLS still falls
-# through to the other. The token goes to them as a header argument
-# (uclient-fetch cannot read one from a file), so it shows in the process
-# list while a download runs.
-# uclient-fetch has --header since 2024-04 (OpenWrt 24.10+).
-# $3 = attempts (default 2). On failure GET_ERR is the downloader's last
-# line ("HTTP error 404", "Connection error: ...") -- what tells a bad token
-# from a private repo from no network. wget is not run quiet for that.
+# $1 repo path, $2 out. With a token, the Contents API (raw media type).
+# Without one, raw.githubusercontent.com: the API allows only 60 anonymous
+# calls an hour per internet address; raw has no such limit, but may serve
+# a file up to 5 min old after a push, and the manifest check refuses that.
+# wget first (uclient-fetch, BusyBox or GNU), then curl. The token goes to
+# them as a header argument, so it shows in the process list while a
+# download runs. $3 = attempts (default 2). On failure GET_ERR is the
+# downloader's last line.
 _get() {
 	case "$AUTH" in
 	Authorization*) _u="https://api.github.com/repos/$REPO/contents/$1?ref=$REF" ;;
@@ -131,39 +112,158 @@ _get() {
 	return 1
 }
 
-# Is the repo readable at $REF with the current $AUTH?
-_probe() {
-	OLDNAME=0
-	_get QoS-Ex-install.sh "$TMP/.probe" 1 && return 0
-	_pe="$GET_ERR"
-	_get install.sh "$TMP/.probe" 1 && { OLDNAME=1; return 0; }
-	GET_ERR="$_pe"
-	return 1
+# The package manager, as the router has it: apk (25.12) or opkg (24.10).
+# _pm_run LABEL ARGS...: one ok line; its output only on failure.
+_pm_run() {
+	_lbl="$1"; shift
+	"$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
+	if [ "$_rc" = 0 ]; then _ok "$_lbl"; return 0; fi
+	printf '  %sXX%s  %s (%s exit %s)\n' "$_R" "$_0" "$_lbl" "$PM" "$_rc" >&2
+	grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2
+	return "$_rc"
+}
+# $1 URL -> $2 file (the feed's versions.txt).
+_fetch() {
+	{ [ -n "$HAVE_WGET" ] && wget -q -T 20 -O "$2" "$1" 2>/dev/null; } ||
+		{ [ -n "$HAVE_CURL" ] && curl -fsSL --connect-timeout 10 --max-time 60 -o "$2" "$1" 2>/dev/null; }
+}
+_autostart() { for _f in /etc/rc.d/S[0-9][0-9]qos-ex /etc/rc.d/S[0-9][0-9]QoS-Ex; do [ -e "$_f" ] && return 0; done; return 1; }
+# Installed version of package $1 with its build (3.3.0.0-r392: test
+# builds of a branch differ only there), empty if not installed.
+_pv() {
+	case "$PM" in
+	apk)  apk info -v 2>/dev/null | sed -n "s/^$1-\([0-9][^-]*-r[0-9]*\)$/\1/p" | head -n 1 ;;
+	opkg) opkg list-installed 2>/dev/null | sed -n "s/^$1 - \([0-9][^-]*-r[0-9]*\)$/\1/p" | head -n 1 ;;
+	esac
+}
+_pvs() { _vr=$(_pv qos-ex); }
+# The modules' versions, from their installed scripts; _lsum = the LuCI
+# app's stylesheet (its stamp moves with every build of the app).
+_css=/www/luci-static/resources/qos-ex/qos-ex.css
+_mods() {
+	_vs=$(_ver /usr/sbin/qos-ex.sh); _vp=$(_ver /usr/sbin/qos-ex-pf.sh)
+	_vl=$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$_css" 2>/dev/null)
+	_lsum=$(sha256sum "$_css" 2>/dev/null | cut -c1-16)
 }
 
+# The feed's key and line for $REF. Our line only: other lines stay. The
+# file as it was is kept in $TMP: die() puts it back until FEED_KEEP is set
+# (the packages came from the new feed).
+_feed_set() {
+	case "$PM" in apk) FEED_FILE=/etc/apk/repositories.d/customfeeds.list ;; *) FEED_FILE=/etc/opkg/customfeeds.conf ;; esac
+	cat "$FEED_FILE" > "$TMP/.feed" 2>/dev/null || : > "$TMP/.feed"
+	case "$PM" in
+	apk)
+		mkdir -p "${APK_KEY_FILE%/*}" /etc/apk/repositories.d || return 1
+		printf '%s\n' "$APK_KEY" > "$APK_KEY_FILE" || return 1
+		_fl=/etc/apk/repositories.d/customfeeds.list
+		{ grep -vF "$FEED_BASE/" "$_fl" 2>/dev/null; echo "$FEED_BASE/$REF/apk/packages.adb"; } > "$_fl.qx" &&
+			mv -f "$_fl.qx" "$_fl" ;;
+	opkg)
+		mkdir -p "${OPKG_KEY_FILE%/*}" || return 1
+		printf '%s\n' "$OPKG_KEY" > "$OPKG_KEY_FILE" || return 1
+		_fl=/etc/opkg/customfeeds.conf
+		{ grep -v '^src/gz qos_ex ' "$_fl" 2>/dev/null; echo "src/gz qos_ex $FEED_BASE/$REF/opkg"; } > "$_fl.qx" &&
+			mv -f "$_fl.qx" "$_fl" ;;
+	esac
+}
+
+# The 1.x script install's files, without its settings (/etc/config/qos-ex,
+# /etc/qos-ex: Ping Filter lists, Auto Setup copy) or the /root copies
+# (they are the way back if the package install fails; _move_done removes
+# them).
+_move_rm() {
+	rm -f /usr/sbin/qos-ex.sh /usr/sbin/qos-ex-pf.sh \
+		/etc/init.d/qos-ex /etc/init.d/QoS-Ex \
+		/etc/rc.d/[SK][0-9][0-9]qos-ex /etc/rc.d/[SK][0-9][0-9]QoS-Ex \
+		/etc/hotplug.d/iface/99-qos-ex /etc/hotplug.d/iface/99-QoS-Ex \
+		/usr/share/nftables.d/ruleset-post/qos-ex.nft \
+		/etc/uci-defaults/99-qos-ex-reinstall /etc/sysctl.d/90-qos-ex-pf.conf \
+		/usr/share/luci/menu.d/luci-app-qos-ex.json /usr/share/rpcd/acl.d/luci-app-qos-ex.json \
+		/usr/libexec/rpcd/qos-ex /usr/libexec/qos-ex-menu-refresh \
+		/www/luci-static/resources/view/status/include/35_qos-ex*.js 2>/dev/null
+	rm -rf /usr/lib/qos-ex /www/luci-static/resources/qos-ex \
+		/www/luci-static/resources/view/qos-ex 2>/dev/null
+}
+# After a good move: the /root copies and their sysupgrade lines go; the
+# installer and /etc/qos-ex stay kept.
+_move_done() {
+	rm -f "$DEST/QoS-Ex.sh" "$DEST/QoS-Ex-PF.sh" "$DEST/QoS-Ex-luci-app.sh" \
+		"$DEST/qos-ex-luci.tar.gz" "$DEST/lib/install.sh" "$DEST/qos-ex-check.sh" 2>/dev/null
+	rmdir "$DEST/lib" 2>/dev/null
+	[ -f "$SYSUP_CONF" ] || return 0
+	grep -vxF -e /root/QoS-Ex.sh -e /root/lib/install.sh -e /root/QoS-Ex-PF.sh \
+		-e /root/QoS-Ex-luci-app.sh -e /root/qos-ex-luci.tar.gz -e /root/qos-ex-check.sh \
+		-e /etc/uci-defaults/99-qos-ex-reinstall "$SYSUP_CONF" > "$SYSUP_CONF.qx"
+	[ $? -le 1 ] && chmod 644 "$SYSUP_CONF.qx" && mv -f "$SYSUP_CONF.qx" "$SYSUP_CONF"
+	rm -f "$SYSUP_CONF.qx" 2>/dev/null
+	return 0
+}
+# This installer in /root for `sh /root/QoS-Ex-install.sh`, and the two
+# paths sysupgrade keeps.
+_keep_self() {
+	if [ -s "$TMP/QoS-Ex-install.sh" ]; then
+		cp "$TMP/QoS-Ex-install.sh" "$DEST/.QoS-Ex-install.sh.new" 2>/dev/null &&
+			chmod 755 "$DEST/.QoS-Ex-install.sh.new" &&
+			mv -f "$DEST/.QoS-Ex-install.sh.new" "$DEST/QoS-Ex-install.sh"
+	fi
+	[ -n "$(tail -c 1 "$SYSUP_CONF" 2>/dev/null)" ] && echo "" >> "$SYSUP_CONF"
+	for _p in /etc/qos-ex/ /root/QoS-Ex-install.sh; do
+		grep -qxF "$_p" "$SYSUP_CONF" 2>/dev/null || echo "$_p" >> "$SYSUP_CONF"
+	done
+	return 0
+}
+# The check script (a testing tool): kept as /root/qos-ex-check.sh on a
+# testing branch (dev, v2), from the same commit as the manifest; main
+# removes it. Not a package: it rides with this installer, as in 1.x.
+_check_script() {
+	_c="$DEST/qos-ex-check.sh"
+	_w=""; [ "$REF" != main ] && _w=$(awk '$2 == "qos-ex-check.sh" { print $1; exit }' "$TMP/SHA256SUMS")
+	if [ -z "$_w" ]; then rm -f "$_c"; return 0; fi
+	if _get qos-ex-check.sh "$TMP/qos-ex-check.sh" &&
+		[ "$(sha256sum "$TMP/qos-ex-check.sh" | cut -d' ' -f1)" = "$_w" ] &&
+		cp "$TMP/qos-ex-check.sh" "$_c.new" && chmod 755 "$_c.new" && mv -f "$_c.new" "$_c"; then
+		return 0
+	fi
+	rm -f "$_c.new"
+	_warn "the check script could not be fetched (${GET_ERR:-it does not match the manifest}) - run the installer again for it"
+}
+# The LuCI app changed: LuCI sessions end. Run from Maintenance (Update
+# now), the page's job ends them 8 s after it has shown the end; over SSH,
+# now.
+_end_sessions() {
+	if [ "${QOS_EX_KEEP_SESSIONS:-0}" = 1 ]; then : > /var/run/qos-ex-logout; return 0; fi
+	ubus call session list 2>/dev/null |
+		sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]\{32\}\)".*/\1/p' |
+		while read -r _sid; do
+			[ "$_sid" = 00000000000000000000000000000000 ] ||
+				ubus call session destroy "{\"ubus_rpc_session\":\"$_sid\"}" >/dev/null 2>&1
+		done
+}
+_svc() { [ -x /etc/init.d/qos-ex ] && /etc/init.d/qos-ex "$1" >/dev/null 2>&1 </dev/null 8>&-; }
+
 main() {
-	TOKEN="$GH_TOKEN"; NOINST=0; ALL=0
-	while getopts "t:b:nah" o; do
+	TOKEN="$GH_TOKEN"; NOINST=0; ALL=0; REMOVE=0
+	while getopts "t:b:narh" o; do
 		case "$o" in
 		t) TOKEN="$OPTARG" ;;
 		b) REF="$OPTARG" ;;
 		n) NOINST=1 ;;
 		a) ALL=1 ;;
+		r) REMOVE=1 ;;
 		*) usage; exit 1 ;;
 		esac
 	done
-	# No -b: the update branch (qos-ex.settings.update_branch); unset (Reset
-	# to defaults, a settings file without it), the branch installed; else
+	# No -b: the update branch (qos-ex.settings.update_branch); unset, the
+	# branch installed (v2 too: a router testing 2.0.0 stays on it); else
 	# main. The LuCI app's update check takes the same one.
 	if [ -z "$REF" ]; then
 		REF=$(uci -q get qos-ex.settings.update_branch 2>/dev/null)
-		case "$REF" in main|dev) ;; *)
+		case "$REF" in main|dev|v2) ;; *)
 			REF=""; [ -r /etc/qos-ex/installed-ref ] && read -r REF < /etc/qos-ex/installed-ref
-			case "$REF" in dev) ;; *) REF=main ;; esac ;;
+			case "$REF" in dev|v2) ;; *) REF=main ;; esac ;;
 		esac
 	fi
-	# A run handed over to the installer just fetched (QOS_EX_REEXEC) has had
-	# its heading and source line from the first.
 	if [ -z "$QOS_EX_REEXEC" ]; then
 		case "$REF" in
 		main) _rl="branch main" ;;
@@ -174,138 +274,75 @@ main() {
 	fi
 
 	[ "$(id -u)" = 0 ] || die "run as root"
-	[ "$NOINST" = 1 ] || [ -f /etc/openwrt_release ] ||
-		die "not OpenWrt (use -n to download only)"
+	[ -f /etc/openwrt_release ] || die "not OpenWrt"
+	if command -v apk >/dev/null 2>&1; then PM=apk; ADD=add; DEL=del
+	elif command -v opkg >/dev/null 2>&1; then PM=opkg; ADD=install; DEL=remove
+	else die "no package manager (apk or opkg) on this router"; fi
 
 	# One update at a time (SSH, Update now): flock on fd 8, dropped by the
-	# kernel when this run ends or dies. The fetched installer run below
-	# (QOS_EX_REEXEC) inherits it. Every child gets 8>&-: a daemon one starts
-	# must not hold it.
+	# kernel when this run ends or dies. Every child gets 8>&-.
 	if [ -z "$QOS_EX_REEXEC" ] && command -v flock >/dev/null 2>&1; then
 		exec 8>/var/run/qos-ex-update.lock
 		flock -n 8 || die "an update is already running - try again when it has finished"
 	fi
+	TMP="$(mktemp -d /tmp/qos-ex-dl.XXXXXX)" || die "mktemp failed"
+	trap 'rm -rf "$TMP"' EXIT
+	trap 'exit 1' INT TERM
+
+	# -r: the package goes, settings, Ping Filter lists and the feed stay.
+	if [ "$REMOVE" = 1 ]; then
+		# An own-firmware 1.x package named qos-ex has the shaper's version
+		# (3.x): that is not this package.
+		case "$(_pv qos-ex)" in ''|3.*) die "no QoS-Ex package installed - nothing to remove" ;; esac
+		[ "$NOINST" = 1 ] && { _info "check only (-n): would remove qos-ex"; exit 0; }
+		_pm_run "removed qos-ex" "$DEL" qos-ex || die "removing the package failed - see the lines above"
+		_end_sessions
+		rm -f /etc/qos-ex/installed-ref /etc/qos-ex/installed-release 2>/dev/null
+		_ok "kept /etc/config/qos-ex and /etc/qos-ex (settings, Ping Filter lists) and the feed"
+		_log INFO "package removed - settings kept"
+		printf '%sQoS-Ex removed.%s Put it back with: sh /root/QoS-Ex-install.sh\n' "$_G" "$_0"
+		exit 0
+	fi
+
+	case "$REF" in main|dev|v2) ;; *)
+		die "no QoS-Ex package feed for '$REF' (feeds: main, dev, v2)" ;;
+	esac
 
 	command -v curl >/dev/null 2>&1 && HAVE_CURL=1
 	command -v wget >/dev/null 2>&1 && HAVE_WGET=1
 	[ -n "$HAVE_CURL$HAVE_WGET" ] || die "need wget (uclient-fetch) or curl"
 
-	TMP="$(mktemp -d /tmp/qos-ex-dl.XXXXXX)" || die "mktemp failed"
-	STAGE=""
-	trap 'rm -rf "$TMP" $STAGE' EXIT
-	trap 'exit 1' INT TERM
-
-	# Private, then public, then install. Probe with the smallest file:
-	#   1. a token (-t, $GH_TOKEN, the saved file), when there is one;
-	#   2. no credentials, from raw.githubusercontent.com (a dummy header
-	#      keeps one code path) -- no token, or it was refused: an expired
-	#      token is refused even on a public repo;
-	#   3. both failed: ask on the terminal (works when piped - stdin is
-	#      the script, /dev/tty is still the SSH session).
-	# Each failure keeps its reason for the log.
-	# A ref from before LuCI app 1.2.7.4 has this script as install.sh only
-	# (-b to roll back): _probe finds which, and OLDNAME=1 fetches that set.
+	# This installer and its manifest, from GitHub: a token first when there
+	# is one, then the repo as public.
 	_saved=""; _src=""; _terr="none saved"; _aerr=""
 	[ -r "$TOKEN_FILE" ] && read -r _saved < "$TOKEN_FILE"
 	[ -n "$TOKEN" ] || TOKEN="$_saved"
 	if [ -n "$TOKEN" ]; then
 		AUTH="Authorization: Bearer $TOKEN"
-		if _probe; then
-			_src="private (token)"
-		else
-			_terr="${GET_ERR:-no reply}"
-			_warn "GitHub token refused ($_terr) - trying the repo as public"
-		fi
+		if _get QoS-Ex-install.sh "$TMP/QoS-Ex-install.sh" 1; then _src="private (token)"
+		else _terr="${GET_ERR:-no reply}"; _warn "GitHub token refused ($_terr) - trying the repo as public"; fi
 	fi
 	if [ -z "$_src" ]; then
 		AUTH="X-QoS-Ex: anon"
-		if _probe; then
-			_src="public"; TOKEN=""
-		else
-			_aerr="${GET_ERR:-no reply}"
-		fi
+		if _get QoS-Ex-install.sh "$TMP/QoS-Ex-install.sh"; then _src="public"; TOKEN=""
+		else _aerr="${GET_ERR:-no reply}"; fi
 	fi
-	if [ -z "$_src" ] && (: </dev/tty) 2>/dev/null; then
-		printf 'No access (token: %s; public: %s). GitHub token: ' "$_terr" "$_aerr" >/dev/tty
-		# -s: typed hidden (BusyBox ash; OpenWrt has no stty).
-		read -rs TOKEN </dev/tty
-		echo >/dev/tty
-		if [ -n "$TOKEN" ]; then
-			AUTH="Authorization: Bearer $TOKEN"
-			if _probe; then _src="private (token)"; else _terr="${GET_ERR:-no reply}"; fi
-		fi
-	fi
-	[ -n "$_src" ] || die "no access to $REPO at '$REF' - token: $_terr; public: $_aerr. Wrong ref, no network/HTTPS (need ca-bundle + libustream-mbedtls), or GitHub is limiting this address - try again later"
+	[ -n "$_src" ] || die "no access to $REPO at '$REF' - token: $_terr; public: $_aerr. No network/HTTPS (need ca-bundle + libustream-mbedtls), or GitHub is limiting this address - try again later"
 	[ -n "$QOS_EX_REEXEC" ] || _ok "GitHub $REPO, $_src"
-	[ "$OLDNAME" = 1 ] && FILES="QoS-Ex.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh install.sh"
-
-	for f in $FILES; do
-		_get "$f" "$TMP/$f" ||
-			die "download failed: $f (${GET_ERR:-no reply}) - network dropped, or GitHub rate limit"
-		read -r _l < "$TMP/$f"
-		case "$_l" in '#!'*) ;; *) die "$f: not a script (bad token or ref?)" ;; esac
-		sh -n "$TMP/$f" || die "$f: syntax check failed"
-	done
-	# The shaper's install half, from shaper 3.1.6.6 on (a ref before that
-	# has none): /root/lib/install.sh, installed to /usr/lib/qos-ex.
-	LIBS=""
-	if grep -q '^_lib_install()' "$TMP/QoS-Ex.sh"; then
-		LIBS="lib/install.sh"; mkdir -p "$TMP/lib"
-		_get "$LIBS" "$TMP/$LIBS" ||
-			die "download failed: $LIBS (${GET_ERR:-no reply}) - network dropped, or GitHub rate limit"
-		read -r _l < "$TMP/$LIBS"
-		case "$_l" in '#!'*) ;; *) die "$LIBS: not a script (bad token or ref?)" ;; esac
-		sh -n "$TMP/$LIBS" || die "$LIBS: syntax check failed"
-	fi
-	# A ref from before LuCI app 1.2.7.3 has no tarball: its installer
-	# carries the files itself and has no LUCI_TAR_SHA line.
-	DATA=""
-	_ts="$(sed -n 's/^LUCI_TAR_SHA="\([0-9a-f]*\)"$/\1/p' "$TMP/QoS-Ex-luci-app.sh" | head -n 1)"
-	if [ -n "$_ts" ]; then
-		DATA="$LUCI_TAR"
-		_get "$DATA" "$TMP/$DATA" ||
-			die "download failed: $DATA (${GET_ERR:-no reply}) - network dropped, or GitHub rate limit"
-		[ "$(sha256sum "$TMP/$DATA" 2>/dev/null | cut -d' ' -f1)" = "$_ts" ] ||
-			die "$DATA is not the one QoS-Ex-luci-app.sh names - an update is probably being published. Nothing installed; try again in a few minutes"
+	read -r _l < "$TMP/QoS-Ex-install.sh"
+	case "$_l" in '#!'*) ;; *) die "QoS-Ex-install.sh: not a script (bad token or ref?)" ;; esac
+	sh -n "$TMP/QoS-Ex-install.sh" || die "QoS-Ex-install.sh: syntax check failed"
+	_get SHA256SUMS "$TMP/SHA256SUMS" ||
+		die "could not fetch the release manifest SHA256SUMS (${GET_ERR:-no reply}) - nothing changed; try again"
+	_want="$(awk '$2 == "QoS-Ex-install.sh" { print $1; exit }' "$TMP/SHA256SUMS")"
+	if [ -z "$_want" ] || [ "$_want" != "$(sha256sum "$TMP/QoS-Ex-install.sh" | cut -d' ' -f1)" ]; then
+		die "QoS-Ex-install.sh does not match the release manifest - an update is probably being published. Nothing changed; try again in a few minutes"
 	fi
 
-	# The release manifest lists the sha256 of every file and is committed
-	# last, after all the files of an update. A set fetched while an update
-	# is being pushed does not match it and is refused, so /root never gets
-	# a mixed set. A ref from before the manifest existed has none: said,
-	# and the files are used as they are.
-	CHECK=""
-	if _get SHA256SUMS "$TMP/SHA256SUMS"; then
-		# The check script (sh /root/qos-ex-check.sh) is a testing tool: it
-		# comes with the dev branch only, when its manifest lists it.
-		if [ "$REF" = "dev" ] && [ -n "$(awk '$2 == "qos-ex-check.sh"' "$TMP/SHA256SUMS")" ]; then
-			CHECK="qos-ex-check.sh"
-			_get "$CHECK" "$TMP/$CHECK" ||
-				die "download failed: $CHECK (${GET_ERR:-no reply}) - network dropped, or GitHub rate limit"
-		fi
-		for f in $FILES $LIBS $DATA $CHECK; do
-			_want="$(awk -v f="$f" '$2 == f { print $1; exit }' "$TMP/SHA256SUMS")"
-			_have="$(sha256sum "$TMP/$f" 2>/dev/null | cut -d' ' -f1)"
-			[ -n "$_want" ] && [ "$_want" = "$_have" ] ||
-				die "$f does not match the release manifest - an update is probably being published. Nothing installed; try again in a few minutes"
-		done
-	elif [ "$REF" = "main" ]; then
-		die "could not fetch the release manifest SHA256SUMS (${GET_ERR:-no reply}) - nothing installed; try again"
-	else
-		# Only a ref that has none is let through unchecked.
-		case "$GET_ERR" in
-		*404*) _warn "no release manifest at $REF - files not checked against one" ;;
-		*) die "could not fetch the release manifest SHA256SUMS (${GET_ERR:-no reply}) - nothing installed; try again" ;;
-		esac
-	fi
-
-	# Run as a file (sh /root/QoS-Ex-install.sh), this is the installer of
-	# the last update: hand over to the one just fetched, so a change in it
-	# applies now, not one update later. Once only (QOS_EX_REEXEC); the token
-	# goes in the environment, not on a command line.
+	# Run as a file, this is the installer of the last update: hand over to
+	# the one just fetched, once (QOS_EX_REEXEC), the token in the environment.
 	case "$0" in *install.sh)
-		if [ -z "$QOS_EX_REEXEC" ] && [ "$OLDNAME" = 0 ] && [ -f "$0" ] &&
-		   ! cmp -s "$0" "$TMP/QoS-Ex-install.sh"; then
+		if [ -z "$QOS_EX_REEXEC" ] && [ -f "$0" ] && ! cmp -s "$0" "$TMP/QoS-Ex-install.sh"; then
 			_info "the installer changed - running the new one"
 			set -- -b "$REF"
 			[ "$NOINST" = 1 ] && set -- "$@" -n
@@ -314,157 +351,163 @@ main() {
 			exit $?
 		fi ;;
 	esac
-
-	# Token proven good: keep it for later runs.
 	if [ -n "$TOKEN" ] && [ "$TOKEN" != "$_saved" ]; then
 		mkdir -p "${TOKEN_FILE%/*}"
 		( umask 077; printf '%s\n' "$TOKEN" > "$TOKEN_FILE" ) && chmod 600 "$TOKEN_FILE"
 	fi
 
-	# All verified before any lands in /root: never a mixed set. $TMP is
-	# tmpfs and /root the overlay, so a mv between them is a copy: the set is
-	# copied beside /root first (room checked), then each file renamed into
-	# place - a rename on one filesystem, so a full flash leaves /root as it
-	# was, and a running /root/QoS-Ex-install.sh keeps its old inode.
-	_need=$(du -sck "$TMP" 2>/dev/null | awk 'END { print $1 + 0 }')
-	_free=$(df -kP "$DEST" 2>/dev/null | awk 'NR == 2 { print $4 }')
-	case "$_free" in ''|*[!0-9]*) ;; *)
-		[ "$_free" -ge $((_need + 64)) ] ||
-			die "not enough free space in $DEST: ${_need} KB needed, ${_free} KB free - nothing changed; make room and run this again" ;;
-	esac
-	STAGE="$(mktemp -d "$DEST/.qos-ex-new.XXXXXX")" && mkdir -p "$STAGE/lib" "$DEST/lib" ||
-		die "cannot write $DEST"
-	for f in $FILES $LIBS $DATA $CHECK; do
-		cp "$TMP/$f" "$STAGE/$f" || die "cannot write $DEST (flash full?) - nothing changed"
-	done
-	for f in $FILES $CHECK; do
-		chmod 755 "$STAGE/$f" && mv -f "$STAGE/$f" "$DEST/$f" || die "cannot write $DEST/$f"
-	done
-	for f in $LIBS $DATA; do
-		chmod 644 "$STAGE/$f" && mv -f "$STAGE/$f" "$DEST/$f" || die "cannot write $DEST/$f"
-	done
-	rm -rf "$STAGE"; STAGE=""
-	# The old name, once this one is in place (a ref from before the rename
-	# has no QoS-Ex-install.sh and never gets here).
-	[ "$OLDNAME" = 1 ] || rm -f "$DEST/install.sh"
-	# Only the dev branch keeps the check script: any other ref removes it.
-	[ -n "$CHECK" ] || rm -f "$DEST/qos-ex-check.sh"
-	_got=$(_vl "$DEST")
-	_ok "downloaded and checked: $_got"
-
-	[ "$NOINST" = 1 ] && { _info "download only (-n): the files are in $DEST, nothing installed"; exit 0; }
-
-	# Install only the parts that changed, judged by content, not VERSION:
-	# the shaper and PingFilter are installed as byte copies, the LuCI app
-	# stamps its installer's sha256 in its stylesheet. A change pushed
-	# without a version bump is then still installed, and /root never ends
-	# up ahead of /usr/sbin. -a, or no backend yet, does all three.
-	# s/p/u = shaper / PingFilter / LuCI app, 1 = install.
-	_css=/www/luci-static/resources/qos-ex/qos-ex.css
-	_ip="$(_ver /usr/sbin/qos-ex-pf.sh)"
-	_il="$(sed -n '1s/.*qos-ex-luci v\([0-9][0-9.]*\).*/\1/p' "$_css" 2>/dev/null)"
-	_ih="$(sed -n '1s/.*qos-ex-luci v[0-9.]* #\([0-9a-f]*\).*/\1/p' "$_css" 2>/dev/null)"
-	_lh="$(sha256sum "$DEST/QoS-Ex-luci-app.sh" 2>/dev/null | cut -c1-10)"
-	_s=1; _p=1; _u=1
-	if [ "$ALL" = 0 ] && [ -x /usr/sbin/qos-ex.sh ]; then
-		cmp -s "$DEST/QoS-Ex.sh" /usr/sbin/qos-ex.sh 2>/dev/null && _s=0
-		[ -z "$LIBS" ] || cmp -s "$DEST/$LIBS" /usr/lib/qos-ex/install.sh 2>/dev/null || _s=1
-		cmp -s "$DEST/QoS-Ex-PF.sh" /usr/sbin/qos-ex-pf.sh 2>/dev/null && _p=0
-		[ -n "$_lh" ] && [ "$_lh" = "$_ih" ] && _u=0
+	# What is here now: the package, the 1.x script install, or nothing. An
+	# own-firmware build of 1.x carries a package named qos-ex at the
+	# shaper's version (3.x): that is the script install too.
+	_pvs; _mods
+	_wrap=""; case "$_vr" in 3.*) _wrap=1; _vr="" ;; esac
+	if [ -n "$_vr" ]; then MODE=upgrade
+	elif [ -n "$_wrap" ] || [ -e /usr/sbin/qos-ex.sh ]; then MODE=move
+	else MODE=fresh; fi
+	_os=$_vs; _op=$_vp; _ol=$_vl; _or=$_vr; _olsum=$_lsum
+	_feed="$FEED_BASE/$REF/$PM"
+	if [ "$NOINST" = 1 ]; then
+		_info "check only (-n): $PM, feed $_feed, would $( case $MODE in
+			upgrade) echo "upgrade the QoS-Ex package" ;;
+			move) echo "move the 1.x script install to the package (settings kept)" ;;
+			*) echo "install QoS-Ex" ;; esac)"
+		exit 0
 	fi
-	cd "$DEST" || die "cannot cd $DEST"
-	# stdin from /dev/null throughout: when piped, nothing below may read
-	# the pipe. An SSH session dropped mid-install must not kill it part-way:
-	# this shell survives the hang-up (a trap, not an ignore, so the daemons
-	# started below keep their own HUP handling) and each step runs in its
-	# own session (setsid), out of the terminal's reach.
+
+	_feed_set || die "could not write the feed's key and line for $PM"
+	_ok "feed: $_feed (signed, key installed)"
+	"$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+	# The feed must offer QoS-Ex before anything is changed.
+	case "$PM" in
+	apk)  "$PM" add -s qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	opkg) "$PM" install --noaction qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
+	esac || {
+		grep -i 'qos.ex\|untrusted\|signature\|error' "$TMP/.upd" "$TMP/.sim" | tail -n 8 | sed 's/^[^:]*://; s/^/      /' >&2
+		die "the feed cannot install QoS-Ex now (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
+	}
+
 	trap ':' HUP
-	_ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
-	case "$_s$_p$_u" in
-	000)
-		_ok "already up to date - nothing to install (-a reinstalls all three)"
-		_log INFO "already up to date ($_src) - $_got"
-		_ref_done
-		exit 0 ;;
-	1*)
-		# The shaper installer runs the other two unless told they are
-		# unchanged. It stops everything itself; the stop here only covers a
-		# backend too old to be found by it (quiet: its report is not ours).
-		_skip=""; [ "$_p" = 0 ] && _skip="pf"; [ "$_u" = 0 ] && _skip="$_skip luci"
-		# A failed install leaves it stopped: what is installed is started
-		# again if it was running, not left off until the next reboot.
-		_was=0; [ -f /var/run/qos-ex-started ] && _was=1
-		[ -x /usr/sbin/qos-ex.sh ] && $_ss /usr/sbin/qos-ex.sh stop >/dev/null 2>&1 </dev/null 8>&-
-		# It prints the rest of the run, the result and the next step
-		# included; QOS_EX_FETCHED: under this run's heading, not its own.
-		QOS_EX_FETCHED=1 QOS_EX_SKIP="$_skip" $_ss sh QoS-Ex.sh install </dev/null 8>&- || {
-			_rc=$?; _r=""
-			if [ "$_was" = 1 ] && [ -x /usr/sbin/qos-ex.sh ]; then
-				_r=" - QoS-Ex started again"
-				$_ss /usr/sbin/qos-ex.sh start >/dev/null 2>&1 </dev/null 8>&- ||
-					_r=" - QoS-Ex could not be started again"
-			fi
-			die "install failed - see the XX lines above (shaper installer, exit $_rc)$_r"
-		}
-		;;
-	*)
-		# Shaper unchanged: it keeps running, nothing is restarted but the
-		# Ping Filter daemon (unless QoS-Ex is down or PF was stopped by hand).
-		_info "shaper v$(_ver /usr/sbin/qos-ex.sh) unchanged"
-		if [ "$_p" = 1 ]; then
-			_l="Ping Filter $(_vv "$_ip" "$(_ver QoS-Ex-PF.sh)")"
-			if [ -f /var/run/qos-ex-started ] && [ ! -f /var/run/qos-ex-pingfilter/.stopped ]; then
-				_run "$_l, restarted" $_ss sh -c 'sh QoS-Ex-PF.sh install && /usr/sbin/qos-ex-pf.sh restart' </dev/null 8>&- ||
-					die "Ping Filter install or restart failed - see the lines above"
-			else
-				_run "$_l" $_ss sh QoS-Ex-PF.sh install </dev/null 8>&- || die "Ping Filter install failed - see the lines above"
-			fi
+	_was=0; [ -f /var/run/qos-ex-started ] && _was=1
+	case "$MODE" in
+	fresh)
+		_pm_run "installed from the feed" "$ADD" qos-ex || die "install failed - see the lines above" ;;
+	upgrade)
+		_iref=""; [ -r /etc/qos-ex/installed-ref ] && read -r _iref < /etc/qos-ex/installed-ref
+		# shellcheck disable=SC2086  # one word per package
+		if [ "$ALL" = 1 ]; then
+			# opkg reinstalls by removing first: the removal step takes the
+			# service out, the install puts it back enabled.
+			_auto=0; _autostart && _auto=1
+			case "$PM" in
+			apk)  _pm_run "reinstalled" fix -r $PKGS ;;
+			opkg) _pm_run "reinstalled" install --force-reinstall $PKGS ;;
+			esac || die "reinstall failed - see the lines above"
+			[ "$_auto" = 1 ] || _svc disable
+		elif [ -n "$_iref" ] && [ "$_iref" != "$REF" ]; then
+			# Another branch: its feed's build, older or newer. apk takes it
+			# pinned (name=version: only it moves), then unpinned so later
+			# upgrades follow; opkg cannot go back a version, so it is
+			# removed (settings stay) and installed from the feed.
+			_fetch "$_feed/versions.txt" "$TMP/versions.txt" ||
+				die "could not read $_feed/versions.txt - nothing changed; try again"
+			case "$PM" in
+			apk)
+				_pin=""
+				for p in $PKGS; do
+					_v=$(awk -v p="$p" '$1 == p { print $2; exit }' "$TMP/versions.txt")
+					[ -n "$_v" ] || die "the $REF feed has no $p - nothing changed"
+					_pin="$_pin $p=$_v"
+				done
+				_pm_run "switched $_iref -> $REF" add $_pin || die "switch failed - see the lines above"
+				_pm_run "following the $REF feed" add $PKGS || die "switch failed - see the lines above" ;;
+			opkg)
+				_auto=0; _autostart && _auto=1
+				_pm_run "removed the $_iref package (settings kept)" remove $PKGS ||
+					die "switch failed - see the lines above"
+				_pm_run "installed from the $REF feed" install qos-ex ||
+					die "install from the $REF feed failed - settings are kept: run sh /root/QoS-Ex-install.sh again"
+				[ "$_auto" = 1 ] || _svc disable ;;
+			esac
 		else
-			_info "Ping Filter v$_ip unchanged"
+			# Our package only: never the router's own (apk add -u would
+			# upgrade its dependencies too).
+			_pm_run "checked the feed for updates" upgrade $PKGS ||
+				die "upgrade failed - see the lines above"
+		fi ;;
+	move)
+		_auto=0; _autostart && _auto=1
+		_info "moving the 1.x script install to the package (settings and Ping Filter lists kept)"
+		for _s in qos-ex QoS-Ex; do
+			[ -x /etc/init.d/$_s ] && /etc/init.d/$_s stop >/dev/null 2>&1 </dev/null 8>&-
+		done
+		# The own-firmware 1.x package's removal runs `uninstall keep`.
+		if [ -n "$_wrap" ]; then
+			_pm_run "1.x package removed" "$DEL" qos-ex ||
+				die "could not remove the 1.x qos-ex package - nothing else changed"
 		fi
-		if [ "$_u" = 1 ]; then
-			_run "LuCI app $(_vv "$_il" "$(_ver QoS-Ex-luci-app.sh)")" $_ss sh QoS-Ex-luci-app.sh install </dev/null 8>&- ||
-				die "LuCI app install failed - see the lines above"
-		else
-			_info "LuCI app v$_il unchanged"
+		_move_rm
+		if ! _pm_run "installed from the feed" "$ADD" qos-ex; then
+			# Put the script install back from the /root copies.
+			if [ -f "$DEST/QoS-Ex.sh" ] && ( cd "$DEST" && QOS_EX_FETCHED=1 sh QoS-Ex.sh install ) </dev/null >"$TMP/.back" 2>&1 8>&-; then
+				[ "$_was" = 1 ] && /usr/sbin/qos-ex.sh start >/dev/null 2>&1 </dev/null 8>&-
+				die "install from the feed failed - the 1.x script install is back as it was"
+			fi
+			die "install from the feed failed, and the 1.x script install could not be put back: run sh /root/QoS-Ex-install.sh again"
 		fi
-		;;
+		_move_done
+		[ "$_auto" = 1 ] || _svc disable ;;
 	esac
 
-	# The installers said yes: check what is installed IS what was fetched,
-	# for each part installed this run.
-	_bad=""
-	[ "$_s" = 0 ] || cmp -s "$DEST/QoS-Ex.sh" /usr/sbin/qos-ex.sh || _bad="$_bad shaper"
-	[ "$_s" = 0 ] || [ -z "$LIBS" ] || cmp -s "$DEST/$LIBS" /usr/lib/qos-ex/install.sh || _bad="$_bad shaper-lib"
-	[ "$_p" = 0 ] || cmp -s "$DEST/QoS-Ex-PF.sh" /usr/sbin/qos-ex-pf.sh || _bad="$_bad PingFilter"
-	[ "$_u" = 0 ] || [ "$(sed -n '1s/.*qos-ex-luci v[0-9.]* #\([0-9a-f]*\).*/\1/p' "$_css" 2>/dev/null)" = "$_lh" ] ||
-		_bad="$_bad LuCI-app"
-	[ -z "$_bad" ] || die "installed files do not match the download:$_bad - run: sh /root/QoS-Ex-install.sh -a"
-	# The shaper's installer ends its run with the result; without it, this.
-	if [ "$_s" = 0 ]; then
-		printf '%sQoS-Ex updated: %s%s\n' "$_G" "$(_vl)" "$_0"
-		[ "$_u" = 1 ] && echo "  Next: log in to LuCI again - the app was reinstalled."
+	FEED_KEEP=1
+	# Running as before: an upgrade restarts only what changed, a new
+	# install starts the service; one that was off stays off (a fresh
+	# install starts only when set up and enabled).
+	[ "$MODE" != fresh ] && [ "$_was" = 0 ] && _svc stop
+	# The Ping Filter's jitter tap needs a tcpdump. The package cannot ask
+	# for one (tcpdump-mini or full tcpdump: OpenWrt has no "either" need),
+	# so as in 1.x the small one is added only when neither is there.
+	if ! command -v tcpdump >/dev/null 2>&1; then
+		_pm_run "tcpdump-mini added (the Ping Filter's jitter readings)" "$ADD" tcpdump-mini ||
+			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
 	fi
-	# By module: LuCI app (1.x), Ping Filter (2.x), shaper (3.x).
-	_log INFO "OK ($_src) - installed:$( [ "$_u" = 1 ] && echo " LuCI app v$(_ver "$DEST/QoS-Ex-luci-app.sh")")$( [ "$_p" = 1 ] && echo " PingFilter v$(_ver /usr/sbin/qos-ex-pf.sh)")$( [ "$_s" = 1 ] && echo " shaper v$(_ver /usr/sbin/qos-ex.sh)")"
+	_keep_self
+	_check_script
+	_pvs; _mods
+	if [ -z "$_vr" ] || [ -z "$_vs" ] || [ -z "$_vp" ] || [ -z "$_vl" ]; then
+		die "QoS-Ex missing after the install - run sh /root/QoS-Ex-install.sh -a"
+	fi
+	for _x in "LuCI app:$_ol:$_vl" "Ping Filter:$_op:$_vp" "shaper:$_os:$_vs"; do
+		_n=${_x%%:*}; _a=${_x#*:}; _a=${_a%%:*}; _b=${_x##*:}
+		if [ "$_a" = "$_b" ]; then _info "$_n v$_b unchanged"; else _ok "$_n $(_vv "$_a" "$_b")"; fi
+	done
+	[ "$_olsum" != "$_lsum" ] && _end_sessions
+	_got="app v$_vl · PF v$_vp · shaper v$_vs"
+	if [ "$MODE" = upgrade ] && [ "$_or" = "$_vr" ]; then
+		_ok "already up to date"
+		_log INFO "already up to date ($PM, $REF) - $_got"
+	else
+		case "$MODE" in fresh) _w=installed ;; move) _w="moved to the package" ;; *) _w=updated ;; esac
+		printf '%sQoS-Ex %s: %s%s\n' "$_G" "$_w" "$_got" "$_0"
+		[ "$MODE" = fresh ] && [ "$(uci -q get qos-ex.autosetup.done)" != 1 ] &&
+			echo "  Next: open LuCI -> Network -> QoS-Ex to run Auto Setup."
+		[ "$MODE" != fresh ] && [ "$_olsum" != "$_lsum" ] && echo "  Next: log in to LuCI again - the app was updated."
+		_log INFO "OK ($PM, $REF) - $_w: $_got"
+	fi
 	_ref_done
 	exit 0
 }
 
 # What is installed came from $REF: the Maintenance tab reads it to tell a
-# branch switch from an update. A branch (main, dev) is also the one
-# updates follow from now on, as if picked on System -> Maintenance, so an
-# install with -b from SSH does not leave LuCI on the other one.
-# The release the manifest names ("#v release=1.1.0 ..."; on dev the last
-# one) is what the banner shows beside the name. A ref whose manifest names
-# none (one from before it, or no manifest) leaves none, not an old one.
+# branch switch from an update. A branch (main, dev, v2) is also the one
+# updates follow from now on, as if picked on System -> Maintenance.
+# The release the manifest names is what the banner shows beside the name.
 _ref_done() {
 	mkdir -p /etc/qos-ex 2>/dev/null
 	echo "$REF" > /etc/qos-ex/installed-ref 2>/dev/null
 	_rel=$(sed -n '1s/.* release=\([0-9][0-9.]*\).*/\1/p' "$TMP/SHA256SUMS" 2>/dev/null)
 	if [ -n "$_rel" ]; then echo "$_rel" > /etc/qos-ex/installed-release 2>/dev/null
 	else rm -f /etc/qos-ex/installed-release 2>/dev/null; fi
-	case "$REF" in main|dev)
+	case "$REF" in main|dev|v2)
 		[ -f /etc/config/qos-ex ] && [ "$(uci -q get qos-ex.settings.update_branch)" != "$REF" ] &&
 			uci -q set qos-ex.settings.update_branch="$REF" && uci -q commit qos-ex ;;
 	esac

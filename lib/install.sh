@@ -1062,6 +1062,29 @@ install_summary() {
 	return 0
 }
 
+# The installed qos-ex package's version, empty if none (the package
+# database is read, no package manager run).
+_pkg_qx_ver() {
+	if [ -f /lib/apk/db/installed ]; then
+		awk '$0 == "P:qos-ex" { f = 1; next } f && /^V:/ { print substr($0, 3); exit } /^$/ { f = 0 }' /lib/apk/db/installed
+	elif [ -f /usr/lib/opkg/status ]; then
+		awk '$0 == "Package: qos-ex" { f = 1; next } f && /^Version: / { print $2; exit } /^$/ { f = 0 }' /usr/lib/opkg/status
+	fi
+}
+# The QoS-Ex feed's line and key (QoS-Ex-install.sh writes them); the
+# router's other feeds stay.
+_qx_feed_del() {
+	local f
+	for f in /etc/apk/repositories.d/customfeeds.list /etc/opkg/customfeeds.conf; do
+		[ -f "$f" ] || continue
+		grep -v -e '/QoS-Ex/[a-z0-9]*/apk/packages\.adb$' -e '^src/gz qos_ex ' "$f" > "$f.qx"
+		[ $? -le 1 ] && mv -f "$f.qx" "$f"
+		rm -f "$f.qx" 2>/dev/null
+	done
+	rm -f /etc/apk/keys/qos-ex.pem /etc/opkg/keys/567b40a06460019d 2>/dev/null
+	ui_ok "QoS-Ex package feed and key removed"
+}
+
 uninstall_all() {
 	local luci_sh self _keep=0 _st=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
@@ -1172,6 +1195,20 @@ uninstall_all() {
 	rmdir /root/lib 2>/dev/null
 	ui_ok "$QOS_EX_BIN and /root scripts removed"
 
+	# Installed as the qos-ex package (2.x): the package manager is told too,
+	# or it keeps listing qos-ex; then the feed's line and key go. Not the
+	# own-firmware 1.x package (named qos-ex at the shaper's version, 3.x):
+	# its own removal runs `uninstall keep`.
+	case "$(_pkg_qx_ver)" in
+	''|3.*) ;;
+	*)
+		if command -v apk >/dev/null 2>&1; then apk del qos-ex >/dev/null 2>&1
+		else opkg remove qos-ex >/dev/null 2>&1; fi
+		if [ -n "$(_pkg_qx_ver)" ]; then ui_warn "the qos-ex package is still listed - remove it on System -> Software"
+		else ui_ok "qos-ex package removed"; fi
+		_qx_feed_del ;;
+	esac
+
 	printf '%s%s removed%s\n' "$UI_G" "$DISPLAY_NAME" "$UI_0"
 	# Last act: delete the running script; nothing after this is guaranteed.
 	# Not gated on $self still existing: run as $QOS_EX_BIN it is gone by
@@ -1265,6 +1302,146 @@ install_fw4_include() {
 	rm -f "$_t" 2>/dev/null
 	ui_bad "could not write $FW4_INC"
 	return 1
+}
+
+# QoS-Ex as one package (qos-ex). Its service file is not one of the
+# package's files: OpenWrt's postinst would restart the service after every
+# upgrade (shaping and the Ping Filter drop, LuCI logs out), even for a
+# change to the LuCI app alone. pkg_setup writes it instead and restarts
+# only what changed, by each part's files (not its version: test builds
+# change code under the same one):
+#   shaper (and the service file) -> the service, if it was running;
+#   Ping Filter alone             -> the Ping Filter, if it was running;
+#   LuCI app                      -> LuCI's caches and rpcd, no restart.
+# The sums are kept in QX_PARTS, with the shaper's version: the next run
+# hands it to uci_migrate as _osh (the shaper being replaced), as
+# install_all does, so a setting moved once on an update moves on a package
+# update too. A move from a 1.x script install has none (every one-time move
+# up to shaper 3.2.3.1 ran there). $1 = pkg when run from the package's
+# postinst; empty at the first boot of an image (procd starts what is
+# enabled, and the ifup hook a line that comes up).
+QX_PARTS=/etc/qos-ex/pkg-parts
+_part_sum() {
+	case "$1" in
+	shaper) cat "$QOS_EX_BIN" "$QX_LIB" "/etc/init.d/$SVC_NAME" ;;
+	pf)     cat "$PF_BIN" ;;
+	luci)   ls /www/luci-static/resources/view/qos-ex
+	        cat /usr/libexec/rpcd/qos-ex /www/luci-static/resources/qos-ex/qos-ex.css ;;
+	esac 2>/dev/null | sha256sum | cut -c1-16
+}
+pkg_setup() {
+	local init="/etc/init.d/$SVC_NAME" new=0 t old chg="" n v _osh
+	_osh=$(sed -n 's/^version /v/p' "$QX_PARTS" 2>/dev/null)
+	_svc_old_drop && msg "service renamed: /etc/init.d/QoS-Ex removed, it is /etc/init.d/$SVC_NAME now"
+	install_uci
+	owut_remove add
+	[ -f "$init" ] || new=1
+	t=$(mktemp "/etc/init.d/.$SVC_NAME.XXXXXX") || return 1
+	if emit_init_script "$QOS_EX_BIN" > "$t" && ! cmp -s "$t" "$init"; then
+		chmod 755 "$t" && mv -f "$t" "$init"
+	fi
+	rm -f "$t" 2>/dev/null
+	old=$(cat "$QX_PARTS" 2>/dev/null)
+	mkdir -p "${QX_PARTS%/*}"
+	{ echo "version $VERSION"
+	for n in shaper pf luci; do
+		v=$(_part_sum $n); echo "$n $v"
+		case "
+$old
+" in *"
+$n $v
+"*) ;; *) chg="$chg $n" ;; esac
+	done; } > "$QX_PARTS.new" && mv -f "$QX_PARTS.new" "$QX_PARTS"
+	[ "$new" = 1 ] && "$init" enable >/dev/null 2>&1
+	[ "$1" = pkg ] || return 0
+	case "$chg" in *luci*)
+		rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* 2>/dev/null
+		[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 ;;
+	esac
+	if [ "$new" = 1 ]; then
+		"$init" start >/dev/null 2>&1 </dev/null
+		msg "package: service $SVC_NAME set up and started"
+		return 0
+	fi
+	if [ -f /var/run/qos-ex-started ]; then
+		case "$chg" in
+		*shaper*) "$init" restart >/dev/null 2>&1 </dev/null ;;
+		*pf*)
+			[ "$(uci -q get "$UCI_CFG.pingfilter.enabled")" = 1 ] && [ ! -e /var/run/qos-ex-pingfilter/.stopped ] &&
+				"$PF_BIN" restart >/dev/null 2>&1 </dev/null ;;
+		esac
+	fi
+	msg "package: changed:${chg:- nothing}"
+}
+# What the package runs before it is removed (not upgraded): the service
+# stopped and taken out (it is not one of the package's files), QoS-Ex out
+# of owut's list.
+pkg_remove() {
+	local init="/etc/init.d/$SVC_NAME"
+	if [ -f "$init" ]; then
+		"$init" stop >/dev/null 2>&1 </dev/null
+		"$init" disable >/dev/null 2>&1
+		rm -f "$init"
+	fi
+	rm -f "$QX_PARTS"
+	owut_remove del
+}
+
+# Attended sysupgrade builds the new image on OpenWrt's server from the
+# router's own package list, and QoS-Ex is in no official repository: owut
+# refuses to build ("missing in target version"). owut leaves out the
+# packages named in its `remove` option (comma or space separated, as -r
+# takes them), so QoS-Ex adds itself there at install (add) and takes
+# itself out at removal (del); other names stay. After the flash the reinstall hook puts
+# QoS-Ex back from the feed. Only with owut's config present
+# (/etc/config/attendedsysupgrade, section owut 'owut').
+QX_PKGS="qos-ex"
+owut_remove() {
+	local c=attendedsysupgrade cur out w p keep
+	[ -f /etc/config/$c ] || return 0
+	cur=$(uci -q get $c.owut.remove | tr ',' ' ')
+	out=""
+	for w in $cur; do
+		keep=1
+		for p in $QX_PKGS; do [ "$w" = "$p" ] && keep=0; done
+		[ "$keep" = 1 ] && out="$out $w"
+	done
+	[ "$1" = add ] && out="$out $QX_PKGS"
+	# shellcheck disable=SC2086  # split on purpose: one name a word
+	out=$(echo $out | tr ' ' ',')
+	# shellcheck disable=SC2086
+	cur=$(echo $cur | tr ' ' ',')
+	[ "$out" = "$cur" ] && return 0
+	if [ "$(uci -q get $c.owut)" != owut ]; then
+		[ "$1" = add ] || return 0
+		uci -q set $c.owut=owut
+	fi
+	uci -q delete $c.owut.remove
+	[ -n "$out" ] && uci -q set $c.owut.remove="$out"
+	uci -q commit $c
+}
+
+# The shaper's files for its package, written under a folder ($1, absolute)
+# by the same code that installs them: the backend, this library, the live
+# counters slice, the init script, the ifup hook and the fw4 include. Run at
+# package build time; nothing on this machine changes but that folder.
+stage_files() {
+	local r="$1" self
+	case "$r" in /?*) ;; *) err "stage: give an absolute folder"; return 1 ;; esac
+	self="$(resolve_self_path)"
+	if [ ! -f "$self" ] || [ ! -f "$_QX_LIB" ]; then
+		err "stage: QoS-Ex.sh or lib/install.sh not found"; return 1
+	fi
+	mkdir -p "$r${QOS_EX_BIN%/*}" "$r${QX_LIB%/*}" "$r/etc/init.d" "$r/etc/hotplug.d/iface" "$r${FW4_INC%/*}" || return 1
+	if ! { cp "$self" "$r$QOS_EX_BIN" && chmod 755 "$r$QOS_EX_BIN" &&
+	       cp "$_QX_LIB" "$r$QX_LIB" && chmod 644 "$r$QX_LIB"; }; then
+		err "stage: copy failed"; return 1
+	fi
+	{ echo "# QoS-Ex live counters, sliced from $QOS_EX_BIN at install (### LIVE markers); not edited by hand."
+	  sed -n '/^### LIVE BEGIN/,/^### LIVE END/p' "$self"; } | _stage_write "$r$QX_LIVE" 644 || return 1
+	emit_init_script "$QOS_EX_BIN" | _stage_write "$r/etc/init.d/$SVC_NAME" 755 || return 1
+	emit_hotplug "$QOS_EX_BIN" "/etc/init.d/$SVC_NAME" | _stage_write "$r/etc/hotplug.d/iface/99-$SVC_NAME" 755 || return 1
+	printf 'include "%s/qos_ex_*.nft"\n' "$NFT_DIR" > "$r$FW4_INC" && chmod 644 "$r$FW4_INC"
 }
 
 ################################################################################

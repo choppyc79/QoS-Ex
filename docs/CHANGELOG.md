@@ -5,7 +5,19 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.4.1.8 · Ping Filter 2.1.1.2 · shaper 3.2.3.1**
+Current: **LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+
+## QoS-Ex 2.0.0: one package (LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0)
+
+- New: QoS-Ex is one package, `qos-ex`, from its own signed feed: `apk` on OpenWrt 25.12, `opkg` on 24.10. The installer adds the feed and its key, then installs the package with what it needs. The package manager refuses a package the key did not sign, and **System → Software** lists QoS-Ex.
+- Changed: a router on the 1.x script install moves to the package by itself at its next **Update now** (or the install line). Settings, the Ping Filter's server list and Auto Setup's copy stay; QoS-Ex starts at boot, and runs now, as it did before. The script copies in `/root` go; the installer stays there.
+- Changed: an update restarts only what changed. A new shaper restarts shaping, a new Ping Filter only the Ping Filter, a new web app nothing (LuCI logs you out once).
+- Changed: **System → Maintenance** compares the installed versions with the branch's feed. Each carries the package's build number (`-r430`); a version on GitHub that the feed has not built yet reads "not in the feed yet". **Switch to dev** / **Switch to main** installs the package of that branch's feed.
+- Changed: after a firmware upgrade QoS-Ex reinstalls itself from its feed on the first boot, with your settings. **Attended Sysupgrade** cannot build an image with QoS-Ex (OpenWrt's server does not have it): delete `qos-ex` from its package list under *Advanced*. QoS-Ex lists itself for **owut** to leave out.
+- Changed: **Uninstall QoS-Ex** removes the package and QoS-Ex's feed too. The packages QoS-Ex needed stay.
+- Changed: the installer adds `tcpdump-mini` when the router has no tcpdump (the Ping Filter's jitter readings need one). The package cannot ask for it itself: full `tcpdump` would clash with it.
+- Changed: building QoS-Ex into your own firmware now means adding its feed to the Image Builder ([BUILD.md](BUILD.md)). The old firmware package that ran the script installer on first boot is gone.
+- Not changed: settings, the web app's pages, shaping and the Ping Filter work as in 1.1.5.
 
 ## Ping Filter 2.1.1.2
 

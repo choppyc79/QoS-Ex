@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.4.1.8"
+VERSION="1.5.0.0"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="acb99eafd821c2e00490fc835bc178ecb5d5a3dacfcb7b5e3b1e559746ec85cb"
+LUCI_TAR_SHA="f3657678f9110502b47a4023ae2d395a436755ed613786570dd7a351ed532b94"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -447,6 +447,40 @@ tokenize_views() {
 	return 0
 }
 
+# The cache-bust token from the version and this installer's hash
+# (install_all says why). One formula for install_all and stage_all.
+_vtok() { printf '%s_%s\n' "$(echo "$VERSION" | sed 's/[^0-9A-Za-z]/_/g')" "$SELF_SHA"; }
+
+# The app's files under a folder ($1, absolute) for its package, at package
+# build time, by the same writers install_all uses: the tokened views, menu,
+# ACL, shim, CSS, Status tile and Leaflet ($2 = a folder holding the pinned
+# leaflet.js / .css; downloaded and checked when they are not there). No
+# rpcd reload or logout: the package's own scripts do that on the router.
+stage_all() {
+	local r="$1" _fail=0
+	case "$r" in /?*) ;; *) ui_warn "stage: give an absolute folder"; return 1 ;; esac
+	SELF_SHA=$(sha256sum "$0" 2>/dev/null | cut -c1-10)
+	case "$SELF_SHA" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+		*) ui_warn "stage: cannot hash $0"; return 1 ;; esac
+	VTOK=$(_vtok)
+	case "$VTOK" in *[!0-9A-Za-z_]*|'') ui_warn "stage: unusable token ('$VTOK')"; return 1 ;; esac
+	MENU_DIR="$r$MENU_DIR"; ACL_DIR="$r$ACL_DIR"; RPCD_DIR="$r$RPCD_DIR"
+	RES_DIR="$r$RES_DIR"; TILE_DIR="$r$TILE_DIR"; VIEW_DIR="$r$VIEW_DIR"
+	LEAFLET_KEEP="${2:-/nonexistent}"
+	luci_src || return 1
+	install_menu       || _fail=$((_fail + 1))
+	install_acl        || _fail=$((_fail + 1))
+	install_rpcd_shim  || _fail=$((_fail + 1))
+	install_css        || _fail=$((_fail + 1))
+	install_views      || _fail=$((_fail + 1))
+	install_status_tile || _fail=$((_fail + 1))
+	install_leaflet    || _fail=$((_fail + 1))
+	tokenize_views     || _fail=$((_fail + 1))
+	rm -rf "$SRC"; SRC=""
+	[ "$_fail" -eq 0 ] || { ui_warn "stage: $_fail part(s) failed"; return 1; }
+	ui_ok "staged under $r: $N_VIEWS view files, token $VTOK"
+}
+
 install_all() {
 	ui_head "install"
 
@@ -520,8 +554,7 @@ install_all() {
 	# The token is spliced into view filenames and into the dotted
 	# view.qos-ex._helpers_<tok> require path, where a dot is a separator, so
 	# it is folded to alphanumerics and underscores only.
-	VTOK="$(echo "$VERSION" | sed 's/[^0-9A-Za-z]/_/g')"
-	VTOK="${VTOK}_${SELF_SHA}"
+	VTOK=$(_vtok)
 	# Validate once, here, rather than trusting the fold above: install_menu
 	# and tokenize_views must make the SAME decision, or the menu names files
 	# that are not on disk. An unusable token degrades both to "no tokenising"
@@ -723,10 +756,11 @@ case "${1:-help}" in
 	install)   qos_ex_lock; install_all ;;
 	uninstall) qos_ex_lock; uninstall_all ;;
 	version)   printf 'QoS-Ex-luci v%s (JS framework)\n' "$VERSION" ;;
+	stage)     stage_all "${2:-}" "${3:-}" ;;
 	*)
 		cat <<EOF
 QoS-Ex-luci v$VERSION — installer (JS framework) for $QOS_EX_BIN
-Usage: $0 {install|uninstall|version}
+Usage: $0 {install|uninstall|version|stage <folder> [leaflet folder]}
 
 Installs from $LUCI_TAR, kept beside this script (sh /root/QoS-Ex-install.sh
 fetches both).

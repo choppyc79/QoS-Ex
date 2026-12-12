@@ -665,8 +665,10 @@ return baseclass.extend({
 	},
 
 	// Dotted versions, numerically per part: 1 if a > b, -1 if a < b.
+	// A package build (3.3.0.0-r392) compares after its version: -r is one
+	// more field.
 	verCmp: function(a, b) {
-		var x = String(a || '').split('.'), y = String(b || '').split('.');
+		var x = String(a || '').replace('-r', '.').split('.'), y = String(b || '').replace('-r', '.').split('.');
 		for (var i = 0; i < Math.max(x.length, y.length); i++) {
 			var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
 			if (d) return d > 0 ? 1 : -1;
@@ -675,10 +677,13 @@ return baseclass.extend({
 	},
 	// Keys of `loc` ({ shaper, pf, luci } installed versions) that GitHub
 	// (`r`, an update_check reply) has newer, by module: app, Ping Filter,
-	// shaper. A component not installed is not an update.
+	// shaper. A component not installed is not an update. Installed as
+	// packages (r.pkg), the branch's feed is what an update installs: its
+	// versions (f_*) against the installed packages (p_*).
 	updNewer: function(r, loc) {
 		var self = this;
 		return [ 'luci', 'pf', 'shaper' ].filter(function(k) {
+			if (r && r.pkg) return r['f_' + k] && r['p_' + k] && self.verCmp(r['f_' + k], r['p_' + k]) > 0;
 			return r && r[k] && loc[k] && self.verCmp(r[k], loc[k]) > 0;
 		});
 	},
