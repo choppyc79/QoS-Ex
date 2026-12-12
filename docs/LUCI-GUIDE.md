@@ -266,9 +266,6 @@ Some cards show only when they are needed:
 
   Each item links to where it is fixed (**System → Status** or
   **Maintenance**).
-- **Installed copy is out of date** — on a 1.x script install, a script in
-  `/root` differs from the copy QoS-Ex runs. Update from **System →
-  Maintenance**.
 
 The other cards are always there:
 
