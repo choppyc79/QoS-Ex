@@ -1392,12 +1392,10 @@ pkg_remove() {
 # refuses to build ("missing in target version"). owut leaves out the
 # packages named in its `remove` option (comma or space separated, as -r
 # takes them), so QoS-Ex adds itself there at install (add) and takes
-# itself out at removal (del); other names stay, and the names of the
-# four-package test builds go. After the flash the reinstall hook puts
+# itself out at removal (del); other names stay. After the flash the reinstall hook puts
 # QoS-Ex back from the feed. Only with owut's config present
 # (/etc/config/attendedsysupgrade, section owut 'owut').
 QX_PKGS="qos-ex"
-QX_OLD_PKGS="qos-ex qos-ex-shaper qos-ex-pf luci-app-qos-ex"
 owut_remove() {
 	local c=attendedsysupgrade cur out w p keep
 	[ -f /etc/config/$c ] || return 0
@@ -1405,7 +1403,7 @@ owut_remove() {
 	out=""
 	for w in $cur; do
 		keep=1
-		for p in $QX_OLD_PKGS; do [ "$w" = "$p" ] && keep=0; done
+		for p in $QX_PKGS; do [ "$w" = "$p" ] && keep=0; done
 		[ "$keep" = 1 ] && out="$out $w"
 	done
 	[ "$1" = add ] && out="$out $QX_PKGS"
