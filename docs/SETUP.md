@@ -335,17 +335,6 @@ settings, the server history, the installer in `/root` and the QoS-Ex
 package feed. The packages QoS-Ex needed (`tc-full` and others) stay, and
 flow offloading goes back the way QoS-Ex found it.
 
-**Back to 1.x.** QoS-Ex 1.1.5, the last script install, is kept on its tag.
-Over SSH, take the package out and keep the settings, then install 1.1.5:
-
-```sh
-sh /root/QoS-Ex-install.sh -r
-wget -O- https://raw.githubusercontent.com/choppyc79/QoS-Ex/v1.1.5/QoS-Ex-install.sh | sh -s -- -b v1.1.5
-```
-
-It stays on 1.1.5 until the next update: 1.1.5 looks for updates on
-`main`, so **Update now** brings 2.x back.
-
 ---
 
 ## 8. Over SSH
