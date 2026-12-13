@@ -7,7 +7,8 @@
 'require view.qos-ex._helpers as h';
 
 // Overview: what a player wants at a glance. The match being played (Now
-// Playing, with a small version of the Dashboard chart), one switch each for
+// Playing: its figures only; the graphs are on the Ping Filter Dashboard),
+// one switch each for
 // the shaper and Ping Filter, the line and the gaming traffic, the game
 // stream itself (EF UDP flows), the gaming queue as the shaper runs it, and
 // one line per area linking to where it is set. Health and updates sit in
@@ -74,11 +75,6 @@ var CHECKS = [
 function pfProfile(j) {
 	return h.pfModeText(j, true);
 }
-// The limit the chart draws: the ping limit, or the catch in distance mode.
-function pfLimit(j) {
-	return j.block_mode === 'distance' ? (j.ping_catch | 0) : (j.threshold | 0);
-}
-
 // Gaming traffic sparkline: the EF game flows' rate (both directions) over
 // the window (ctIngest).
 function rateSpark(G) {
@@ -134,7 +130,6 @@ return view.extend({
 			glance: E('div', { 'class': 'cbi-section qos-ex-card qx-glance' }),
 			health: E('div', { 'class': 'cbi-section qos-ex-card qx-health' })
 		};
-		view.ch = h.pfChart(true);
 
 		// ---- Controls: one switch each, restart / reload under the shaper.
 		function after(p) { return Promise.resolve(p).then(function(v) { view.poll(); return v; }); }
@@ -270,10 +265,6 @@ return view.extend({
 		view.paint();
 		h.pollWhile(head, function() { return view.poll(); },
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
-		window.addEventListener('resize', function rz() {
-			if (!document.body.contains(head)) { window.removeEventListener('resize', rz); return; }
-			view.drawChart();
-		});
 
 		var b = view.boxes;
 		return E([], [ head, b.alert, b.setup,
@@ -364,8 +355,7 @@ return view.extend({
 
 	// One tick: shaper state, the PF snapshot, a fresh copy of UCI (edits on
 	// other tabs or over SSH show without a reload), a live sample, the
-	// connection table while the shaper runs, and the live server's
-	// telemetry while a match is on. While PF is off its snapshot is re-read
+	// connection table while the shaper runs. While PF is off its snapshot is re-read
 	// every sixth tick only.
 	poll: function() {
 		var view = this, j = view.pf || {};
@@ -377,14 +367,12 @@ return view.extend({
 			h.rpcSafe(h.callState()),
 			pfDue ? h.rpcSafe(h.callPfServers(), { servers: [] }) : null,
 			view.sample(),
-			view.liveIp ? h.callPfTelemetry(view.liveIp).catch(function() { return null; }) : null,
 			h.running(old) ? h.rpcSafe(h.callConntrack(CT_CAP)) : null
 		]).then(function(r) {
 			if (!r[1]._err) { view.stOut = r[1].output || ''; h.barFeed(r[1]); }
 			if (h.pfReal(r[2])) view.pf = r[2];
-			view.tele = (r[4] && r[4].ip === view.liveIp) ? r[4] : null;
-			if (r[5] && !r[5]._err) view.ctIngest(r[5].output);
-			else if (!r[5]) view.ct = { prev: {}, t: 0, rows: [] };
+			if (r[4] && !r[4]._err) view.ctIngest(r[4].output);
+			else if (!r[4]) view.ct = { prev: {}, t: 0, rows: [] };
 			// The full report only when the shaper moved (a restart, a UCI
 			// commit, a component flag) and once a minute regardless.
 			var ns = h.parseState(view.stOut).state, moved = false;
@@ -397,13 +385,6 @@ return view.extend({
 				if (!s._err) view.full = h.parseState(s.output || '').state;
 			});
 		}).then(function() { view.paint(); });
-	},
-
-	// The Now playing chart is drawn at its box width: after the card is in
-	// the document, and again on a window resize.
-	drawChart: function() {
-		var a = this.chArgs;
-		if (a && this.ch.node.isConnected) h.pfChartPaint(this.ch, a[0], a[1], a[2]);
 	},
 
 	// The gaming class of one direction, as the shaper runs it.
@@ -532,19 +513,18 @@ return view.extend({
 		});
 
 		// ---- Now playing: the server the Dashboard shows (h.liveIp, the
-		// shared picker with its hysteresis), scored and graded the same way,
-		// with a small version of the Dashboard's chart.
+		// shared picker with its hysteresis), scored and graded the same way.
+		// Figures only: the graphs are on the Dashboard.
 		var liveIp = pfOn ? h.liveIp(view, j.servers || [], j.active_pps) : null;
 		var lv = liveIp ? (j.servers || []).filter(function(r) { return r.ip === liveIp; })[0] : null;
 		view.liveIp = lv ? lv.ip : null;
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
-		var tele = (lv && view.tele && view.tele.ip === lv.ip) ? view.tele : null;
-		var spk = tele ? (tele.samples || []).length + ':' + ((tele.samples || []).slice(-1)[0] || {}).ts : '';
-		// The chart's base: the last in-play reading (lv) when there is one.
-		view.chArgs = lv ? [ tele, lv.lv > 0 ? lv.lv : lv.ping, pfLimit(j) ] : null;
+		var hla = parseFloat(uci.get('qos-ex', 'pingfilter', 'home_lat')), hlo = parseFloat(uci.get('qos-ex', 'pingfilter', 'home_lon'));
+		var km = (lv && isFinite(hla) && isFinite(hlo) && parseFloat(lv.lat) && parseFloat(lv.lon))
+			? h.haversineKm(hla, hlo, parseFloat(lv.lat), parseFloat(lv.lon)) : -1;
 		b.now.classList.toggle('playing', !!lv);
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
-			lv.pps, lv.state, sc, lv.km, lv.gname ] : null, cnt.live, spk ]), function() {
+			lv.pps, lv.state, sc, km, lv.gname ] : null, cnt.live ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
 				_('Now playing'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]);
 			if (!pfOn) return [ hd, E('div', { 'class': 'qx-now-empty' }, [
@@ -559,7 +539,8 @@ return view.extend({
 			if (lv.gname) where = lv.gname + ' \u00b7 ' + where;
 			var ok = /^(allowed|whitelist)$/.test(lv.state);
 			var meas = /^(real|icmp)$/.test(lv.ping_source || '');
-			function stat(v, k) { return E('span', {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); }
+			var src = !meas ? _('estimate') : lv.ping_source === 'real' ? _('handshake') : _('ping (ICMP)');
+			function stat(k, v) { return E('div', {}, [ E('div', { 'class': 'qx-label' }, k), E('b', {}, v) ]); }
 			return [ hd,
 				E('div', { 'class': 'qx-now-main' }, [
 					E('div', { 'class': 'qx-grade ' + band, 'title': _('Score %s').format(h.scoreTxt(sc)) }, h.grade(sc)),
@@ -569,22 +550,16 @@ return view.extend({
 							E('span', { 'class': 'label pf-pill ' + (ok ? 'on' : 'off') }, [ lv.state || '?' ]) ]) ]),
 					E('div', { 'class': 'qx-now-ping' }, [
 						E('div', { 'class': 'qx-big ' + band }, lv.ping > 0 ? [ String(lv.ping), E('small', {}, ' ms') ] : '—'),
-						E('div', { 'class': 'qx-sub' }, meas ? _('measured') : _('estimate')) ])
+						E('div', { 'class': 'qx-sub' }, src) ])
 				]),
-				view.ch.node,
-				E('div', { 'class': 'qx-nowstats' }, [
-					stat(lv.ping > 0 ? lv.ping + ' ms' : '—', _('ping') + ' · ' + (!meas ? 'est' : lv.ping_source === 'real' ? 'handshake' : 'icmp')),
-					stat('±' + (lv.jitter || 0) + ' ms', _('jitter')),
-					stat(String(lv.pps | 0), _('pps')),
-					stat(h.grade(sc) + (sc >= 0 ? ' · ' + sc : ''), _('grade')),
-					E('span', { 'class': 'qx-nowkey' }, [
-						E('i', { 'style': 'background:' + h.PFC.lat }), _('latency'),
-						E('i', { 'style': 'background:' + h.PFC.jit }), _('jitter'),
-						E('i', { 'style': 'background:' + h.PFC.pps }), _('pps') ])
-				])
+				E('div', { 'class': 'qx-nowgrid' }, [
+					stat(_('Jitter'), '±' + (lv.jitter || 0) + ' ms'),
+					stat(_('Packets'), (lv.pps | 0) + ' pps'),
+					stat(_('Distance'), km >= 0 ? km + ' km' : '—'),
+					stat(_('Score'), sc >= 0 ? sc + ' / 100' : '—') ]),
+				E('div', { 'class': 'qx-sub qx-now-more' }, h.go([ 'pingfilter', 'dashboard' ], _('Graphs on the Dashboard')))
 			];
 		});
-		view.drawChart();
 
 		// ---- Controls --------------------------------------------------
 		var qd = String(h.qdiscDisplay(h.qdiscCfg())).toUpperCase(), nm = h.nftModeDisplay(uci.get('qos-ex', 'settings', 'nft_mode') || st.nft_mode || 'adaptive');
