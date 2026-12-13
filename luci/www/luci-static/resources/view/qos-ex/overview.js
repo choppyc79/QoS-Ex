@@ -82,23 +82,9 @@ function pfLimit(j) {
 // Gaming traffic sparkline: the EF game flows' rate (both directions) over
 // the window (ctIngest).
 function rateSpark(G) {
-	var v = (G || []).map(function(x) { return x.dn + x.up; });
-	if (v.length < 2) return E('div', { 'class': 'qx-spark qx-spark-empty' });
-	var hi = Math.max.apply(null, v.concat([ 1 ]));
-	var W = 300, H = 36, pts = v.map(function(x, i) {
-		return (i * W / (v.length - 1)).toFixed(1) + ',' + (H - 2 - x * (H - 6) / hi).toFixed(1);
+	return h.qxSpark((G || []).map(function(x) { return x.dn + x.up; }), function(hi) {
+		return _('Gaming traffic over the last %d minutes, peak %s').format(WIN / 60, h.fmtRate(hi));
 	});
-	var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-	svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-	svg.setAttribute('preserveAspectRatio', 'none');
-	svg.setAttribute('class', 'qx-spark');
-	svg.setAttribute('role', 'img');
-	svg.setAttribute('aria-label', _('Gaming traffic over the last %d minutes, peak %s').format(WIN / 60, h.fmtRate(hi)));
-	var area = document.createElementNS(ns, 'polygon'), line = document.createElementNS(ns, 'polyline');
-	area.setAttribute('points', '0,' + H + ' ' + pts.join(' ') + ' ' + W + ',' + H);
-	line.setAttribute('points', pts.join(' '));
-	svg.appendChild(area); svg.appendChild(line);
-	return svg;
 }
 
 // Game stream rows: the Flows table's columns, no detail row.
