@@ -424,31 +424,9 @@ details.qos-ex-raw > summary {
 .qos-ex-pf-adv-meta {
 	margin: 0 0 6px 0;
 }
-.pf-stats {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	margin: 0;
-}
-.pf-card {
-	position: relative;
-	overflow: hidden;
-	flex: 1 1 132px;
-	min-width: 120px;
-	padding: 13px 15px;
-	box-sizing: border-box;
-}
-.pf-card .pf-value {
-	margin-top: 3px;
-}
-.pf2-hero {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 14px;
-	justify-content: space-between;
-	padding: 14px 16px;
-}
+/* Dashboard: the mode card (LuCI app 1.5.0.1). */
+.pf2-hero { padding: 14px 16px; }
+.pf2-hero > .qx-label { margin-bottom: 8px; }
 /* Separate borders: in a collapsed table the sticky header cells leave the
  * scrolled rows painting through above them (same fix as Flows). */
 .pf2-ladder {
@@ -472,21 +450,6 @@ details.qos-ex-raw > summary {
 }
 .pf2-row {
 	position: relative;
-}
-.pf2-now-grid {
-	display: flex;
-	align-items: center;
-	gap: 18px;
-	flex-wrap: wrap;
-}
-.pf2-now-score {
-	text-align: center;
-	min-width: 64px;
-}
-.pf2-now-stats {
-	display: flex;
-	gap: 16px;
-	flex-wrap: wrap;
 }
 .pf2-legend {
 	margin: 2px 0 8px;
@@ -784,13 +747,6 @@ details.qos-ex-raw > summary {
 		grid-template-columns: minmax(96px, max-content) 1fr;
 		gap: 0 12px;
 	}
-	.pf-stats {
-		gap: 8px;
-	}
-	.pf-card {
-		flex: 1 1 calc(50% - 4px);
-		min-width: 0;
-	}
 	.qos-ex-bar {
 		flex-direction: column;
 		align-items: stretch;
@@ -836,23 +792,6 @@ details.qos-ex-raw > summary {
 .pf2-spark {
 	margin-top: 10px;
 	padding: 4px 6px;
-}
-.pf2-spark-legend {
-	margin-top: 4px;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 4px;
-}
-.pf2-spark-key {
-	display: inline-block;
-	width: 10px;
-	height: 10px;
-	margin: 0 3px 0 8px;
-	vertical-align: middle;
-}
-.pf2-spark-key:first-child {
-	margin-left: 0;
 }
 
 /* ============================================================================
@@ -931,7 +870,7 @@ details.qos-ex-raw > summary {
 
 /* Status dots: round, coloured by state. */
 .qos-ex-check .dot, .pf-badge-connected, .pf-legend-dot, .pf-list-dot, .pf2-dot,
-.pf2-spark-key, .qx-dev-dot { display: inline-block; border-radius: 50%; }
+.qx-dev-dot { display: inline-block; border-radius: 50%; }
 .qos-ex-check.ok .dot, .pf-badge-connected, .pf-list-dot.wl, .qx-dev-dot.on { background: var(--success-color-high, #46a546); }
 .qos-ex-check.bad .dot, .pf-list-dot.bl, .qx-dev-dot.off                  { background: var(--error-color-high, #c43c35); }
 .qx-dev-dot { width: 9px; height: 9px; margin-right: 5px; }
@@ -1054,16 +993,14 @@ details.qos-ex-raw > summary {
 .qos-ex-card-title .qos-ex-muted { font-weight: normal; }
 
 /* Stat tiles: a box each, muted label over a bold value. */
-.qos-ex-tile,
-.pf-card {
+.qos-ex-tile {
 	border: 1px solid var(--border-color-medium, #ddd);
 	border-top: 3px solid color-mix(in srgb, var(--primary-color-high, #0069d6) 65%, transparent);
 	border-radius: 6px;
 }
-.pf-stats { margin: 0 0 12px 0; }
-.qos-ex-tile-l, .pf-label, .qos-ex-tile-sub { color: var(--text-color-medium, #808080); }
-.qos-ex-tile-v, .pf-value { font-weight: bold; font-size: 1.25em; }
-.qos-ex-tile-l, .pf-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.qos-ex-tile-l, .qos-ex-tile-sub { color: var(--text-color-medium, #808080); }
+.qos-ex-tile-v { font-weight: bold; font-size: 1.25em; }
+.qos-ex-tile-l { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 
 /* Rows highlight under the pointer (theme's low background). */
 .qos-ex-tbl tbody tr:hover > td,
@@ -1127,7 +1064,7 @@ details.qos-ex-raw > summary {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 	font-size: 12px;
 }
-.qos-ex-tbl, .pf2-ladder td, .qos-ex-grid > div, .qos-ex-tile-v, .pf-value,
+.qos-ex-tbl, .pf2-ladder td, .qos-ex-grid > div, .qos-ex-tile-v,
 .qos-ex-legend > span, .qos-ex-sharep, .pf-list-row-meta { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .qos-ex-tbl { font-size: 11px; } }
 
@@ -1315,7 +1252,7 @@ details.qos-ex-raw > summary {
 .qx-hdr-rel { margin-left: .45em; font-size: .6em; font-weight: normal; letter-spacing: 0; color: var(--text-color-medium, #808080); }
 .qos-ex-card > .qos-ex-card-title::before,
 .qos-ex-scope .cbi-map > .cbi-section > h3::before { background: var(--qx-acc); }
-.qos-ex-tile, .pf-card { border-top-color: color-mix(in srgb, var(--qx-acc) 70%, transparent); }
+.qos-ex-tile { border-top-color: color-mix(in srgb, var(--qx-acc) 70%, transparent); }
 body.qx-app #tabmenu .tabs > li.active > a,
 body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: inset 0 -2px 0 var(--qx-acc); }
 /* footstrap (data-layout on <html>) fills the active tab with its own accent;
@@ -1596,7 +1533,6 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-gtxt.good { color: var(--qx-good); }
 .qx-gtxt.ok   { color: var(--qx-ok); }
 .qx-gtxt.poor { color: var(--qx-bad); }
-.pf2-now-score .qx-grade { margin: 0 auto 2px; }
 .qx-pin.sel[data-v="whitelist"] { color: var(--qx-good); box-shadow: inset 0 0 0 1px var(--qx-good); background: color-mix(in srgb, var(--qx-good) 12%, transparent); }
 .qx-pin.sel[data-v="blacklist"] { color: var(--qx-bad); box-shadow: inset 0 0 0 1px var(--qx-bad); background: color-mix(in srgb, var(--qx-bad) 12%, transparent); }
 .qos-ex-dev-bar > .qx-mini { margin: 0; height: 26px; line-height: 24px; padding: 0 10px; font-size: 12px; }
@@ -1623,10 +1559,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	box-shadow: none;
 }
 #view .cbi-tabmenu > li.qx-tabtools > .qos-ex-chart-rate { margin: 0; white-space: nowrap; color: var(--text-color-medium, #808080); font-weight: normal; }
-/* Dashboard: tile links, Now playing row table. */
-.pf-card:has(> .pf-go) { display: flex; flex-direction: column; }
-.pf-card > .pf-go { align-self: flex-start; margin-top: auto; padding-top: 6px; }
-.pf2-now-wrap { overflow-x: auto; margin: 2px 0 10px; }
+/* Dashboard: the Now playing server's row table, under its stats. */
+.pf2-now-wrap { overflow-x: auto; margin: 10px 0 0; }
 
 /* ============================================================================
  * PREMIUM LAYER (1.3.6.3) -- the gaming-dashboard polish. Layout, data and
@@ -1655,14 +1589,14 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	background: linear-gradient(180deg, var(--qx-sheen), transparent 2.8em), var(--qx-panel);
 	border-radius: 10px;
 }
-.qx-tile, .qx-qp, .qx-mode, .qos-ex-tile, .pf-card {
+.qx-tile, .qx-qp, .qx-mode, .qos-ex-tile {
 	background: linear-gradient(180deg, var(--qx-sheen), transparent 2.2em), var(--qx-soft);
 	border-radius: 10px;
 }
 .qx-tile, .qx-mode, .qx-cc, .qos-ex-card { transition: border-color .2s, box-shadow .2s; }
 
 /* Monospace numerics on every headline figure (tables already have theirs). */
-.qx-big, .qx-cc-rate, .qos-ex-tile-v, .pf-value { font-family: var(--qx-mono); }
+.qx-big, .qx-cc-rate, .qos-ex-tile-v { font-family: var(--qx-mono); }
 
 /* The banner as a status hero: a touch taller, rounded, its accent gradient
  * over the glass fill; pills slightly larger, digits fixed-width, and the
@@ -1808,3 +1742,13 @@ details.qx-as-keep > summary { cursor: pointer; font-weight: bold; }
 	.qx-as-set { grid-template-columns: auto minmax(0, 1fr); }
 	.qx-as-val { grid-column: 2; text-align: left; white-space: normal; }
 }
+
+/* Ping Filter pages: its switch and actions in the banner (h.pfBarCtl), at
+ * the right before the branch; the switch stands in for the ON / OFF pill. */
+.qos-ex-appbar.qx-pfbar .qx-pill-pf { display: none; }
+.qos-ex-appbar .qx-hdr-ctl { margin-left: auto; }
+.qos-ex-appbar .qx-hdr-ctl:not(:empty) + .qos-ex-hdr-tools { margin-left: 10px; }
+.qx-pfctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qx-pfctl > .qx-mini { margin: 0; padding: 0 10px; min-height: 0; height: 26px; line-height: 24px; font-size: 12px; }
+/* Dashboard: the state card beside Now playing. */
+.pf2-status .pf-devbox { min-height: 0; max-height: 74px; margin-top: 4px; font-size: 12px; }
