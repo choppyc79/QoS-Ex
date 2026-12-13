@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The QoS-Ex package feeds on GitHub Pages: on every push to main, dev or
-# v2, the packages of all three branches are built (apk with the 25.12 SDK,
+# The QoS-Ex package feeds on GitHub Pages: on every push to main or dev,
+# the packages of both branches are built (apk with the 25.12 SDK,
 # ipk with the 24.10 SDK), indexed, signed and published together:
 #   https://choppyc79.github.io/QoS-Ex/<branch>/apk/packages.adb
 #   https://choppyc79.github.io/QoS-Ex/<branch>/opkg/Packages
@@ -10,7 +10,7 @@ name: feeds
 
 on:
   push:
-    branches: [main, dev, v2]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [main, dev, v2]
+        branch: [main, dev]
         fmt: [apk, opkg]
     steps:
       - uses: actions/checkout@v7
