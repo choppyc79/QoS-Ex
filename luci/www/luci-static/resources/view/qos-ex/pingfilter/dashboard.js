@@ -5,10 +5,11 @@
 'require poll';
 'require view.qos-ex._helpers as h';
 
-/* Ping Filter → Dashboard: the On/Off switch and runtime controls, the
- * summary tiles, the mode cards (the setup card while Ping Filter is
- * off), the Now playing card with its live chart, and the quality ladder
- * of graded servers.
+/* Ping Filter → Dashboard, laid out as the Overview: Now playing with its
+ * live chart beside the Ping Filter's state, three tiles (ping now, allowed,
+ * servers seen), the mode cards (the setup card while Ping Filter is off)
+ * and the quality ladder of graded servers. The on / off switch, Restart,
+ * New game and Clear cache are in the banner (h.pfBarCtl).
  *
  * Connection score, display only. The implementation lives in
  * _helpers.js (v1.7.8) so the dashboard, the Servers page and the map
@@ -26,6 +27,15 @@ function pfIsLive(s) {
 	if (s.state === 'cached') return false;
 	if (s.connected) return true;
 	return (s.expiry_remaining_sec | 0) > 0;
+}
+// The Servers seen tile: the list's size (cached rows left out) over the
+// last SRV_WIN seconds, one sample a refresh.
+var SRV_WIN = 600;
+function srvSample(view) {
+	var now = Date.now(), G = view.srvG;
+	if (!h.pfReal(view.payload)) return;
+	G.push({ t: now, n: h.pfCounts(view.payload).live });
+	while (G.length > 1 && G[0].t < now - SRV_WIN * 1000) G.shift();
 }
 // The live latency chart is shared with the Overview (h.pfChart).
 var C_LAT = h.PFC.lat, C_JIT = h.PFC.jit, C_PPS = h.PFC.pps;
@@ -85,7 +95,7 @@ return view.extend({
 			h.uciReload(),
 			h.rpcSafe(h.callPfServers(), { servers: [] })
 		]).then(function(r) {
-			if (h.pfReal(r[1])) view.payload = r[1];
+			if (h.pfReal(r[1])) { view.payload = r[1]; srvSample(view); }
 			return view.syncSide(false);
 		}).then(function() {
 			return view.syncTele();
@@ -155,21 +165,12 @@ return view.extend({
 		// Watch only: ping mode with no limit.
 		var watch = (j.block_mode !== 'distance' && (j.threshold | 0) === 0);
 
-		// On/Off toggle (moved here from Settings per 2.1 layout). Prereqs
-		// (gaming IP + home) gate turning ON, mirroring the old Settings rule.
 		var pfOn = (j.enabled === 1 || j.enabled === '1');
-		// v1.5.2 — the readiness gate follows the Watched devices tick
-		// (pf_devices ∩ the gaming devices on Setup → Devices & Ports),
-		// because PF cannot run without at least one ticked device that is
-		// still a gaming device.
 		// The devices PF actually watches. pf_apply_device_filter() drops a
 		// ticked entry that is no longer a gaming device, and an empty
 		// intersection means PF has NO sources -- it does not fall back to
-		// monitoring everything. Computed once here and reused by both the
-		// readiness gate and the "Devices watched" tile, so the tile can never
-		// claim something the gate disagrees with.
+		// monitoring everything (the banner's switch uses the same list).
 		var devIps = h.pfDevIps();
-		var haveGaming = devIps.length > 0;
 
 		// Cap the visible list: a long selection must not push the quality
 		// ladder off the page. Ten rows in a short scrollable box, then a
@@ -190,13 +191,8 @@ return view.extend({
 					'+' + (devIps.length - DEV_MAX) + ' ' + _('more')));
 			devCell = E('div', { 'class': 'pf-devbox' }, devKids);
 		}
-		var haveHome = !!(uci.get('qos-ex', 'pingfilter', 'home_lat') &&
-			uci.get('qos-ex', 'pingfilter', 'home_lon'));
-		// On/off: one switch, kept across paints (view.sw, made in render).
-		// Turning it on needs a watched device and a home location: the
-		// setup card shows both while Ping Filter is off.
-		view.sw.qxSet(pfOn, !(haveGaming && haveHome), (!pfOn && !(haveGaming && haveHome))
-			? _('Pick a gaming device and set your home first') : '');
+		// The on / off switch is in the banner (h.pfBarCtl); turning it on
+		// needs a watched device and a home, which the setup card asks for.
 
 		// Master-off warning. With the QoS-Ex master switch off (Overview),
 		// PF can be toggled 'enabled' (armed) but the daemon is gated off by
@@ -242,27 +238,6 @@ return view.extend({
 		var home = (j.home_lat != null && j.home_lon != null &&
 			!(parseFloat(j.home_lat) === 0 && parseFloat(j.home_lon) === 0))
 			? [ parseFloat(j.home_lat), parseFloat(j.home_lon) ] : null;
-		// Same card components as the rest of QoS-Ex (pf-stats / pf-card /
-		// pf-label / pf-value) so the dashboard inherits the app theme 1:1.
-		// Each tile links to the page (and Settings section) that holds its
-		// figures.
-		function tile(label, value, path, link) {
-			return E('div', { 'class': 'pf-card' }, [
-				E('div', { 'class': 'pf-label' }, label),
-				E('div', { 'class': 'pf-value' }, [ value ]),
-				E('a', { 'class': 'qx-go pf-go', 'href': h.tabUrl([ 'pingfilter' ].concat(path)) }, link + ' \u2192')
-			]);
-		}
-		var tiles = E('div', { 'class': 'pf-stats', 'style': 'margin:12px 0' }, [
-			tile(_('Mode'), h.pfModeText(j, true), [ 'settings', '#mode' ], _('Settings')),
-			tile(_('Servers (+cached)'), cnt.live + (cnt.cached ? ' +' + cnt.cached : ''), [ 'servers' ], _('Servers')),
-			tile(_('Always allow / block'), String(cnt.manual), [ 'servers' ], _('Servers')),
-			tile(_('Watched devices'), devCell, [ 'settings', '#devices' ], _('Settings')),
-			// While a mode is tried nothing it decides is blocked: what it would.
-			(j.trying | 0) ? tile(_('Allowed / would block'), cnt.allowed + ' / ' + cnt.would, [ 'servers' ], _('Servers'))
-				: tile(_('Allowed / blocked'), cnt.allowed + ' / ' + cnt.blocked, [ 'map' ], _('Map'))
-		]);
-
 		// Already sorted by score, so the first graded row is the best
 		// connection.
 		// Quality ladder = servers we have actually PLAYED ON: graded rows
@@ -341,67 +316,18 @@ return view.extend({
 			if (view._ladOpen === s.ip) rows.push(ladDet(s));
 		});
 
-		// Page controls for h.pageHead (below): the On/Off switch, Restart,
-		// New game and Clear cache; the live count goes to the banner.
+		// The banner's live count (its switch and actions come with
+		// pageHead, made once in render).
 		var liveServers = servers.filter(pfIsLive);
-		var sessionChip = pfOn
-			? E('span', { 'class': 'label pf-pill', 'title': _('Servers with live traffic this game') }, liveServers.length + _(' live'))
-			: E([]);
-		var newGameBtn = E('button', {
-			'class': 'btn cbi-button-action',
-			'title': _('Clear the ladder and found servers, then rescan. Lists stay.'),
-			'click': ui.createHandlerFn(view, function() {
-				if (!confirm(_('Start a new game? The ladder and found servers are cleared. Lists stay.'))) return;
-				return h.callPfAction('session_reset', '', 0).then(function(r) { if (!(r && r.ok)) h.notifyErr(_('Action failed')); return view.refresh(); }).catch(function() { h.notifyErr(_('Action failed')); });
-			})
-		}, '\u21bb ' + _('New game'));
-		// Clear cache: fresh start -- servers, grades, locations, /24 memory and
-		// both sets. Only the whitelist / blacklist survive (re-seeded from UCI).
-		// "New game" (session_reset) is the partial one and keeps locations.
-		var clearCacheBtn = E('button', {
-			'class': 'btn cbi-button-action',
-			'title': _('Forget every server, grade and location. Lists stay.'),
-			'click': ui.createHandlerFn(view, function() {
-				if (!confirm(_('Clear cache? Every server, grade, location and /24 memory goes. Lists stay.\n\nThe server you are on may be cut until it is graded again.'))) return;
-				return h.callPfAction('clear', '', 0).then(function(r) { if (!(r && r.ok)) h.notifyErr(_('Action failed')); return view.refresh(); }).catch(function() { h.notifyErr(_('Action failed')); });
-			})
-		}, '\u2715 ' + _('Clear cache'));
-		// Runtime controls after the On/Off switch, as the Overview has
-		// Restart under its shaper switch; usable while Ping Filter is on.
-		function pfSvc(label, verb) {
-			return E('button', {
-				'class': 'btn cbi-button-action',
-				'disabled': pfOn ? null : 'disabled',
-				'title': pfOn ? '' : _('Enable Ping Filter first'),
-				'click': ui.createHandlerFn(view, function() {
-					return h.callPfAction(verb, '', 0)
-						.then(function(r) { if (r && r.ok) h.notifyOk(_('Ping Filter: ') + verb); else h.notifyErr(_('Ping Filter: ') + verb + ' ' + _('failed')); return view.refresh(); })
-						.catch(function() { h.notifyErr(_('Action failed')); });
-				})
-			}, label);
-		}
-		// The controls; the live count joins the banner above the tabs.
-		var hdrRow = h.pageHead(_('Ping Filter Dashboard'), 'pf', {
-			pills: E('span', { 'class': 'qos-ex-hdr-pills' }, [ sessionChip ]),
-			tools: E('div', { 'class': 'qos-ex-svc' }, [
-				view.sw, pfSvc(_('Restart'), 'restart'), newGameBtn, clearCacheBtn ]) });
+		h.setText(view.liveChip, liveServers.length + _(' live'));
+		// Not the hidden attribute: the banner's label CSS sets display.
+		view.liveChip.style.display = pfOn ? '' : 'none';
 
-		// Off: the setup card in place of the tiles and the mode card; the
-		// switch stays in the tool row above.
+		// Off: the setup card in place of everything below the banner.
 		if (!pfOn) { view.setupO.macMap = view.macMap; view.setup.qxPaint(); }
-		var els = pfOn ? [
-			hdrRow,
-			tiles,
-			E('div', { 'class': 'cbi-section qos-ex-card pf2-hero' }, [
-				E('div', { 'class': 'pf2-state' }, [
-					E('div', {}, [ modeLine ]),
-					masterNote,
-					v6Note,
-					view.warn
-				]),
-				view.modes
-			])
-		] : [ hdrRow, view.setup, masterNote ];
+		// Things to fix come first, as the Overview's Needs attention.
+		var els = [ view.head ];
+		if (!pfOn) els.push(view.setup, masterNote);
 		// Blocked servers keep turning up and nothing is being played: the
 		// limit is probably too tight for this game or time of day. Under
 		// Ping Catch the catch lets far servers in, so it is raised first.
@@ -474,41 +400,110 @@ return view.extend({
 				} }) ].concat(nowOpen ? [ h.pfDetRow(live, 8, { home: home, liveIp: view._liveIp }) ] : []));
 			var nowTbl = E('div', { 'class': 'pf2-now-wrap' },
 				E('table', { 'class': 'qos-ex-tbl pf-rows' }, [ h.pfSrvHead(), nowBody ]));
-			els.push(E('div', { 'class': 'cbi-section qos-ex-card pf2-now' }, [
-				E('h3', { 'class': 'qos-ex-card-title' },
-					[ E('span', { 'class': 'pf-badge-connected pf-live' }), _('Now playing'),
-						live.gname ? ' \u00b7 ' + live.gname : '' ]),
-				E('div', { 'class': 'pf2-now-grid' }, [
-					E('div', {}, [
-						E('div', { 'class': 'pf2-now-ip' }, [ live.ip ]),
-						E('div', { 'class': 'qos-ex-muted' },
-							[ [live.city, live.country].filter(Boolean).join(', ') || _('location unknown') ])
-					]),
-					E('div', { 'class': 'pf2-now-score' }, [
-						E('div', { 'class': 'qx-grade ' + (h.scoreBand(live._score) || 'none'), 'title': _('Score %s').format(h.scoreTxt(live._score)) }, h.grade(live._score)),
-						E('div', { 'class': 'qos-ex-muted' }, _('grade'))
-					]),
-					E('div', { 'class': 'pf2-now-stats' }, [
-						E('div', [ E('b', {}, live.ping > 0 ? live.ping + ' ms' : '\u2014'), ' ',
-							E('span', { 'class': 'qos-ex-muted' }, _('ping') + (/^(real|icmp)$/.test(live.ping_source || '') ? ' \u00b7 icmp' : ' \u00b7 est')) ]),
-						E('div', [ E('b', {}, '\u00b1' + (live.jitter || 0) + ' ms'), ' ',
-							E('span', { 'class': 'qos-ex-muted' }, _('jitter')) ])
-					])
-				]),
-				nowTbl,
-				chSlot,
-				E('div', { 'class': 'pf2-spark-legend qos-ex-muted' }, [
-					E('span', { 'class': 'pf2-spark-key', 'style': 'background:' + C_LAT }), _('latency'),
-					E('span', { 'class': 'pf2-spark-key', 'style': 'background:' + C_JIT }), _('jitter'),
-					E('span', { 'class': 'pf2-spark-key', 'style': 'background:' + C_PPS }), _('packets/s (relative)'),
-					(view.tele && view.tele.ip === live.ip && view.tele.gaps) ? E('span', { 'class': 'pf2-spark-gaps' }, ' \u00b7 ' + view.tele.gaps + _(' stutters')) : '',
-					(live.hist_sessions > 0) ? E('span', {}, ' \u00b7 ' + _('graded over ') + live.hist_sessions + _(' segment(s): ') + '\u00b1' + live.hist_jitter + _('ms avg')) : ''
-				])
-			]));
-		} else if (pfOn) {
-			els.push(E('div', { 'class': 'cbi-section qos-ex-card pf2-now qos-ex-muted' },
-				_('No game server right now. Start a match.')));
 		}
+
+		// ---- The hero, as on the Overview: Now playing at the left, the
+		// Ping Filter's state at the right.
+		var act = j.activity || 'idle';
+		var nowHd = E('div', { 'class': 'qx-label' }, [ live ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
+			_('Now playing'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]);
+		var nowCard;
+		if (live) {
+			var lsc = live._score, band = h.scoreBand(lsc) || 'none';
+			var meas = /^(real|icmp)$/.test(live.ping_source || ''), okSt = /^(allowed|whitelist)$/.test(live.state);
+			var where = [ live.city, live.country ].filter(Boolean).join(', ') || _('Unknown location');
+			if (live.gname) where = live.gname + ' \u00b7 ' + where;
+			var gaps = (view.tele && view.tele.ip === live.ip) ? (view.tele.gaps | 0) : 0;
+			var nstat = function(v, k) { return E('span', {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
+			nowCard = E('div', { 'class': 'cbi-section qos-ex-card qx-now playing' }, [ nowHd,
+				E('div', { 'class': 'qx-now-main' }, [
+					E('div', { 'class': 'qx-grade ' + band, 'title': _('Score %s').format(h.scoreTxt(lsc)) }, h.grade(lsc)),
+					E('div', { 'class': 'qx-now-where' }, [
+						E('div', { 'class': 'qx-now-title' }, [ where ]),
+						E('div', { 'class': 'qx-sub' }, [ E('code', {}, [ live.ip ]), ' ',
+							E('span', { 'class': 'label pf-pill ' + (okSt ? 'on' : 'off') }, [ live.state || '?' ]) ]) ]),
+					E('div', { 'class': 'qx-now-ping' }, [
+						E('div', { 'class': 'qx-big ' + band }, live.ping > 0 ? [ String(live.ping), E('small', {}, ' ms') ] : '\u2014'),
+						E('div', { 'class': 'qx-sub' }, meas ? _('measured') : _('estimate')) ])
+				]),
+				chSlot,
+				E('div', { 'class': 'qx-nowstats' }, [
+					nstat(live.ping > 0 ? live.ping + ' ms' : '\u2014', _('ping') + ' \u00b7 ' + (!meas ? 'est' : live.ping_source === 'real' ? 'handshake' : 'icmp')),
+					nstat('\u00b1' + (live.jitter || 0) + ' ms', _('jitter')),
+					nstat(String(live.pps | 0), _('pps')),
+					gaps ? nstat(String(gaps), _('stutters')) : '',
+					live.hist_sessions > 0 ? nstat('\u00b1' + live.hist_jitter + ' ms', _('over %d graded segment(s)').format(live.hist_sessions | 0)) : '',
+					E('span', { 'class': 'qx-nowkey' }, [
+						E('i', { 'style': 'background:' + C_LAT }), _('latency'),
+						E('i', { 'style': 'background:' + C_JIT }), _('jitter'),
+						E('i', { 'style': 'background:' + C_PPS }), _('pps') ])
+				]),
+				nowTbl
+			]);
+		} else {
+			// No game: the last server played (play history, newest first).
+			var last = (view.hist || [])[0], lrow = last && servers.filter(function(s) { return s.ip === last.ip; })[0];
+			var lwhere = lrow ? [ lrow.city, lrow.country ].filter(Boolean).join(', ') : '';
+			nowCard = E('div', { 'class': 'cbi-section qos-ex-card qx-now' }, [ nowHd,
+				E('div', { 'class': 'qx-now-empty' }, [
+					E('div', { 'class': 'qx-now-title' }, act === 'matchmaking' ? _('Matchmaking\u2026') : _('Waiting for a match')),
+					E('div', { 'class': 'qx-sub' }, last
+						? _('Last played %s on %s%s: %s, grade %s.').format(h.fmtAge(last.ts | 0), last.ip,
+							lwhere ? ' (' + lwhere + ')' : '', last.ping > 0 ? last.ping + ' ms' : '\u2014',
+							h.grade(h.score({ ping: last.ping, hist_jitter: last.jitter, hist_dur: last.dur, hist_gaps: last.gaps })))
+						: _('Start a game: its server shows here.')) ]) ]);
+		}
+
+		// The state card: what runs, which devices, the lists.
+		var stCls = !masterOn ? 'warn' : (j.trying | 0) ? 'warn' : act === 'active' ? 'play' : 'on';
+		var stTxt = !masterOn ? '\u25cf ' + _('Armed: runs when QoS-Ex is on')
+			: (j.trying | 0) ? '\u25cf ' + _('Trying: nothing is blocked yet')
+			: act === 'active' ? '\u29bf ' + _('In match') : act === 'matchmaking' ? '\u29be ' + _('Matchmaking') : '\u25cf ' + _('Watching');
+		var stateCard = E('div', { 'class': 'cbi-section qos-ex-card qx-ctl pf2-status' }, [
+			E('div', { 'class': 'qx-ctl-txt' }, [
+				E('div', { 'class': 'qx-label' }, [ _('Ping Filter'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'settings', '#mode' ], _('Settings'))) ]),
+				E('div', { 'class': 'qx-ctl-sub' }, [ modeLine ]),
+				E('div', { 'class': 'qx-ctl-stat ' + stCls }, stTxt) ]),
+			E('div', { 'class': 'qx-ctl-txt' }, [
+				E('div', { 'class': 'qx-label' }, [ _('Watched devices'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'settings', '#devices' ], _('Change'))) ]),
+				devCell ]),
+			E('div', { 'class': 'qx-ctl-txt' }, [
+				E('div', { 'class': 'qx-label' }, [ _('Always allow / block'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'servers' ], _('Servers'))) ]),
+				E('div', { 'class': 'qx-sub' }, cnt.manual ? _('%d server(s) on the lists').format(cnt.manual) : _('None on the lists')) ]),
+			masterNote, v6Note ]);
+
+		// ---- The tiles, kept nodes written in place: the ping now against
+		// the limit (the catch in distance mode), allowed against the list,
+		// and the servers seen over the last minutes.
+		var tv = view.tv, lim = watch ? 0 : (curMode === 'distance' ? curCatch : curThr);
+		var lpass = lim ? lim + Math.floor(lim * (parseInt(j.ping_var_pct, 10) || 0) / 100) : 0;
+		var lp = live && live.ping > 0 ? live.ping : 0;
+		h.setText(tv.png, lp ? lp + ' ms' : '\u2014');
+		tv.png.className = 'qx-big' + (lp && lim ? (lp <= lim ? ' good' : lp <= lpass ? ' ok' : ' poor') : '');
+		h.setText(tv.pngs, (lim ? (curMode === 'distance' ? _('of %d ms catch') : _('of %d ms limit')).format(lim)
+			: watch ? _('Watch only: no limit') : _('distance only: no ping limit')) + (live ? '' : ' \u00b7 ' + _('no game now')));
+		view.gq.png.set(lp && lim ? lp / lim : 0);
+		var tried = (j.trying | 0) === 1, nb = tried ? cnt.would : cnt.blocked, tot = cnt.allowed + nb;
+		h.setText(tv.alw, String(cnt.allowed));
+		h.setText(tv.alws, (tried ? _('%d would be blocked') : _('%d blocked')).format(nb));
+		view.gq.alw.set(tot ? cnt.allowed / tot : 0);
+		h.setText(tv.srv, String(cnt.live));
+		h.setText(tv.srvs, (cnt.cached ? _('+%d cached') : _('none cached')).format(cnt.cached) + ' \u00b7 ' + _('the last %d minutes').format(SRV_WIN / 60));
+		var sv = view.srvG.map(function(x) { return x.n; }), ssig = sv.length + ':' + sv[sv.length - 1];
+		if (tv.srvm.__sig !== ssig) {
+			tv.srvm.__sig = ssig;
+			L.dom.content(tv.srvm, h.qxSpark(sv, function(hi) {
+				return _('Servers seen over the last %d minutes, at most %d').format(SRV_WIN / 60, hi);
+			}));
+		}
+
+		if (pfOn) els.push(
+			E('div', { 'class': 'qx-hero' }, [ nowCard, stateCard ]),
+			view.tiles,
+			E('div', { 'class': 'cbi-section qos-ex-card pf2-hero' }, [
+				E('div', { 'class': 'qx-label' }, _('Mode')),
+				view.warn,
+				view.modes ]));
 
 		function ladderHead() {
 			return E('tr', {},
@@ -548,11 +543,12 @@ return view.extend({
 		} } ]);
 		els.push(lad.card);
 
-		// Everything but the kept ladder card is replaced; the ladder card
-		// never leaves the document (detaching a scroll box resets it).
+		// Only what is not shown again goes: the kept nodes (the banner's
+		// row, the tiles, the ladder card) never leave the document, so a
+		// scroll box keeps its place and a gauge moves instead of jumping.
 		h.scrollKeepAll(box, [ '.pf-devbox' ], function() {
 			Array.prototype.slice.call(box.childNodes).forEach(function(n) {
-				if (n !== lad.card) box.removeChild(n);
+				if (els.indexOf(n) < 0) box.removeChild(n);
 			});
 			els.forEach(function(e, i) {
 				if (box.childNodes[i] !== e) box.insertBefore(e, box.childNodes[i] || null);
@@ -581,15 +577,34 @@ return view.extend({
 		// so the dashboard must render (with the toggle) even when off.
 		var root = E('div', { 'id': 'pf2-root' });
 		view._root = root;
-		var j0 = view.payload;
-		view.sw = h.qxSwitch({ label: _('Ping Filter'), on: j0.enabled === 1 || j0.enabled === '1',
-			change: function(want) {
-				return h.callPfAction(want ? 'enable' : 'disable', '', 0).then(function(r) {
-					var ok = !!(r && r.ok);
-					if (!ok) h.notifyErr(_('Action failed'));
-					return view.refresh().then(function() { return ok; });
-				}).catch(function() { h.notifyErr(_('Action failed')); return false; });
-			} });
+		// The banner: its live count, and (pageHead 'pf') the switch,
+		// Restart, New game and Clear cache, which refresh this page after.
+		view.liveChip = E('span', { 'class': 'label pf-pill', 'title': _('Servers with live traffic this game') });
+		view.head = h.pageHead(_('Ping Filter Dashboard'), 'pf', {
+			pills: E('span', { 'class': 'qos-ex-hdr-pills' }, [ view.liveChip ]),
+			after: function() { return view.refresh(); } });
+		// The tiles: made once, written in place by paint.
+		view.tv = {}; view.gq = {};
+		function gtile(id, label, link) {
+			view.tv[id] = E('div', { 'class': 'qx-big' }, '—');
+			view.tv[id + 's'] = E('div', { 'class': 'qx-sub' });
+			view.gq[id] = h.qxGauge();
+			return E('div', { 'class': 'qx-tile qx-gtile' }, [
+				E('div', { 'class': 'qx-label' }, [ label, link ? E('span', { 'class': 'qx-right' }, link) : '' ]),
+				E('div', { 'class': 'qx-gauge-wrap' }, [ view.gq[id].svg, view.tv[id] ]),
+				view.tv[id + 's'] ]);
+		}
+		view.tv.srv = E('div', { 'class': 'qx-big' }, '—');
+		view.tv.srvs = E('div', { 'class': 'qx-sub' });
+		view.tv.srvm = E('div', { 'class': 'qx-tile-spark' });
+		view.tiles = E('div', { 'class': 'qx-tiles' }, [
+			gtile('png', _('Ping now')),
+			gtile('alw', _('Allowed'), h.go([ 'pingfilter', 'map' ], _('Map'))),
+			E('div', { 'class': 'qx-tile qx-wide' }, [
+				E('div', { 'class': 'qx-label' }, [ _('Servers seen'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'servers' ], _('Servers'))) ]),
+				view.tv.srv, view.tv.srvs, view.tv.srvm ]) ]);
+		view.srvG = [];
+		srvSample(view);
 		// Kept across paints too: the mode cards (a change refreshes the
 		// page), the in-match warning and the setup card shown while off.
 		view.modes = h.pfModes({ done: function() { return view.refresh(); }, reply: function() { return view.payload; } });
