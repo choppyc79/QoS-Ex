@@ -1418,10 +1418,6 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-tile-spark > .qx-spark { height: 36px; }
 .qx-now .qos-ex-chart.qx-chart-mini { display: block; width: 100%; margin-top: 4px; }
 .qx-now .pf2-spark { margin: 4px 0 0; }
-.qx-nowgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border-color-medium, rgba(128,128,128,.25)); }
-.qx-nowgrid > div > b { display: block; margin-top: 2px; font-size: 18px; font-variant-numeric: tabular-nums; }
-.qx-now-more { margin-top: 10px; text-align: right; }
-@media (max-width: 520px) { .qx-nowgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .qx-nowstats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 8px; font-size: 12.5px; }
 .qx-nowstats b { font-variant-numeric: tabular-nums; }
 .qx-nowkey { margin-left: auto; display: inline-flex; align-items: center; gap: 4px 6px; font-size: 11px; color: var(--text-color-medium, #808080); }
