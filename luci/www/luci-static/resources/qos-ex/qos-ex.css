@@ -1743,11 +1743,11 @@ details.qx-as-keep > summary { cursor: pointer; font-weight: bold; }
 	.qx-as-val { grid-column: 2; text-align: left; white-space: normal; }
 }
 
-/* Ping Filter pages: its switch and actions in the banner (h.pfBarCtl), at
- * the right before the branch; the switch stands in for the ON / OFF pill. */
-.qos-ex-appbar.qx-pfbar .qx-pill-pf { display: none; }
-.qos-ex-appbar .qx-hdr-ctl { margin-left: auto; }
-.qos-ex-appbar .qx-hdr-ctl:not(:empty) + .qos-ex-hdr-tools { margin-left: 10px; }
+/* Ping Filter pages: its switch and actions at the right of its tab row
+ * (h.pfCtlPlace), or in the page's control row with no such tab row. */
+#tabmenu .tabs > li.qx-tabctl { display: flex; align-items: center; margin-left: auto; float: right; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+#tabmenu .tabs > li.qx-tabctl:hover { background: none; }
+#tabmenu .tabs:has(> li.qx-tabctl) { display: flex; flex-wrap: wrap; align-items: center; }
 .qx-pfctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .qx-pfctl > .qx-mini { margin: 0; padding: 0 10px; min-height: 0; height: 26px; line-height: 24px; font-size: 12px; }
 /* Dashboard: the state card beside Now playing. */
