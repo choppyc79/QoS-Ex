@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.3 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.4 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+
+## LuCI app 1.5.0.4
+
+- Changed: the Overview's **Now playing** keeps its detail line (ping and how it was taken, jitter, packets a second, grade) as before 1.5.0.3; only the chart is gone. 1.5.0.3's row of figures and its Dashboard link are removed.
 
 ## LuCI app 1.5.0.3
 
