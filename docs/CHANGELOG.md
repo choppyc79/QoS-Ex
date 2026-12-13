@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.1 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.2 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+
+## LuCI app 1.5.0.2
+
+- Changed: the Ping Filter's switch, **Restart**, **New game** and **Clear cache** move from the banner to the right of the Ping Filter's tab row (**Dashboard**, **Map**, **Servers**, **Settings**). The banner shows the Ping Filter ON / OFF label again, as on every other page.
 
 ## LuCI app 1.5.0.1
 
