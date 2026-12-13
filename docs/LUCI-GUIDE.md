@@ -339,28 +339,39 @@ is kept), which lists and grades servers but blocks nothing.
 
 ### Dashboard
 
-The Ping Filter's main page. Along the top:
+The Ping Filter's main page, laid out like the Overview.
 
-- the **switch**;
+On every Ping Filter page the banner above the tabs holds the Ping Filter's
+controls, at the right:
+
+- the **switch**, in place of the Ping Filter ON / OFF label;
 - **Restart**, which restarts the Ping Filter;
 - **New game**, which clears the server list for a new game and keeps
   locations;
 - **Clear cache**, a fresh start that removes everything except the Always
   allow and Always block lists.
 
-The figure tiles (**Mode**, **Servers**, **Always allow / block**,
-**Watched devices**, **Allowed / blocked**, or **Allowed / would block**
-while a mode is tried) each link to where that is set.
+At the top, **Now playing** (below) sits beside the **Ping Filter** card: what
+is running and whether a match is on, the watched devices, and how many
+servers are on the Always allow and Always block lists.
+
+Under them, three tiles:
+
+- **Ping now** — the ping of the server you are playing on, against your
+  limit (or the Ping Catch in Distance mode);
+- **Allowed** — the servers let in, out of all allowed or blocked, with how
+  many are blocked (or would be, while a mode is tried);
+- **Servers seen** — the size of the server list over the last 10 minutes.
 
 **Mode cards.** Click one to switch mode. Each mode keeps its own number. The
-line above the cards says what is running; the card in use shows only its
+Ping Filter card says what is running; the card in use shows only its
 controls, the others what a click gives you.
 
 - **Ping** — block servers whose ping is over a limit: **Casual** (your
   base ping + 80 ms), **Competitive** (+ 40 ms), or your own **Ping limit**
   (1 to 5000 ms). The router measures the base ping (its ping to 1.1.1.1)
-  each time you pick Casual or Competitive; the line above the cards shows
-  the sum.
+  each time you pick Casual or Competitive; the Ping Filter card shows the
+  sum.
   Competitive shows a warning: a game with few servers that close may find
   no match. Clicking **Ping** with no limit set picks Casual.
 - **Distance** — block servers further from home than your **Radius** (50 to
@@ -373,7 +384,7 @@ controls, the others what a click gives you.
 but blocks nothing: only the Always block list still blocks. The card then
 reads **Trying: nothing is blocked**, with how many servers the mode would
 block and the ones your devices are talking to now (**In use now**); the
-line above the cards starts **Trying**. **Block now** turns the mode on,
+Ping Filter card starts **Trying**. **Block now** turns the mode on,
 **Stop trying** goes back to what ran before. While trying, Casual,
 Competitive and the numbers are tried too; clicking another card picks it
 for real.
@@ -386,9 +397,12 @@ mode](PINGFILTER.md#pick-a-mode).
 **Now playing** — the server you are on, with:
 
 - the company name, when it is on a game company's own network;
-- its grade, ping and jitter;
-- **Allow**, **Block** and **×**, as on the Servers page;
-- a graph of the pings taken while you play.
+- its grade, ping, jitter and packet rate;
+- a graph of the pings taken while you play;
+- its row from the Servers page, with **Allow**, **Block** and **×**.
+
+With no game on, it shows the last server you played on, with its ping and
+grade.
 
 A ping is shown as **measured** (by ping, or by timing the game's first
 exchange with the server, the handshake) or as an **estimate**, for a
