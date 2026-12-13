@@ -1620,8 +1620,12 @@ return baseclass.extend({
 		// Slots after the state pills: the tab's own (kind) and the view's.
 		bar.qosExInfo = E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.qosExView = E('span', { 'class': 'qos-ex-hdr-pills' });
+		// The Ping Filter's switch and actions on its own pages (pfBarCtl),
+		// at the right before the branch; empty elsewhere.
+		bar.qosExTools = E('span', { 'class': 'qos-ex-hdr-pills qx-hdr-ctl' });
 		bar.insertBefore(bar.qosExInfo, ver);
 		bar.insertBefore(bar.qosExView, ver);
+		bar.insertBefore(bar.qosExTools, ver);
 		// text may be a [ node, string ] list: hand it over as is. Wrapping
 		// it again nests the array, and LuCI's dom.append does not recurse --
 		// a nested array is stringified ("[object HTMLElement], ,Shaping").
@@ -1646,7 +1650,7 @@ return baseclass.extend({
 			else {
 				out = [ pill(run ? 'on' : 'off', [ sdot(), ' ', run ? _('Shaping') : _('Stopped') ], _('Shaper')) ];
 				if (st.pf_on != null)
-					out.push(pill(pfOn ? 'on' : 'off', [ sdot(), ' ' + _('Ping Filter') + ' ' + (pfOn ? _('ON') : _('OFF')) ], _('Ping Filter')));
+					out.push(pill('qx-pill-pf ' + (pfOn ? 'on' : 'off'), [ sdot(), ' ' + _('Ping Filter') + ' ' + (pfOn ? _('ON') : _('OFF')) ], _('Ping Filter')));
 			}
 			if (pfOn) out.push(
 				act === 'active' ? pill('active', '⦿ ' + _('in match'), _('Gaming traffic is flowing now'))
@@ -1692,6 +1696,86 @@ return baseclass.extend({
 		if (bar) bar.qosExFeed(r);
 	},
 
+	// The Ping Filter's controls in the banner (Ping Filter pages): the
+	// on / off switch, Restart, New game and Clear cache. Made once and kept
+	// on the banner, so a page swap or a poll never rebuilds them; paint(st)
+	// follows the banner's state feed and the config. After a change the
+	// page's own refresh runs (after, set by pageHead), else the config is
+	// read again, then the banner's state.
+	pfBarCtl: function(bar) {
+		var self = this;
+		if (bar.qxPfCtl) return bar.qxPfCtl;
+		var c = { after: null };
+		function done(p) {
+			return Promise.resolve(p).then(function(v) {
+				return Promise.resolve(c.after ? c.after() : self.uciReload()).catch(function() {}).then(function() {
+					return self.callState().then(bar.qosExFeed, function() {});
+				}).then(function() { return v; });
+			});
+		}
+		function act(verb) {
+			return self.callPfAction(verb, '', 0).then(function(r) { return !!(r && r.ok); }, function() { return false; });
+		}
+		c.sw = self.qxSwitch({ label: _('Ping Filter'), change: function(want) {
+			return done(act(want ? 'enable' : 'disable').then(function(ok) {
+				if (!ok) self.notifyErr(_('Action failed'));
+				return ok;
+			}));
+		} });
+		function btn(label, tip, verb, ask, okMsg) {
+			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'title': tip,
+				'click': ui.createHandlerFn(c, function() {
+					if (ask && !confirm(ask)) return;
+					return done(act(verb).then(function(ok) {
+						if (!ok) self.notifyErr(_('Action failed'));
+						else if (okMsg) self.notifyOk(okMsg);
+					}));
+				}) }, label);
+		}
+		c.rs = btn(_('Restart'), _('Restart the Ping Filter'), 'restart', null, _('Ping Filter restarted'));
+		c.ng = btn(_('New game'), _('Clear the ladder and found servers, then rescan. Lists stay.'), 'session_reset',
+			_('Start a new game? The ladder and found servers are cleared. Lists stay.'));
+		c.cc = btn(_('Clear cache'), _('Forget every server, grade and location. Lists stay.'), 'clear',
+			_('Clear cache? Every server, grade, location and /24 memory goes. Lists stay.\n\nThe server you are on may be cut until it is graded again.'));
+		c.node = E('span', { 'class': 'qx-pfctl' }, [ c.sw, c.rs, c.ng, c.cc ]);
+		// On = the config's switch. It runs (st.pf_on) only while QoS-Ex
+		// runs and nothing parked it: the switch title says so. Turning it on
+		// needs a watched device and a home (the Dashboard's setup card).
+		c.paint = function(st) {
+			var en = uci.get('qos-ex', 'pingfilter', 'enabled') === '1', run = st.pf_on === '1';
+			var ready = self.pfDevIps().length > 0 &&
+				!!(uci.get('qos-ex', 'pingfilter', 'home_lat') && uci.get('qos-ex', 'pingfilter', 'home_lon'));
+			c.sw.qxSet(en, !ready, !en && !ready ? _('Pick a gaming device and set your home first')
+				: en && !run ? _('On, but not running: QoS-Ex is off or the Ping Filter was stopped') : _('Ping Filter'));
+			c.rs.disabled = !en;
+			c.rs.title = en ? _('Restart the Ping Filter') : _('Turn the Ping Filter on first');
+		};
+		bar.qxPfCtl = c;
+		return c;
+	},
+
+	// A small area sparkline of a list of values (the Overview's Gaming
+	// traffic, the Dashboard's server count). label(peak) names it for
+	// screen readers.
+	qxSpark: function(v, label) {
+		if (!v || v.length < 2) return E('div', { 'class': 'qx-spark qx-spark-empty' });
+		var hi = Math.max.apply(null, v.concat([ 1 ]));
+		var W = 300, H = 36, pts = v.map(function(x, i) {
+			return (i * W / (v.length - 1)).toFixed(1) + ',' + (H - 2 - x * (H - 6) / hi).toFixed(1);
+		});
+		var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+		svg.setAttribute('preserveAspectRatio', 'none');
+		svg.setAttribute('class', 'qx-spark');
+		svg.setAttribute('role', 'img');
+		svg.setAttribute('aria-label', label(hi));
+		var area = document.createElementNS(ns, 'polygon'), line = document.createElementNS(ns, 'polyline');
+		area.setAttribute('points', '0,' + H + ' ' + pts.join(' ') + ' ' + W + ',' + H);
+		line.setAttribute('points', pts.join(' '));
+		svg.appendChild(area); svg.appendChild(line);
+		return svg;
+	},
+
 	// What every page leads with. Puts the banner (appBar) above the tabs
 	// and gives it this page's info: kind 'pf' the Ping Filter mode and
 	// limit, 'none' nothing, anything else the shaper's queue, rule set and
@@ -1727,6 +1811,14 @@ return baseclass.extend({
 		var mine = o.pills || E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.replaceChild(mine, bar.qosExView);
 		bar.qosExView = mine;
+		// Ping Filter pages: its switch and actions sit in the banner (kept
+		// across pages, o.after refreshes the page after a change), and the
+		// switch stands in for the Ping Filter ON / OFF pill.
+		var ctl = kind === 'pf' ? self.pfBarCtl(bar) : null;
+		if (ctl) ctl.after = o.after || null;
+		if (ctl) { if (bar.qosExTools.firstChild !== ctl.node) L.dom.content(bar.qosExTools, ctl.node); }
+		else while (bar.qosExTools.firstChild) bar.qosExTools.removeChild(bar.qosExTools.firstChild);
+		bar.classList.toggle('qx-pfbar', !!ctl);
 		function pill(text, tip) {
 			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
 		}
@@ -1735,6 +1827,7 @@ return baseclass.extend({
 			// The Ping Filter pill is read from the config: not while a poll
 			// reads it again (uciReload), or the pill went and came back.
 			if (kind === 'pf' && self.uciBusy()) return;
+			if (ctl) ctl.paint(st);
 			if (kind === 'pf') {
 				if (st.pf_on === '1' && uci.get('qos-ex', 'pingfilter'))
 					out.push(pill(self.pfModeText(self.pfUci(), true), _('Mode and limit')));
