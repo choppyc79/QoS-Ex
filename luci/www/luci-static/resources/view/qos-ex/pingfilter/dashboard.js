@@ -9,7 +9,8 @@
  * live chart beside the Ping Filter's state, three tiles (ping now, allowed,
  * servers seen), the mode cards (the setup card while Ping Filter is off)
  * and the quality ladder of graded servers. The on / off switch, Restart,
- * New game and Clear cache are in the banner (h.pfBarCtl).
+ * New game and Clear cache are at the right of the Ping Filter's tab row
+ * (h.pfCtl).
  *
  * Connection score, display only. The implementation lives in
  * _helpers.js (v1.7.8) so the dashboard, the Servers page and the map
@@ -169,7 +170,7 @@ return view.extend({
 		// The devices PF actually watches. pf_apply_device_filter() drops a
 		// ticked entry that is no longer a gaming device, and an empty
 		// intersection means PF has NO sources -- it does not fall back to
-		// monitoring everything (the banner's switch uses the same list).
+		// monitoring everything (the tab row's switch uses the same list).
 		var devIps = h.pfDevIps();
 
 		// Cap the visible list: a long selection must not push the quality
@@ -191,7 +192,7 @@ return view.extend({
 					'+' + (devIps.length - DEV_MAX) + ' ' + _('more')));
 			devCell = E('div', { 'class': 'pf-devbox' }, devKids);
 		}
-		// The on / off switch is in the banner (h.pfBarCtl); turning it on
+		// The on / off switch is in the tab row (h.pfCtl); turning it on
 		// needs a watched device and a home, which the setup card asks for.
 
 		// Master-off warning. With the QoS-Ex master switch off (Overview),
@@ -316,7 +317,7 @@ return view.extend({
 			if (view._ladOpen === s.ip) rows.push(ladDet(s));
 		});
 
-		// The banner's live count (its switch and actions come with
+		// The banner's live count (the switch and actions come with
 		// pageHead, made once in render).
 		var liveServers = servers.filter(pfIsLive);
 		h.setText(view.liveChip, liveServers.length + _(' live'));
@@ -577,8 +578,9 @@ return view.extend({
 		// so the dashboard must render (with the toggle) even when off.
 		var root = E('div', { 'id': 'pf2-root' });
 		view._root = root;
-		// The banner: its live count, and (pageHead 'pf') the switch,
-		// Restart, New game and Clear cache, which refresh this page after.
+		// The banner's live count, and (pageHead 'pf') the switch, Restart,
+		// New game and Clear cache in the tab row, which refresh this page
+		// after.
 		view.liveChip = E('span', { 'class': 'label pf-pill', 'title': _('Servers with live traffic this game') });
 		view.head = h.pageHead(_('Ping Filter Dashboard'), 'pf', {
 			pills: E('span', { 'class': 'qos-ex-hdr-pills' }, [ view.liveChip ]),
