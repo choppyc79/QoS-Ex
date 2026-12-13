@@ -519,12 +519,9 @@ return view.extend({
 		var lv = liveIp ? (j.servers || []).filter(function(r) { return r.ip === liveIp; })[0] : null;
 		view.liveIp = lv ? lv.ip : null;
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
-		var hla = parseFloat(uci.get('qos-ex', 'pingfilter', 'home_lat')), hlo = parseFloat(uci.get('qos-ex', 'pingfilter', 'home_lon'));
-		var km = (lv && isFinite(hla) && isFinite(hlo) && parseFloat(lv.lat) && parseFloat(lv.lon))
-			? h.haversineKm(hla, hlo, parseFloat(lv.lat), parseFloat(lv.lon)) : -1;
 		b.now.classList.toggle('playing', !!lv);
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
-			lv.pps, lv.state, sc, km, lv.gname ] : null, cnt.live ]), function() {
+			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
 				_('Now playing'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]);
 			if (!pfOn) return [ hd, E('div', { 'class': 'qx-now-empty' }, [
@@ -539,8 +536,7 @@ return view.extend({
 			if (lv.gname) where = lv.gname + ' \u00b7 ' + where;
 			var ok = /^(allowed|whitelist)$/.test(lv.state);
 			var meas = /^(real|icmp)$/.test(lv.ping_source || '');
-			var src = !meas ? _('estimate') : lv.ping_source === 'real' ? _('handshake') : _('ping (ICMP)');
-			function stat(k, v) { return E('div', {}, [ E('div', { 'class': 'qx-label' }, k), E('b', {}, v) ]); }
+			function stat(v, k) { return E('span', {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); }
 			return [ hd,
 				E('div', { 'class': 'qx-now-main' }, [
 					E('div', { 'class': 'qx-grade ' + band, 'title': _('Score %s').format(h.scoreTxt(sc)) }, h.grade(sc)),
@@ -550,14 +546,13 @@ return view.extend({
 							E('span', { 'class': 'label pf-pill ' + (ok ? 'on' : 'off') }, [ lv.state || '?' ]) ]) ]),
 					E('div', { 'class': 'qx-now-ping' }, [
 						E('div', { 'class': 'qx-big ' + band }, lv.ping > 0 ? [ String(lv.ping), E('small', {}, ' ms') ] : '—'),
-						E('div', { 'class': 'qx-sub' }, src) ])
+						E('div', { 'class': 'qx-sub' }, meas ? _('measured') : _('estimate')) ])
 				]),
-				E('div', { 'class': 'qx-nowgrid' }, [
-					stat(_('Jitter'), '±' + (lv.jitter || 0) + ' ms'),
-					stat(_('Packets'), (lv.pps | 0) + ' pps'),
-					stat(_('Distance'), km >= 0 ? km + ' km' : '—'),
-					stat(_('Score'), sc >= 0 ? sc + ' / 100' : '—') ]),
-				E('div', { 'class': 'qx-sub qx-now-more' }, h.go([ 'pingfilter', 'dashboard' ], _('Graphs on the Dashboard')))
+				E('div', { 'class': 'qx-nowstats' }, [
+					stat(lv.ping > 0 ? lv.ping + ' ms' : '—', _('ping') + ' · ' + (!meas ? 'est' : lv.ping_source === 'real' ? 'handshake' : 'icmp')),
+					stat('±' + (lv.jitter || 0) + ' ms', _('jitter')),
+					stat(String(lv.pps | 0), _('pps')),
+					stat(h.grade(sc) + (sc >= 0 ? ' · ' + sc : ''), _('grade')) ])
 			];
 		});
 
