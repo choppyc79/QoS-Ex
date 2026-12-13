@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.1 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+
+## LuCI app 1.5.0.1
+
+- Changed: on the Ping Filter pages the banner above the tabs holds the Ping Filter's switch, **Restart**, **New game** and **Clear cache**, at the right; the switch takes the place of the Ping Filter ON / OFF label there. The row of buttons under the tabs is gone.
+- Changed: the Ping Filter **Dashboard** is laid out like the Overview: **Now playing** beside a **Ping Filter** card (what runs, the watched devices, the Always allow / block lists), then three tiles: **Ping now** against your limit, **Allowed** out of all judged, and **Servers seen** over the last 10 minutes. With no game on, Now playing shows the last server you played on.
 
 ## QoS-Ex 2.0.0: one package (LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0)
 
