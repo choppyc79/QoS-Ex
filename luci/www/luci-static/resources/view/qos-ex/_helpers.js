@@ -1620,12 +1620,8 @@ return baseclass.extend({
 		// Slots after the state pills: the tab's own (kind) and the view's.
 		bar.qosExInfo = E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.qosExView = E('span', { 'class': 'qos-ex-hdr-pills' });
-		// The Ping Filter's switch and actions on its own pages (pfBarCtl),
-		// at the right before the branch; empty elsewhere.
-		bar.qosExTools = E('span', { 'class': 'qos-ex-hdr-pills qx-hdr-ctl' });
 		bar.insertBefore(bar.qosExInfo, ver);
 		bar.insertBefore(bar.qosExView, ver);
-		bar.insertBefore(bar.qosExTools, ver);
 		// text may be a [ node, string ] list: hand it over as is. Wrapping
 		// it again nests the array, and LuCI's dom.append does not recurse --
 		// a nested array is stringified ("[object HTMLElement], ,Shaping").
@@ -1650,7 +1646,7 @@ return baseclass.extend({
 			else {
 				out = [ pill(run ? 'on' : 'off', [ sdot(), ' ', run ? _('Shaping') : _('Stopped') ], _('Shaper')) ];
 				if (st.pf_on != null)
-					out.push(pill('qx-pill-pf ' + (pfOn ? 'on' : 'off'), [ sdot(), ' ' + _('Ping Filter') + ' ' + (pfOn ? _('ON') : _('OFF')) ], _('Ping Filter')));
+					out.push(pill(pfOn ? 'on' : 'off', [ sdot(), ' ' + _('Ping Filter') + ' ' + (pfOn ? _('ON') : _('OFF')) ], _('Ping Filter')));
 			}
 			if (pfOn) out.push(
 				act === 'active' ? pill('active', '⦿ ' + _('in match'), _('Gaming traffic is flowing now'))
@@ -1696,13 +1692,13 @@ return baseclass.extend({
 		if (bar) bar.qosExFeed(r);
 	},
 
-	// The Ping Filter's controls in the banner (Ping Filter pages): the
-	// on / off switch, Restart, New game and Clear cache. Made once and kept
-	// on the banner, so a page swap or a poll never rebuilds them; paint(st)
-	// follows the banner's state feed and the config. After a change the
-	// page's own refresh runs (after, set by pageHead), else the config is
-	// read again, then the banner's state.
-	pfBarCtl: function(bar) {
+	// The Ping Filter's controls (Ping Filter pages): the on / off switch,
+	// Restart, New game and Clear cache. Made once and kept on the banner
+	// node, so a page swap or a poll never rebuilds them; paint(st) follows
+	// the banner's state feed and the config. After a change the page's own
+	// refresh runs (after, set by pageHead), else the config is read again,
+	// then the banner's state.
+	pfCtl: function(bar) {
 		var self = this;
 		if (bar.qxPfCtl) return bar.qxPfCtl;
 		var c = { after: null };
@@ -1752,6 +1748,32 @@ return baseclass.extend({
 		};
 		bar.qxPfCtl = c;
 		return c;
+	},
+
+	// Puts the controls at the right of the tab row that holds Dashboard
+	// (li.tabmenu-item-dashboard: Bootstrap and Footstrap both draw it).
+	// The theme may draw that row after the page (or, Footstrap, again at a
+	// page swap): an observer puts the controls back while the page is a
+	// Ping Filter one and takes them out when it is not. No such row: the
+	// page's own control row, under the tabs.
+	pfCtlPlace: function(ctl, row) {
+		var menu = document.getElementById('tabmenu');
+		ctl.li = ctl.li || E('li', { 'class': 'qx-tabctl' });
+		function put() {
+			var a = menu && menu.querySelector('li[class*="tabmenu-item-dashboard"]');
+			if (!a) return false;
+			if (ctl.li.firstChild !== ctl.node) ctl.li.appendChild(ctl.node);
+			if (ctl.li.parentNode !== a.parentNode) a.parentNode.appendChild(ctl.li);
+			return true;
+		}
+		if (!put()) row.appendChild(ctl.node);
+		if (!menu || ctl.mo || !window.MutationObserver) return;
+		ctl.mo = new MutationObserver(function() {
+			var p = (L.env && L.env.dispatchpath) || [];
+			if (p[2] === 'qos-ex' && p[3] === 'pingfilter') put();
+			else if (ctl.li.parentNode) ctl.li.parentNode.removeChild(ctl.li);
+		});
+		ctl.mo.observe(menu, { childList: true, subtree: true });
 	},
 
 	// A small area sparkline of a list of values (the Overview's Gaming
@@ -1811,14 +1833,11 @@ return baseclass.extend({
 		var mine = o.pills || E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.replaceChild(mine, bar.qosExView);
 		bar.qosExView = mine;
-		// Ping Filter pages: its switch and actions sit in the banner (kept
-		// across pages, o.after refreshes the page after a change), and the
-		// switch stands in for the Ping Filter ON / OFF pill.
-		var ctl = kind === 'pf' ? self.pfBarCtl(bar) : null;
-		if (ctl) ctl.after = o.after || null;
-		if (ctl) { if (bar.qosExTools.firstChild !== ctl.node) L.dom.content(bar.qosExTools, ctl.node); }
-		else while (bar.qosExTools.firstChild) bar.qosExTools.removeChild(bar.qosExTools.firstChild);
-		bar.classList.toggle('qx-pfbar', !!ctl);
+		// Ping Filter pages: its switch and actions at the right of its own
+		// tab row (Dashboard, Map, Servers, Settings), kept across pages;
+		// o.after refreshes the page after a change.
+		var ctl = kind === 'pf' ? self.pfCtl(bar) : null;
+		if (ctl) { ctl.after = o.after || null; self.pfCtlPlace(ctl, row); }
 		function pill(text, tip) {
 			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
 		}
