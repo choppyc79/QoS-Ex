@@ -271,7 +271,8 @@ The other cards are always there:
 
 - **Now playing** — the game server you are on: where it is, its ping
   (by ping or handshake, or an estimate), its grade, whether the Ping
-  Filter allows it, and a small chart of latency, jitter and packet rate.
+  Filter allows it, its jitter, packet rate, distance from home and score.
+  The graphs are on the Ping Filter Dashboard.
   It links to the Map. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the
   Ping Filter is off.
 - **Shaper** — the switch:
