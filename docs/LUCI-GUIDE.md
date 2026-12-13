@@ -341,10 +341,10 @@ is kept), which lists and grades servers but blocks nothing.
 
 The Ping Filter's main page, laid out like the Overview.
 
-On every Ping Filter page the banner above the tabs holds the Ping Filter's
-controls, at the right:
+On every Ping Filter page the row of its tabs (Dashboard, Map, Servers,
+Settings) holds the Ping Filter's controls, at the right:
 
-- the **switch**, in place of the Ping Filter ON / OFF label;
+- the **switch**;
 - **Restart**, which restarts the Ping Filter;
 - **New game**, which clears the server list for a new game and keeps
   locations;
