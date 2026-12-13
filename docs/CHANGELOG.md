@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.2 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.3 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+
+## LuCI app 1.5.0.3
+
+- Changed: the Overview's **Now playing** shows figures only, no chart: how the ping was taken, jitter, packet rate, distance from home and score, with a link to the Ping Filter Dashboard, which keeps the graphs. The Overview no longer asks for the server's telemetry each second.
 
 ## LuCI app 1.5.0.2
 
