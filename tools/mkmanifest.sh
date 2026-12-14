@@ -8,7 +8,10 @@
 #
 #   sh tools/mkmanifest.sh          keeps the release number SHA256SUMS has
 #   sh tools/mkmanifest.sh X.Y.Z    sets it: before a release's PR, the number
-#                                   that release will have
+#                                   that release will have; never lower than
+#                                   the one SHA256SUMS has (it becomes the
+#                                   package version: routers never go back)
+#   sh tools/mkmanifest.sh X.Y.Z force   a lower one all the same
 #
 # The release number (the GitHub release's tag without its v) is what the
 # banner shows: QoS-Ex-install.sh keeps the one it installed. On dev it is
@@ -18,7 +21,7 @@
 # release number, or a checksum line not in the "<sha256>  <name>" form the
 # readers take.
 set -e
-R=${1:-}
+R=${1:-}; FORCE=${2:-}
 sh tools/mkluci.sh check
 set -- QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh qos-ex-luci.tar.gz
 ver() { sed -n 's/^VERSION="\([0-9.]*\)".*/\1/p' "$1" | head -n 1; }
@@ -31,13 +34,21 @@ for f in "$@"; do
 done
 L=$(ver QoS-Ex-luci-app.sh) P=$(ver QoS-Ex-PF.sh) S=$(ver QoS-Ex.sh)
 [ -n "$L" ] && [ -n "$P" ] && [ -n "$S" ] || no "a VERSION= line is missing"
-if [ -z "$R" ] && [ -f SHA256SUMS ]; then R=$(sed -n '1s/.* release=\([0-9][0-9.]*\).*/\1/p' SHA256SUMS); fi
+O=""; [ -f SHA256SUMS ] && O=$(sed -n '1s/.* release=\([0-9][0-9.]*\).*/\1/p' SHA256SUMS)
+[ -n "$R" ] || R=$O
 [ -n "$R" ] || no "no release number in SHA256SUMS - give it: sh tools/mkmanifest.sh X.Y.Z"
 case "$R" in
 	*[!0-9.]*|.*|*.|*..*|*.*.*.*) no "release number '$R' is not X.Y.Z" ;;
 	*.*.*) ;;
 	*) no "release number '$R' is not X.Y.Z" ;;
 esac
+# Lower than the release SHA256SUMS has: a typo that would publish a
+# version routers never come back from (apk / opkg do not go back).
+if [ -n "$O" ] && [ "$FORCE" != force ] &&
+   awk -v a="$R" -v b="$O" 'BEGIN { split(a, x, "."); split(b, y, ".")
+	for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0); exit 1 }'; then
+	no "release $R is lower than $O in SHA256SUMS (add force if that is meant)"
+fi
 {
 	# The release, then by module: LuCI app (1.x), Ping Filter (2.x),
 	# shaper (3.x). Readers take each by its key (every router's update
