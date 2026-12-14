@@ -734,32 +734,32 @@ return view.extend({
 		}
 		window.addEventListener('resize', onResize);
 
-		// Download (ingress, IFB) and Upload (egress, WAN) on stock LuCI tabs.
+		// Download (ingress, IFB) and Upload (egress, WAN): two buttons and
+		// the refresh, which governs every number on this page, at the right
+		// of Live's tab row (beside Stats and Flows).
 		var panes = [ [ _('Download'), view.pane.down.node ], [ _('Upload'), view.pane.up.node ] ];
-		var tabs = E('ul', { 'class': 'cbi-tabmenu' });
+		var btns = panes.map(function(p, n) {
+			return E('button', { 'type': 'button', 'class': 'cbi-button qx-mini',
+				'click': function() { show(n); } }, p[0]);
+		});
+		var ctl = E('span', { 'class': 'qx-pfctl' }, btns.concat([
+			E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]) ]));
 		function show(k) {
 			panes.forEach(function(p, n) {
 				p[1].style.display = (n === k) ? '' : 'none';
-				tabs.children[n].className = (n === k) ? 'cbi-tab' : 'cbi-tab-disabled';
+				btns[n].classList.toggle('sel', n === k);
+				btns[n].setAttribute('aria-pressed', n === k ? 'true' : 'false');
 			});
 			// A pane painted while hidden had no width to measure.
 			paintAll();
 		}
-		panes.forEach(function(p, n) {
-			tabs.appendChild(E('li', {}, E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); show(n); } }, p[0])));
-		});
-		// The cadence control governs every number on this page: it sits in
-		// the tab bar, at its right end (show() only touches the two tabs).
-		tabs.appendChild(E('li', { 'class': 'qx-tabtools' },
-			E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ])));
 		show(0);
 		// First paint happens before the view is in the document (no width):
 		// paint again once it is.
 		window.requestAnimationFrame(paintAll);
 
 		return E([], [
-			h.pageHead(_('Stats')),
-			tabs,
+			h.pageHead(_('Stats'), null, { tabctl: [ 'live', 'stats', ctl ] }),
 			panes[0][1],
 			panes[1][1]
 		]);
