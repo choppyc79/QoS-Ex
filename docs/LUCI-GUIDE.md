@@ -759,7 +759,11 @@ counters are on **Live → Stats**.
   CAKE the first packet of a connection opened from outside is the
   exception. With it off, a mark a device sets itself is kept, except that
   a Gaming device's game traffic and a Low priority device's traffic are
-  still classed by those lists.
+  still classed by those lists. Only QoS-Ex's own nine marks (see the
+  classes above) carry over to the download; any other mark a device sets
+  is kept on its upload under Simple and Advanced, and its download goes in
+  the default class (HFSC / HTB) or by the mark it arrives with (CAKE).
+  Adaptive classes such traffic like any other unlisted traffic.
 - **Wash DSCP Up** — clears DSCP marks on traffic leaving to the internet,
   after QoS-Ex has used them.
 - **DSCP rules** — one switch per rule, named for the mark it sets, and the
