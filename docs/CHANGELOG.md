@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.6 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+Current: **LuCI app 1.5.0.7 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+
+## LuCI app 1.5.0.7
+
+- Changed: **System → Logs**: **Refresh** and **Clear logs** sit at the right of System's tab row (Status, Logs, Maintenance), not on a row of their own.
+- Changed: **Live → Stats**: **Download**, **Upload** and the refresh choice sit at the right of Live's tab row (Stats, Flows): one bar instead of two.
 
 ## LuCI app 1.5.0.6, shaper 3.3.0.6 and the installer
 
