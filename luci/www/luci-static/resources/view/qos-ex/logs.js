@@ -76,17 +76,18 @@ return view.extend({
 		}
 
 		var errBox = view.el['qos-ex-log-errs'] = E('div', { 'id': 'qos-ex-log-errs' });
-		var head = h.pageHead(_('Logs'), null, { tools: [
-				E('button', { 'class': 'cbi-button cbi-button-action',
+		// Refresh and Clear logs at the right of System's tab row.
+		var head = h.pageHead(_('Logs'), null, { tabctl: [ 'system', 'logs', E('span', { 'class': 'qx-pfctl' }, [
+				E('button', { 'class': 'cbi-button cbi-button-action qx-mini',
 					'click': ui.createHandlerFn(view, function() { return view.poll(); }) }, _('Refresh')),
-				E('button', { 'class': 'cbi-button cbi-button-remove',
+				E('button', { 'class': 'cbi-button cbi-button-remove qx-mini',
 					'click': ui.createHandlerFn(view, function() {
 						if (!confirm(_('Empty all QoS-Ex logs and the nft error files?'))) return;
 						return h.callAction('clear_log').then(function(r) {
 							(r && r.ok) ? h.notifyOk(_('Logs cleared')) : h.notifyErr(_('Clear logs failed'));
 							return view.poll();
 						}).catch(function(e) { h.notifyErr(_('Clear logs failed') + ' (' + ((e && e.message) || e) + ')'); });
-					}) }, _('Clear logs')) ] });
+					}) }, _('Clear logs')) ]) ] });
 
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head, errBox,
 			logCard('shaper', _('QoS-Ex log'), '/var/log/qos-ex.log · ' + _('shaper')),
