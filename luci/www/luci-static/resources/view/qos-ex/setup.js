@@ -883,13 +883,13 @@ function buildRules(view, scope, loaded) {
 	sim('vidconf', _('Set DSCP CS4 / AF41 — video-call ports'),
 		_('UDP → CS4 (Voice; CAKE: AF41, Video), TCP → AF41 (Video).'));
 	sim('lowprio_ip', _('Set DSCP CS1 — low-priority devices'),
-		_('Low-priority devices\' UDP → CS1 (Low).'));
+		_('Low-priority devices\' traffic → CS1 (Low).'));
 	sim('bulk_ports', _('Set DSCP LE — bulk ports'),
 		_('Bulk TCP / UDP ports → LE (Bulk).'));
 	sim('udp_rate', _('Set DSCP AF11 — fast UDP'),
 		_('UDP over the fast-flow rate → AF11, unless Gaming or lower.'));
-	sim('tcp_500ms', _('Set DSCP AF11 — new TCP'),
-		_('TCP still under 500 ms of line rate in bytes → AF11.'));
+	sim('tcp_500ms', _('Set DSCP CS0 — new TCP'),
+		_('TCP still under 500 ms of line rate in bytes → CS0 (Default).'));
 	sim('tcp_upgrade', _('Set DSCP AF41 — slow TCP'),
 		_('TCP under the slow-flow rate → AF41 (Video).'));
 	sim('tcp_10s', _('Set DSCP LE — bulk TCP'),
@@ -898,7 +898,7 @@ function buildRules(view, scope, loaded) {
 	adv('gaming_ip', _('Set DSCP EF — gaming devices'),
 		_('Gaming devices\' UDP, not to web ports → EF, at any rate.'));
 	adv('lowprio_ip', _('Set DSCP CS1 — low-priority devices'),
-		_('Low-priority devices\' UDP → CS1 (Low).'));
+		_('Low-priority devices\' traffic → CS1 (Low).'));
 	adv('meter_down', _('Meter download packets'),
 		_('Count download packets for the web-TCP rates. Off: less CPU.'));
 	adv('tcp_upgrade', _('Set DSCP AF42 — slow web TCP'),
@@ -957,7 +957,7 @@ function buildRules(view, scope, loaded) {
 	numf('adv_heavy_flow_pps', 'heavy_flow_pps', _('TCP heavy-flow rate (pps)'),
 		_('TCP over this, sustained, is heavy (about 12 Mbit/s).'), '1,100000', '1000');
 	var oNew = numf('tcp_new_cap_mbit', 'tcp_new_cap_mbit', _('New-TCP window cap (Mbit)'),
-		_('New TCP (AF11) window: 500 ms of download, capped here.'), '1,1000', '80');
+		_('New TCP (CS0) window: 500 ms of download, capped here.'), '1,1000', '80');
 	var oBulk = numf('tcp_bulk_cap_mbit', 'tcp_bulk_cap_mbit', _('Bulk-TCP window cap (Mbit)'),
 		_('Bulk (LE) window: 10 s of download, capped here.'), '1,1000', '400');
 
