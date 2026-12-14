@@ -1158,6 +1158,10 @@ uninstall_all() {
 	rm -rf /var/run/$SVC_NAME-hotplug.lock /var/lock/$SCRIPT_NAME-hotplug.lock 2>/dev/null
 	sysup_keep_del
 	rm -f "$SYSUP_HOOK" 2>/dev/null
+	# Out of owut's list: the package's own removal step (pkg_remove) is
+	# skipped once the script below is gone, and owut refuses to upgrade
+	# with a package listed that is not installed.
+	owut_remove del
 
 	# Before /etc/qos-ex goes: put flow offloading back as it was found.
 	qos_ex_restore_offload >/dev/null 2>&1
