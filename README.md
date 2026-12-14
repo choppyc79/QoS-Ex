@@ -4,6 +4,12 @@ Gaming QoS for OpenWrt **24.10 and newer**: traffic shaping that cuts
 bufferbloat and lag (CAKE, HFSC or HTB), plus a Ping Filter that blocks
 slow or distant game servers.
 
+Built for online games on a console (PlayStation, Xbox, Switch) or PC:
+low ping and steady latency while the rest of the house downloads and
+streams. An SQM-style shaper with gaming classes, nftables DSCP marking,
+a server filter by ping, distance or country, and a LuCI web app with
+Auto Setup.
+
 ## What it does
 
 - **Shaper** — CAKE, HFSC or HTB keeps game traffic in its own low-latency
