@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.0"
+VERSION="2.2.0.1"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -5940,9 +5940,18 @@ _pf_keep_pinned_rows() {
 # Fresh start: rows, grades, readings in flight, both kernel sets, the seen
 # set, locations and /24 memory go, live and on flash. Only the pins survive,
 # with their locations. New game (pf_session_reset) is the partial one.
+# Clear cache, New game and a list clear run under the scan lock, as forget
+# does: a pass already running would merge its journal after the cut and
+# put the live rows back with their old figures and verdicts. Nothing is
+# cleared when the server list stays locked (_pf_keep_pinned_rows fails).
 pf_clear_cache() {
-	local tmp="$PF_GEO_CACHE.purge" _lk
-	_pf_keep_pinned_rows
+	local tmp="$PF_GEO_CACHE.purge" _lk _sl=0
+	_pf_scan_lock_wait && _sl=1
+	if ! _pf_keep_pinned_rows; then
+		[ "$_sl" = 1 ] && exec 6>&-
+		err "ping filter: the server list is busy - nothing cleared; try again"
+		return 1
+	fi
 	rm -f "${PF_SERVERS_TSV}.bps" 2>/dev/null
 	pf_tele_clear all
 	rm -f "$PF_RUN_DIR"/rtt-* "$PF_RUN_DIR"/.rtt-* "$PF_RUN_DIR"/hs-* "$PF_RUN_DIR"/.hsf-* 2>/dev/null
@@ -5965,14 +5974,20 @@ pf_clear_cache() {
 	pf_runtime_flush
 	nft flush set $PF_FW_TABLE $PF_SEEN_SET_NAME 2>/dev/null
 	pf_seed_lists
+	[ "$_sl" = 1 ] && exec 6>&-
 	msg "ping filter cache cleared (servers, pings, grades, server names, locations, /24 memory, seen set, both ipsets; WL/BL and their rows kept), WL/BL re-seeded"
 }
 
 pf_session_reset() {
-	local before=0 after=0
+	local before=0 after=0 _sl=0
+	_pf_scan_lock_wait && _sl=1
 	if [ -f "$PF_SERVERS_TSV" ]; then
 		before=$(wc -l < "$PF_SERVERS_TSV" 2>/dev/null)
-		_pf_keep_pinned_rows
+		if ! _pf_keep_pinned_rows; then
+			[ "$_sl" = 1 ] && exec 6>&-
+			err "ping filter: the server list is busy - nothing reset; try again"
+			return 1
+		fi
 		after=$(wc -l < "$PF_SERVERS_TSV" 2>/dev/null)
 	fi
 	rm -f "${PF_SERVERS_TSV}.bps" 2>/dev/null
@@ -5984,6 +5999,8 @@ pf_session_reset() {
 	pf_runtime_flush
 	nft flush set $PF_FW_TABLE $PF_SEEN_SET_NAME 2>/dev/null
 	pf_seed_lists
+	# Released first: the scan it starts takes the lock itself.
+	[ "$_sl" = 1 ] && exec 6>&-
 	msg "ping filter session reset: dropped $((${before:-0} - ${after:-0})) rows (${after:-0} WL/BL kept), ipsets flushed, WL/BL re-seeded"
 	_pf_scan_now 2>/dev/null
 }
@@ -6171,7 +6188,8 @@ pf_list_clear() {
 	esac
 	pf_load_config
 
-	local cur ip count=0
+	local cur ip count=0 _sl=0
+	_pf_scan_lock_wait && _sl=1
 	cur=$(uci -q get "$UCI_CFG.pingfilter.$list_name" 2>/dev/null)
 	for ip in $cur; do count=$((count + 1)); done
 
@@ -6192,11 +6210,12 @@ pf_list_clear() {
 	# A prefix went with it: empty its set and re-grade what it covered.
 	case "$cur" in */*)
 		pf_load_config
-		pf_table_present && { pf_table_install >/dev/null 2>&1; pf_reclassify; } ;;
+		pf_table_present && { pf_table_install >/dev/null 2>&1; local _PF_SCAN_HELD=$_sl; pf_reclassify; } ;;
 	esac
 	# Saved at once, as forget: when its rows were all the list held (after
 	# Clear cache), the next restore would bring them back from flash.
 	pf_persist_save 1
+	[ "$_sl" = 1 ] && exec 6>&-
 	msg "ping filter $list_name cleared ($count entries removed)"
 }
 
