@@ -5,7 +5,13 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.4 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.4 · Ping Filter 2.2.0.0 · shaper 3.3.0.1**
+
+## Shaper 3.3.0.1
+
+- Fixed: when shaping fails to start (SQM or another shaper on the WAN, a missing kernel module, a rule set that does not load), the Ping Filter now starts on its own. Before, it stayed off with nothing in the log until shaping started.
+- Fixed: removing the `qos-ex` package with `apk del` / `opkg remove` or **System → Software** puts flow offloading back the way QoS-Ex found it, as **Uninstall QoS-Ex** already did.
+- Fixed: with the **Adaptive** rule set and **Wash DSCP Down** off, a Gaming device's game traffic and a Low priority device's traffic are classed by those lists even when the device marks its own packets. Before, a device's own mark won (a console marking its game AF41 was not put in the Gaming class). Simple and Advanced already worked this way.
 
 ## LuCI app 1.5.0.4
 
