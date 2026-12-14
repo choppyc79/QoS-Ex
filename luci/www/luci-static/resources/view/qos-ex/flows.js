@@ -251,7 +251,7 @@ return view.extend({
 			view.grp = ev.target.checked; view.keep(); view.paint();
 		} });
 		grpChk.checked = view.grp;
-		var resetBtn = E('button', { 'class': 'btn cbi-button cbi-button-reset', 'click': function() {
+		var resetBtn = E('button', { 'class': 'btn cbi-button cbi-button-reset qx-mini', 'click': function() {
 			view.search.value = ''; view.cls = '';
 			view.grp = grpChk.checked = true; view.open = {}; view.exp = null;
 			capSel.value = String(CAP_DEFAULT); view.cap = CAP_DEFAULT;
@@ -259,11 +259,13 @@ return view.extend({
 			view.keep(); view.paint();
 		} }, _('Reset'));
 
-		// Live figures for the banner, and this tab's controls.
+		// Live figures for the banner; this tab's controls at the right of
+		// Live's tab row (beside Stats and Flows).
 		view.pills = E('span', { 'class': 'qos-ex-hdr-pills' });
-		var head = h.pageHead(_('Flows'), 'none', { pills: view.pills, tools: [ view.search,
-			E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
-			capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ] });
+		var head = h.pageHead(_('Flows'), 'none', { pills: view.pills, tabctl: [ 'live', 'flows',
+			E('span', { 'class': 'qx-pfctl' }, [ view.search,
+				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
+				capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ]) ] });
 
 		// Class strip: flows and rate per class; a click filters the table.
 		// One delegated listener -- the chips themselves are morphed in place.
