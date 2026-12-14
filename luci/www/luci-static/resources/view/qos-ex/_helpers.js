@@ -1705,7 +1705,7 @@ return baseclass.extend({
 	pfCtl: function(bar) {
 		var self = this;
 		if (bar.qxPfCtl) return bar.qxPfCtl;
-		var c = { after: null };
+		var c = { after: null, sub: 'pingfilter', item: 'dashboard' };
 		function done(p) {
 			return Promise.resolve(p).then(function(v) {
 				return Promise.resolve(c.after ? c.after() : self.uciReload()).catch(function() {}).then(function() {
@@ -1751,22 +1751,40 @@ return baseclass.extend({
 			c.rs.title = en ? _('Restart the Ping Filter') : _('Turn the Ping Filter on first');
 		};
 		bar.qxPfCtl = c;
+		(bar.qxTabs = bar.qxTabs || {}).pingfilter = c;
 		return c;
 	},
 
-	// Puts the controls at the right of the tab row that holds Dashboard
-	// (li.tabmenu-item-dashboard: Bootstrap and Footstrap both draw it).
-	// The theme may draw that row after the page (or, Footstrap, again at a
-	// page swap): an observer puts the controls back while the page is a
-	// Ping Filter one and takes them out when it is not. No such row: the
-	// page's own control row, under the tabs.
-	pfCtlPlace: function(ctl, row) {
+	// A page's own controls for its tab row (System -> Logs' buttons, Live
+	// -> Stats' Download / Upload and refresh): one slot per menu section,
+	// its node replaced when the page renders again.
+	tabCtl: function(bar, sub, item, node) {
+		bar.qxTabs = bar.qxTabs || {};
+		var c = bar.qxTabs[sub] || (bar.qxTabs[sub] = { sub: sub, item: item });
+		c.node = node;
+		return c;
+	},
+
+	// Puts a page's controls at the right of its section's tab row, the
+	// row that holds li.tabmenu-item-<ctl.item> (Bootstrap and Footstrap
+	// both draw it). The theme may draw that row after the page (or,
+	// Footstrap, again at a page swap): an observer puts the controls back
+	// while they are the page's (bar.qxTabCur) and the page is in their
+	// section, and takes them out when not. No such row: the page's own
+	// control row, under the tabs. ctl null: the page has none.
+	tabCtlPlace: function(bar, ctl, row) {
 		var menu = document.getElementById('tabmenu');
+		bar.qxTabCur = ctl;
+		Object.keys(bar.qxTabs || {}).forEach(function(k) {
+			var o = bar.qxTabs[k];
+			if (o !== ctl && o.li && o.li.parentNode) o.li.parentNode.removeChild(o.li);
+		});
+		if (!ctl) return;
 		ctl.li = ctl.li || E('li', { 'class': 'qx-tabctl' });
 		function put() {
-			var a = menu && menu.querySelector('li[class*="tabmenu-item-dashboard"]');
+			var a = menu && menu.querySelector('li[class*="tabmenu-item-' + ctl.item + '"]');
 			if (!a) return false;
-			if (ctl.li.firstChild !== ctl.node) ctl.li.appendChild(ctl.node);
+			if (ctl.li.firstChild !== ctl.node || ctl.li.childNodes.length !== 1) L.dom.content(ctl.li, ctl.node);
 			if (ctl.li.parentNode !== a.parentNode) a.parentNode.appendChild(ctl.li);
 			return true;
 		}
@@ -1774,7 +1792,7 @@ return baseclass.extend({
 		if (!menu || ctl.mo || !window.MutationObserver) return;
 		ctl.mo = new MutationObserver(function() {
 			var p = (L.env && L.env.dispatchpath) || [];
-			if (p[2] === 'qos-ex' && p[3] === 'pingfilter') put();
+			if (bar.qxTabCur === ctl && p[2] === 'qos-ex' && p[3] === ctl.sub) put();
 			else if (ctl.li.parentNode) ctl.li.parentNode.removeChild(ctl.li);
 		});
 		ctl.mo.observe(menu, { childList: true, subtree: true });
@@ -1807,7 +1825,8 @@ return baseclass.extend({
 	// limit, 'none' nothing, anything else the shaper's queue, rule set and
 	// rates; o.pills the view's own figures as well. Returns the page's control row
 	// (o.tools, right-aligned; empty and hidden without) -- a page has no
-	// title bar of its own. o.fed: the view feeds the banner.
+	// title bar of its own. o.fed: the view feeds the banner. o.tabctl
+	// [ section, tab item, node ]: controls for the section's tab row.
 	pageHead: function(title, kind, o) {
 		var self = this, sig = null;
 		o = o || {};
@@ -1841,7 +1860,8 @@ return baseclass.extend({
 		// tab row (Dashboard, Map, Servers, Settings), kept across pages;
 		// o.after refreshes the page after a change.
 		var ctl = kind === 'pf' ? self.pfCtl(bar) : null;
-		if (ctl) { ctl.after = o.after || null; self.pfCtlPlace(ctl, row); }
+		if (ctl) ctl.after = o.after || null;
+		self.tabCtlPlace(bar, ctl || (o.tabctl ? self.tabCtl(bar, o.tabctl[0], o.tabctl[1], o.tabctl[2]) : null), row);
 		function pill(text, tip) {
 			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
 		}
