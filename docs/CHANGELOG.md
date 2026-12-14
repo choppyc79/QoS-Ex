@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.5**
+Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.1 · shaper 3.3.0.5**
+
+## Ping Filter 2.2.0.1
+
+- Fixed: **Clear cache**, **New game** and clearing an **Always allow** / **Always block** list wait for a scan that is running, as **×** already did. Before, a scan running at that moment put the servers it had just seen back with their old pings and verdicts, so a bad figure could come back right after Clear cache. When the server list stays busy, nothing is cleared and the Ping Filter says so (before, it said cleared).
 
 ## Shaper 3.3.0.5
 
