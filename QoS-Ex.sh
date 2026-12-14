@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.2"
+VERSION="3.3.0.3"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -1960,17 +1960,15 @@ nft_vidconf_rules() {
 	printf '\t\tmeta l4proto tcp th dport $vidconfports counter jump set_af41\n'
 }
 
-# SIMPLE ONLY. WAN ingress is accepted earlier, so saddr is the LAN device;
-# the daddr halves match routed LAN-to-LAN traffic towards it. EF ends the
-# walk (to_ef): no later rule changes a gaming device's UDP.
+# SIMPLE ONLY. WAN ingress and LAN-to-LAN leave earlier, so saddr is the
+# LAN device. EF ends the walk (to_ef): no later rule changes a gaming
+# device's UDP.
 nft_gaming_ip_rules() {
 	[ -n "$1" ] && cat <<'EOF'
 		ip saddr $gamingip_v4 udp dport != $http_ports counter goto to_ef
-		ip daddr $gamingip_v4 udp sport != $http_ports counter goto to_ef
 EOF
 	[ -n "$2" ] && cat <<'EOF'
 		ip6 saddr $gamingip_v6 udp dport != $http_ports counter goto to_ef
-		ip6 daddr $gamingip_v6 udp sport != $http_ports counter goto to_ef
 EOF
 	[ -n "$3" ] && cat <<'EOF'
 		ether saddr $gamingmac udp dport != $http_ports counter goto to_ef
@@ -1981,17 +1979,14 @@ EOF
 # SIMPLE ONLY (Advanced: nft_adv_lowprio). Every protocol: a low-priority
 # device's TCP is CS1 too (past first10s mark_10s moves it to LE).
 nft_lowprio_ip_rules() {
-	local pfx=""
-	[ -n "$1" ] && cat <<EOF
-		${pfx}ip saddr \$lowpriolan4 counter jump set_cs1
-		${pfx}ip daddr \$lowpriolan4 counter jump set_cs1
+	[ -n "$1" ] && cat <<'EOF'
+		ip saddr $lowpriolan4 counter jump set_cs1
 EOF
-	[ -n "$2" ] && cat <<EOF
-		${pfx}ip6 saddr \$lowpriolan6 counter jump set_cs1
-		${pfx}ip6 daddr \$lowpriolan6 counter jump set_cs1
+	[ -n "$2" ] && cat <<'EOF'
+		ip6 saddr $lowpriolan6 counter jump set_cs1
 EOF
-	[ -n "$4" ] && cat <<EOF
-		${pfx}ether saddr \$lowpriomac counter jump set_cs1
+	[ -n "$4" ] && cat <<'EOF'
+		ether saddr $lowpriomac counter jump set_cs1
 EOF
 	return 0
 }
@@ -2009,9 +2004,12 @@ nft_udp_rate_rules() {
 EOF
 }
 
-# DSCP -> connmark, all 64 codepoints, writing only QoS-Ex's bits: one
-# chain a codepoint, `ct mark set ct mark and $CTM_KEEP or <constant>`,
-# reached through _dscp_vmap. nft cannot OR a map's value into part of the
+# DSCP -> connmark for QoS-Ex's nine marks (DSCP_SPEC), writing only
+# QoS-Ex's bits: one chain a mark, `ct mark set ct mark and $CTM_KEEP or
+# <constant>`, reached through _dscp_vmap. Only WAN upload reaches the
+# write, where a packet carries one of the nine unless Wash DSCP Down is off;
+# then a device's other mark is not stored (its download takes the default
+# class, and under CAKE the DSCP it arrives with). nft cannot OR a map's value into part of the
 # mark (the rhs of `or` must be a constant), so each constant sits in a
 # chain of its own. $1 = chain prefix, $2 = the top byte in two hex digits
 # (Adaptive's generation and flags; 00 elsewhere), $3 = the low byte's bits
@@ -2020,10 +2018,10 @@ EOF
 # (ath79, lantiq) the DSCP landed in the top byte and ctinfo restored CS0
 # for every download. Text, so no shell arithmetic past 2^31 (32-bit ash).
 nft_dscp_mark_chains() {
-	local i=0
-	while [ "$i" -lt 64 ]; do
+	local s i
+	for s in $DSCP_SPEC; do
+		i=${s#*:}; i=${i%%:*}
 		printf '\tchain %s%d { ct mark set ct mark and %s or 0x%s0000%02x; }\n' "$1" "$i" "$CTM_KEEP" "$2" $((i | $3))
-		i=$((i + 1))
 	done
 }
 
@@ -2035,11 +2033,11 @@ nft_dscp_mark_chains() {
 # codepoint 0 (measured); an inline map is matched on the header's own
 # bytes, right on any CPU. $1 = chain prefix.
 _dscp_vmap() {
-	local i=0
+	local s i
 	_VM=""
-	while [ "$i" -lt 64 ]; do
+	for s in $DSCP_SPEC; do
+		i=${s#*:}; i=${i%%:*}
 		_VM="${_VM:+$_VM, }$i : goto $1$i"
-		i=$((i + 1))
 	done
 	_VM="{ $_VM }"
 }
@@ -2068,8 +2066,11 @@ nft_classify_chains() {
 #      own ingress `wash`, but CAKE picks the tin before washing, so WAN
 #      egress is washed here, before classification re-marks it.
 #   2. iifname $WAN accept: inbound is classified by ctinfo on the IFB, so
-#      the connmark stays egress-authoritative. LAN<->LAN is classified.
+#      the connmark stays egress-authoritative.
+# Routed LAN-to-LAN traffic leaves first, untouched: no WAN queue shapes it
+# (as in Adaptive).
 nft_edge_rules() {
+	printf '\t\tiifname != $WAN oifname != $WAN accept\n'
 	[ "$WASH_DOWN" = "yes" ] && [ "$QDISC" != "cake" ] && printf '\t\tcounter jump set_cs0\n'
 	# CAKE with download unshaped has no ingress `wash`, and on the LAN
 	# device (download_on lan) its `wash` covers only what leaves through
@@ -2596,8 +2597,7 @@ EOF
 ###               http, process_tcp / process_udp, done                      ###
 ###   done     -> classify (priomap, DSCP | 0x80 into the connmark),         ###
 ###               exit wash, accept                                          ###
-### Only WAN ingress skips the rules: routed LAN-to-LAN is classified too,   ###
-### so ACK thinning is gated on the WAN in nft_ack_jump.                     ###
+### WAN ingress and routed LAN-to-LAN traffic skip the rules (edge).        ###
 ################################################################################
 setup_nft_advanced() {
 	local nft="$NFT_DIR/$NFT_ADVANCED.nft"
