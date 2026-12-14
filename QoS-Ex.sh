@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.0"
+VERSION="3.3.0.1"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -2800,7 +2800,6 @@ $([ "$WASH_DOWN" = yes ] && if [ "$QDISC" != cake ] || [ "$SHAPE_DN" = 0 ]; then
 	# Once per connection, and again after a ruleset change.
 	chain decide {
 		ct state related meta l4proto { icmp, ipv6-icmp } return
-$([ "$WASH_DOWN" = yes ] || { _dscp_vmap st_; printf '\t\tip dscp != cs0 ip dscp vmap %s\n\t\tip6 dscp != cs0 ip6 dscp vmap %s\n' "$_VM" "$_VM"; })
 		ct mark set ct mark and $CTM_KEEP or $DEC
 $([ -n "$_PF_GM" ] && printf '\t\tmeta l4proto udp ether saddr @gaming_mac ct original proto-dst != @web_ports goto s_ef\n')
 $([ -n "$_PF_G4" ] && printf '\t\tmeta l4proto udp ip saddr @gaming4 ct original proto-dst != @web_ports goto s_ef\n')
@@ -2808,6 +2807,7 @@ $([ -n "$_PF_G6" ] && printf '\t\tmeta l4proto udp ip6 saddr @gaming6 ct origina
 $([ -n "$_PF_LM" ] && printf '\t\tether saddr @lowprio_mac goto s_low\n')
 $([ -n "$_PF_L4" ] && printf '\t\tip saddr @lowprio4 goto s_low\n')
 $([ -n "$_PF_L6" ] && printf '\t\tip6 saddr @lowprio6 goto s_low\n')
+$([ "$WASH_DOWN" = yes ] || { _dscp_vmap st_; printf '\t\tip dscp != cs0 ip dscp vmap %s\n\t\tip6 dscp != cs0 ip6 dscp vmap %s\n' "$_VM" "$_VM"; })
 $(nft_adv_service "$_ADA_SVC")
 $([ -n "$_ADA_SVC_SRC" ] && printf '\t\tmeta l4proto . th sport vmap @svc_src\n')
 		icmp type echo-request goto s_cs5
