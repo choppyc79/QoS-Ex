@@ -9,14 +9,14 @@ set -eu
 REL=$1; DL=$2; DST=$3
 BASE="https://downloads.openwrt.org/releases/$REL/targets/x86/64"
 mkdir -p "$DL"
-line=$(curl -fsS "$BASE/sha256sums" | grep -E ' \*?openwrt-sdk-[^ ]*\.tar\.(zst|xz)$' | head -n 1)
+line=$(curl -fsS --retry 3 --retry-delay 5 "$BASE/sha256sums" | grep -E ' \*?openwrt-sdk-[^ ]*\.tar\.(zst|xz)$' | head -n 1)
 sum=${line%% *}; name=${line##* }; name=${name#\*}
 if [ -z "$sum" ] || [ -z "$name" ]; then
 	echo "getsdk: no SDK listed for $REL" >&2; exit 1
 fi
 f="$DL/$name"
 if [ ! -f "$f" ] || [ "$(sha256sum "$f" | cut -d' ' -f1)" != "$sum" ]; then
-	curl -fsS -o "$f" "$BASE/$name"
+	curl -fsS --retry 3 --retry-delay 5 -o "$f" "$BASE/$name"
 fi
 [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$sum" ] || { echo "getsdk: $name does not match its sha256" >&2; exit 1; }
 rm -rf "$DST"; mkdir -p "$DST"
