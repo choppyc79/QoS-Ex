@@ -251,7 +251,7 @@ return view.extend({
 			view.grp = ev.target.checked; view.keep(); view.paint();
 		} });
 		grpChk.checked = view.grp;
-		var resetBtn = E('button', { 'class': 'btn cbi-button cbi-button-reset', 'click': function() {
+		var resetBtn = E('button', { 'class': 'btn cbi-button cbi-button-reset qx-mini', 'click': function() {
 			view.search.value = ''; view.cls = '';
 			view.grp = grpChk.checked = true; view.open = {}; view.exp = null;
 			capSel.value = String(CAP_DEFAULT); view.cap = CAP_DEFAULT;
@@ -259,11 +259,14 @@ return view.extend({
 			view.keep(); view.paint();
 		} }, _('Reset'));
 
-		// Live figures for the banner, and this tab's controls.
-		view.pills = E('span', { 'class': 'qos-ex-hdr-pills' });
-		var head = h.pageHead(_('Flows'), 'none', { pills: view.pills, tools: [ view.search,
-			E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
-			capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ] });
+		// The banner shows the shaper as on every Live page; this tab's
+		// figures go at the right of the class strip, its controls at the
+		// right of Live's tab row (beside Stats and Flows).
+		view.pills = E('span', { 'class': 'qos-ex-hdr-pills qos-ex-flow-pills' });
+		var head = h.pageHead(_('Flows'), null, { tabctl: [ 'live', 'flows',
+			E('span', { 'class': 'qx-pfctl' }, [ view.search,
+				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
+				capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ]) ] });
 
 		// Class strip: flows and rate per class; a click filters the table.
 		// One delegated listener -- the chips themselves are morphed in place.
@@ -323,7 +326,8 @@ return view.extend({
 		view.paint();
 		view.schedule(view.pollSec * 1000);
 		view.pfLoad();
-		return E('div', {}, [ head, E('div', { 'class': 'cbi-section qos-ex-card' }, [ view.chips, sbt.node ]) ]);
+		return E('div', {}, [ head, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+			E('div', { 'class': 'qos-ex-flowbar' }, [ view.chips, view.pills ]), sbt.node ]) ]);
 	},
 
 	// Next sample after `ms`. A hidden browser tab asks nothing and checks

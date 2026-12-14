@@ -564,7 +564,9 @@ the one you pick is remembered in that browser.
 
 ### Stats
 
-Throughput and queue health, with a tab each for Download and Upload. While
+Throughput and queue health. **Download** and **Upload** switch between the
+two directions; they sit with the refresh choice at the right of Live's tab
+row, beside Stats and Flows. While
 the shaper is not running, the page says so and offers the switch or
 **Restart**.
 
@@ -587,7 +589,10 @@ The charts start again when the page is reloaded.
 ### Flows
 
 Every active connection, one row each, with its DSCP mark and class. This is
-the quickest way to check that your game is in Gaming.
+the quickest way to check that your game is in Gaming. Its search, options
+and refresh choice sit at the right of Live's tab row, beside Stats and Flows;
+the flows shown, the total rates and the refresh time at the right of the
+class row (Gaming … Bulk).
 
 - Connections are grouped by device. Untick **By device** for one flat
   list. A gaming device is marked **GAME**, and its group opens with the
@@ -799,9 +804,9 @@ text is `qos-ex.sh status` over SSH.
 
 The shaper log, the Ping Filter log and the last update's log, each with a
 **Last 50 / 200 / 1000 lines** choice, plus any rule set load error. Errors
-are red and warnings amber. **Refresh** reads them again. **Clear logs**
-empties them and removes the rule set error files; the update log is left
-alone while an update runs.
+are red and warnings amber. **Refresh**, at the right of System's tab row,
+reads them again. **Clear logs**, beside it, empties them and removes the
+rule set error files; the update log is left alone while an update runs.
 
 ### Maintenance
 

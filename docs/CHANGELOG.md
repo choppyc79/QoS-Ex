@@ -5,7 +5,22 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.6 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+Current: **LuCI app 1.5.0.9 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+
+## LuCI app 1.5.0.9
+
+- Changed: **Live → Flows**: the banner shows the queue, rule set and shaped rates, as on Stats. The flows shown, the total rates and the refresh time moved to the right of the class row (Gaming … Bulk).
+
+## LuCI app 1.5.0.8
+
+- Changed: **Live → Flows**: the search, **By device**, row count, refresh choice and **Reset** sit at the right of Live's tab row, as on Stats.
+- Fixed: with the Footstrap theme the tab row no longer shrinks on **System → Logs** (or any page with controls in its tab row). Footstrap read the row as two rows and switched it to its smaller tabs.
+- Fixed: with the Bootstrap theme, controls in the tab row are no longer cut to a tab's width and height.
+
+## LuCI app 1.5.0.7
+
+- Changed: **System → Logs**: **Refresh** and **Clear logs** sit at the right of System's tab row (Status, Logs, Maintenance), not on a row of their own.
+- Changed: **Live → Stats**: **Download**, **Upload** and the refresh choice sit at the right of Live's tab row (Stats, Flows): one bar instead of two.
 
 ## LuCI app 1.5.0.6, shaper 3.3.0.6 and the installer
 
