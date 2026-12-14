@@ -353,7 +353,8 @@ ctmark() {
 		grep -qE 'ct mark & 0xf0000080 != 0x[0-9a-f]0000080 jump decide' "$T/ctm" && pass "Adaptive: generation and flags in the top byte" || fail "Adaptive: no top-byte generation test in its forward chain"
 	else
 		n=$(nft list chain inet "$tb" classify 2>/dev/null | grep -o 'goto cm_' | wc -l)
-		[ "$n" = 128 ] && pass "$tb: classify writes through the cm_ chains (64 codepoints, IPv4 and IPv6)" || fail "$tb: classify reaches the cm_ chains for $n codepoints (want 128)"
+		[ "$n" = 18 ] && pass "$tb: classify writes through the cm_ chains (the nine marks, IPv4 and IPv6; shaper 3.3.0.3)" || fail "$tb: classify reaches the cm_ chains for $n codepoints (want 18: nine marks, IPv4 and IPv6)"
+		nft list chain inet "$tb" forward 2>/dev/null | grep -q 'iifname != "[^"]*" oifname != "[^"]*" accept' && pass "$tb: routed LAN-to-LAN traffic skips the rules (shaper 3.3.0.3)" || fail "$tb: no LAN-to-LAN skip in its forward chain"
 	fi
 	if ls /etc/rc.d/S*mwan3 >/dev/null 2>&1; then
 		info "mwan3 enabled, mmx_mask $(uci -q get mwan3.globals.mmx_mask || echo '0x3F00 (default)')"
