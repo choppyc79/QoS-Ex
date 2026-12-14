@@ -589,7 +589,8 @@ The charts start again when the page is reloaded.
 ### Flows
 
 Every active connection, one row each, with its DSCP mark and class. This is
-the quickest way to check that your game is in Gaming.
+the quickest way to check that your game is in Gaming. Its search, options
+and refresh choice sit at the right of Live's tab row, beside Stats and Flows.
 
 - Connections are grouped by device. Untick **By device** for one flat
   list. A gaming device is marked **GAME**, and its group opens with the
