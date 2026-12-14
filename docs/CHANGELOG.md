@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.8 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+Current: **LuCI app 1.5.0.9 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+
+## LuCI app 1.5.0.9
+
+- Changed: **Live → Flows**: the banner shows the queue, rule set and shaped rates, as on Stats. The flows shown, the total rates and the refresh time moved to the right of the class row (Gaming … Bulk).
 
 ## LuCI app 1.5.0.8
 
