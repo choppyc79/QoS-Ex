@@ -649,8 +649,7 @@ rules.
   each set to one of:
   - **Normal**;
   - **Gaming**: the device's game traffic goes to the Gaming class;
-  - **Low priority**: the device's UDP goes to Low (all its traffic, under
-    the Adaptive rules).
+  - **Low priority**: the device's traffic goes to Low.
 
   Gaming and low-priority devices are listed first, and the filter box finds
   a device by name, address or MAC. Devices are saved by MAC, so one choice
