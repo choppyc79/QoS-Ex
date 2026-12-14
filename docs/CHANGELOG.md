@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.4**
+Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.5**
+
+## Shaper 3.3.0.5
+
+- Changed: the rule sets count packets only where they set a mark (the nine `set_` chains), not on every rule. The firewall's list of QoS-Ex rules is easier to read and each packet does a little less work; the `set_` counters still show how many packets got each mark.
+- Fixed: `qos-ex.sh nftdump` shows Advanced's `dev_class`, `web_size` and `web_tcp` chains (left out since 3.3.0.2, when they were renamed or added). The mark counters are in `qos-ex.sh nftdump_full`.
 
 ## Shaper 3.3.0.4 and the installer
 
