@@ -1214,7 +1214,7 @@ uninstall_all() {
 	# own-firmware 1.x package (named qos-ex at the shaper's version, 3.x):
 	# its own removal runs `uninstall keep`.
 	case "$(_pkg_qx_ver)" in
-	''|3.*) ;;
+	''|3.*.*.*) ;;
 	*)
 		if command -v apk >/dev/null 2>&1; then apk del qos-ex >/dev/null 2>&1
 		else opkg remove qos-ex >/dev/null 2>&1; fi
@@ -1377,7 +1377,8 @@ $n $v
 		msg "package: service $SVC_NAME set up and started"
 		return 0
 	fi
-	if [ -f /var/run/qos-ex-started ]; then
+	# Running: shaping, or the Ping Filter alone (shaping did not start).
+	if [ -f /var/run/qos-ex-started ] || [ -f /var/run/qos-ex-pingfilter/.procd ]; then
 		case "$chg" in
 		*shaper*) "$init" restart >/dev/null 2>&1 </dev/null ;;
 		*pf*)
