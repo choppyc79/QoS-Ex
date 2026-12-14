@@ -5,7 +5,14 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.3**
+Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.4**
+
+## Shaper 3.3.0.4 and the installer
+
+- Fixed: on OpenWrt 24.10 (opkg), **Switch to dev** / **Switch to main** and a reinstall (`-a`) download the new package and check it against the feed's signed list before the old one is removed. Before, a download that failed after the removal left the router with no QoS-Ex and no LuCI app; now nothing changes, and if the install itself fails QoS-Ex goes back on from the feed it came from.
+- Fixed: on OpenWrt 24.10, a branch switch or a reinstall no longer turns flow offloading back on while QoS-Ex keeps shaping (offloading lets connections skip QoS-Ex's rules).
+- Fixed: **Uninstall QoS-Ex** takes QoS-Ex off owut's list (`/etc/config/attendedsysupgrade`). Before, it stayed there and `owut upgrade` refused to run.
+- Fixed: the package feeds are published only when every feed built. Before, one failed build took that feed off the site until the next push.
 
 ## Shaper 3.3.0.3
 
