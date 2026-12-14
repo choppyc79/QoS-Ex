@@ -1,7 +1,8 @@
-# QoS-Ex
+# QoS-Ex — gaming QoS for OpenWrt
 
-Gaming-focused traffic shaping and game-server filtering for OpenWrt
-**24.10 and newer**.
+Gaming QoS for OpenWrt **24.10 and newer**: traffic shaping that cuts
+bufferbloat and lag (CAKE, HFSC or HTB), plus a Ping Filter that blocks
+slow or distant game servers.
 
 ## What it does
 
