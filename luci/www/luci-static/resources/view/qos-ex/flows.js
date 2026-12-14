@@ -259,10 +259,11 @@ return view.extend({
 			view.keep(); view.paint();
 		} }, _('Reset'));
 
-		// Live figures for the banner; this tab's controls at the right of
-		// Live's tab row (beside Stats and Flows).
-		view.pills = E('span', { 'class': 'qos-ex-hdr-pills' });
-		var head = h.pageHead(_('Flows'), 'none', { pills: view.pills, tabctl: [ 'live', 'flows',
+		// The banner shows the shaper as on every Live page; this tab's
+		// figures go at the right of the class strip, its controls at the
+		// right of Live's tab row (beside Stats and Flows).
+		view.pills = E('span', { 'class': 'qos-ex-hdr-pills qos-ex-flow-pills' });
+		var head = h.pageHead(_('Flows'), null, { tabctl: [ 'live', 'flows',
 			E('span', { 'class': 'qx-pfctl' }, [ view.search,
 				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
 				capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ]) ] });
@@ -325,7 +326,8 @@ return view.extend({
 		view.paint();
 		view.schedule(view.pollSec * 1000);
 		view.pfLoad();
-		return E('div', {}, [ head, E('div', { 'class': 'cbi-section qos-ex-card' }, [ view.chips, sbt.node ]) ]);
+		return E('div', {}, [ head, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+			E('div', { 'class': 'qos-ex-flowbar' }, [ view.chips, view.pills ]), sbt.node ]) ]);
 	},
 
 	// Next sample after `ms`. A hidden browser tab asks nothing and checks
