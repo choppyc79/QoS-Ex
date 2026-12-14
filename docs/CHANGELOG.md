@@ -5,7 +5,19 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.1 · shaper 3.3.0.5**
+Current: **LuCI app 1.5.0.6 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+
+## LuCI app 1.5.0.6, shaper 3.3.0.6 and the installer
+
+- Fixed: **Update now** offers a part only when its own version moved. Before, every new package build showed all three parts as updated, warned that shaping restarts and logged LuCI out, even when nothing in them had changed.
+- Fixed: the release beside **QoS-Ex** in the banner and on the Status page is the one the installed package carries, also right after an update from **System → Software** or `apk` / `opkg`.
+- Fixed: on OpenWrt 24.10 (opkg), an update whose package list did not load (no network to the feed, or its signature refused) stops with that reason. Before, it reported QoS-Ex as already up to date.
+- Fixed: on OpenWrt 25.12 (apk), a reinstall (`-a`) installs the feed's build. Before, once the feed had a newer build, it reinstalled nothing but said it had.
+- Fixed: an update leaves a Ping Filter that runs on its own (shaping did not start) running, and restarts it when it changed.
+- Fixed: closing the SSH session during an update no longer stops the package manager half way.
+- Fixed: a download the feed had just replaced (a new build published mid-update) is tried once more.
+- Changed: package builds are numbered differently (each branch's commit count doubled, plus one on dev), so the main and dev feeds never publish two different builds under one version. Numbers only go up: nothing to do on a router.
+- Changed: the feed build pins the OpenWrt SDKs by checksum and GitHub's actions by commit, and a re-run of a failed publish works.
 
 ## Ping Filter 2.2.0.1
 
