@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.2**
+Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.3**
+
+## Shaper 3.3.0.3
+
+- Changed: **Simple** and **Advanced** leave traffic routed between two LAN networks (a guest network, VLANs) alone, as **Adaptive** already did. No QoS-Ex queue shapes it, so it no longer runs through the rules or picks up QoS-Ex's marks. Simple's rules for traffic *to* a gaming or low-priority address are gone with it: only that traffic ever matched them.
+- Changed: every rule set stores only QoS-Ex's own nine marks in a connection for its download. The firewall's list of QoS-Ex rules is much shorter (Advanced under HFSC: 32 chains, was 89). With **Wash DSCP Down** off, a mark a device sets itself that is not one of the nine (AF21, CS6 …) no longer carries over to its download: that goes in the default class (HFSC / HTB) or by the mark it arrives with (CAKE). **Adaptive** classes such traffic like any other unlisted traffic.
 
 ## Shaper 3.3.0.2
 
