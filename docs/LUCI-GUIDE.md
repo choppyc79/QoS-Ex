@@ -564,7 +564,9 @@ the one you pick is remembered in that browser.
 
 ### Stats
 
-Throughput and queue health, with a tab each for Download and Upload. While
+Throughput and queue health. **Download** and **Upload** switch between the
+two directions; they sit with the refresh choice at the right of Live's tab
+row, beside Stats and Flows. While
 the shaper is not running, the page says so and offers the switch or
 **Restart**.
 
@@ -799,9 +801,9 @@ text is `qos-ex.sh status` over SSH.
 
 The shaper log, the Ping Filter log and the last update's log, each with a
 **Last 50 / 200 / 1000 lines** choice, plus any rule set load error. Errors
-are red and warnings amber. **Refresh** reads them again. **Clear logs**
-empties them and removes the rule set error files; the update log is left
-alone while an update runs.
+are red and warnings amber. **Refresh**, at the right of System's tab row,
+reads them again. **Clear logs**, beside it, empties them and removes the
+rule set error files; the update log is left alone while an update runs.
 
 ### Maintenance
 
