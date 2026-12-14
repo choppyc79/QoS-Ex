@@ -675,15 +675,19 @@ return baseclass.extend({
 		}
 		return 0;
 	},
+	// A module's version without the package build ("3.3.0.0-r410" ->
+	// "3.3.0.0"): every feed build carries the same -rN on every module,
+	// so only the version says whether a module changed.
+	verMod: function(v) { return String(v || '').replace(/-r[0-9]+$/, ''); },
 	// Keys of `loc` ({ shaper, pf, luci } installed versions) that GitHub
 	// (`r`, an update_check reply) has newer, by module: app, Ping Filter,
 	// shaper. A component not installed is not an update. Installed as
 	// packages (r.pkg), the branch's feed is what an update installs: its
-	// versions (f_*) against the installed packages (p_*).
+	// module versions (f_*) against the installed ones (p_*), build left out.
 	updNewer: function(r, loc) {
 		var self = this;
 		return [ 'luci', 'pf', 'shaper' ].filter(function(k) {
-			if (r && r.pkg) return r['f_' + k] && r['p_' + k] && self.verCmp(r['f_' + k], r['p_' + k]) > 0;
+			if (r && r.pkg) return r['f_' + k] && r['p_' + k] && self.verCmp(self.verMod(r['f_' + k]), self.verMod(r['p_' + k])) > 0;
 			return r && r[k] && loc[k] && self.verCmp(r[k], loc[k]) > 0;
 		});
 	},
