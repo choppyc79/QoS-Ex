@@ -180,7 +180,7 @@ return view.extend({
 		function avail(k) { return (upd || {})['f_' + k] || ''; }
 		function differs() {
 			return NAMES.map(function(n) { return n[0]; }).filter(function(k) {
-				return avail(k) && inst(k) && h.verCmp(avail(k), inst(k)) !== 0;
+				return avail(k) && inst(k) && h.verCmp(h.verMod(avail(k)), h.verMod(inst(k))) !== 0;
 			});
 		}
 		var updGrid = E('div', { 'class': 'qos-ex-upd' });
@@ -273,9 +273,11 @@ return view.extend({
 				return E('div', { 'class': 'qos-ex-upd-h' }, t);
 			});
 			NAMES.forEach(function(n) {
-				var loc = inst(n[0]), rem = avail(n[0]), c = h.verCmp(rem, loc), st;
+				// By module version: the build number (-rN) moves on every
+				// module with any feed build, so it says nothing about one.
+				var loc = inst(n[0]), rem = avail(n[0]), c = h.verCmp(h.verMod(rem), h.verMod(loc)), st;
 				// GitHub ahead of the feed: pushed, the feed still being built.
-				var gh = r[n[0]] && rem && h.verCmp(r[n[0]], rem.replace(/-r[0-9]+$/, '')) > 0;
+				var gh = r[n[0]] && rem && h.verCmp(r[n[0]], h.verMod(rem)) > 0;
 				if (!loc)       st = E('span', { 'class': 'qos-ex-muted' }, _('not installed'));
 				else if (!rem)  st = E('span', { 'class': 'qos-ex-muted' }, _('not in the feed'));
 				else if (sw && c !== 0) st = E('span', { 'class': 'qos-ex-warn-text' }, '⇄ ' + _('changes on switch'));
