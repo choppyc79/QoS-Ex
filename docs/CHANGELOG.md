@@ -5,7 +5,18 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.4 · Ping Filter 2.2.0.0 · shaper 3.3.0.1**
+Current: **LuCI app 1.5.0.5 · Ping Filter 2.2.0.0 · shaper 3.3.0.2**
+
+## Shaper 3.3.0.2
+
+- Faster: the rule sets do less work for each packet and put every packet in the same class as before. In **Advanced**, web and QUIC packets skip the rules for other traffic, each group of web rules sits behind one test, and download packets that are not on a web port skip the web meters. In **Simple**, a gaming device's game packets stop once they are marked EF. In every rule set, marking an IPv4 packet takes one rule instead of three.
+- Fixed: with the **Adaptive** rule set, a heavy connection stays in Bulk even when the list of busy address pairs is full (4096 pairs). Before, it could land in another class then, and every heavy packet ran the Bulk step twice.
+- Changed: **Simple** puts a new TCP connection in Default for its first half second of line rate, as the original SGS rules did; a slow one is lifted to Video as before. Before, it was in Low.
+- Changed: **Simple** and **Advanced** put a Low priority device's TCP in Low (CS1), as its UDP already was. **Adaptive** already did.
+
+## LuCI app 1.5.0.5
+
+- Changed: the help on **Setup → Rules** for the new-TCP rule and for low-priority devices matches shaper 3.3.0.2.
 
 ## Shaper 3.3.0.1
 
