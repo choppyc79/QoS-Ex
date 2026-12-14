@@ -758,7 +758,9 @@ counters are on **Live → Stats**.
   Voice tin: traffic QoS-Ex has not classed, such as the router's own, goes
   in the default class (HFSC / HTB) or the Best Effort tin (CAKE). Under
   CAKE the first packet of a connection opened from outside is the
-  exception.
+  exception. With it off, a mark a device sets itself is kept, except that
+  a Gaming device's game traffic and a Low priority device's traffic are
+  still classed by those lists.
 - **Wash DSCP Up** — clears DSCP marks on traffic leaving to the internet,
   after QoS-Ex has used them.
 - **DSCP rules** — one switch per rule, named for the mark it sets, and the
