@@ -528,7 +528,17 @@ start_service() {
 	#
 	# The PingFilter instance is still registered when the shaper fails: it
 	# self-gates on UCI, and grading a link is useful whether or not the
-	# qdiscs came up. Only the return value changes.
+	# qdiscs came up. Only the return value changes. The stop above parked
+	# it (.stopped) and only a shaper start that got through starts it
+	# again, so a failed one starts it here (no stamp = no start ran it).
+	case "\$(uci -q get $UCI_CFG.settings.enabled)" in
+		1|yes|on|true|enabled)
+			if [ ! -f /var/run/qos-ex-started ] && [ -x /usr/sbin/qos-ex-pf.sh ] &&
+			   [ "\$(uci -q get $UCI_CFG.pingfilter.enabled)" = 1 ]; then
+				logger -t QoS-Ex "the shaper did not start - starting the Ping Filter on its own"
+				QOS_EX_SUPERVISED=1 /usr/sbin/qos-ex-pf.sh start >/dev/null 2>&1 1000>&-
+			fi ;;
+	esac
 	# Marker: backend uses this to know procd supervises the daemon, so
 	# enable/disable/reload nudge a respawn instead of spawning directly.
 	mkdir -p "\$PF_RUN_DIR" 2>/dev/null
@@ -1148,6 +1158,10 @@ uninstall_all() {
 	rm -rf /var/run/$SVC_NAME-hotplug.lock /var/lock/$SCRIPT_NAME-hotplug.lock 2>/dev/null
 	sysup_keep_del
 	rm -f "$SYSUP_HOOK" 2>/dev/null
+	# Out of owut's list: the package's own removal step (pkg_remove) is
+	# skipped once the script below is gone, and owut refuses to upgrade
+	# with a package listed that is not installed.
+	owut_remove del
 
 	# Before /etc/qos-ex goes: put flow offloading back as it was found.
 	qos_ex_restore_offload >/dev/null 2>&1
@@ -1200,7 +1214,7 @@ uninstall_all() {
 	# own-firmware 1.x package (named qos-ex at the shaper's version, 3.x):
 	# its own removal runs `uninstall keep`.
 	case "$(_pkg_qx_ver)" in
-	''|3.*) ;;
+	''|3.*.*.*) ;;
 	*)
 		if command -v apk >/dev/null 2>&1; then apk del qos-ex >/dev/null 2>&1
 		else opkg remove qos-ex >/dev/null 2>&1; fi
@@ -1363,7 +1377,8 @@ $n $v
 		msg "package: service $SVC_NAME set up and started"
 		return 0
 	fi
-	if [ -f /var/run/qos-ex-started ]; then
+	# Running: shaping, or the Ping Filter alone (shaping did not start).
+	if [ -f /var/run/qos-ex-started ] || [ -f /var/run/qos-ex-pingfilter/.procd ]; then
 		case "$chg" in
 		*shaper*) "$init" restart >/dev/null 2>&1 </dev/null ;;
 		*pf*)
@@ -1383,6 +1398,9 @@ pkg_remove() {
 		"$init" disable >/dev/null 2>&1
 		rm -f "$init"
 	fi
+	# Flow offloading back as it was before QoS-Ex turned it off, as
+	# uninstall and the master switch do (offload.prev goes with it).
+	qos_ex_restore_offload >/dev/null 2>&1
 	rm -f "$QX_PARTS"
 	owut_remove del
 }

@@ -675,15 +675,19 @@ return baseclass.extend({
 		}
 		return 0;
 	},
+	// A module's version without the package build ("3.3.0.0-r410" ->
+	// "3.3.0.0"): every feed build carries the same -rN on every module,
+	// so only the version says whether a module changed.
+	verMod: function(v) { return String(v || '').replace(/-r[0-9]+$/, ''); },
 	// Keys of `loc` ({ shaper, pf, luci } installed versions) that GitHub
 	// (`r`, an update_check reply) has newer, by module: app, Ping Filter,
 	// shaper. A component not installed is not an update. Installed as
 	// packages (r.pkg), the branch's feed is what an update installs: its
-	// versions (f_*) against the installed packages (p_*).
+	// module versions (f_*) against the installed ones (p_*), build left out.
 	updNewer: function(r, loc) {
 		var self = this;
 		return [ 'luci', 'pf', 'shaper' ].filter(function(k) {
-			if (r && r.pkg) return r['f_' + k] && r['p_' + k] && self.verCmp(r['f_' + k], r['p_' + k]) > 0;
+			if (r && r.pkg) return r['f_' + k] && r['p_' + k] && self.verCmp(self.verMod(r['f_' + k]), self.verMod(r['p_' + k])) > 0;
 			return r && r[k] && loc[k] && self.verCmp(r[k], loc[k]) > 0;
 		});
 	},
@@ -1692,6 +1696,112 @@ return baseclass.extend({
 		if (bar) bar.qosExFeed(r);
 	},
 
+	// The Ping Filter's controls (Ping Filter pages): the on / off switch,
+	// Restart, New game and Clear cache. Made once and kept on the banner
+	// node, so a page swap or a poll never rebuilds them; paint(st) follows
+	// the banner's state feed and the config. After a change the page's own
+	// refresh runs (after, set by pageHead), else the config is read again,
+	// then the banner's state.
+	pfCtl: function(bar) {
+		var self = this;
+		if (bar.qxPfCtl) return bar.qxPfCtl;
+		var c = { after: null };
+		function done(p) {
+			return Promise.resolve(p).then(function(v) {
+				return Promise.resolve(c.after ? c.after() : self.uciReload()).catch(function() {}).then(function() {
+					return self.callState().then(bar.qosExFeed, function() {});
+				}).then(function() { return v; });
+			});
+		}
+		function act(verb) {
+			return self.callPfAction(verb, '', 0).then(function(r) { return !!(r && r.ok); }, function() { return false; });
+		}
+		c.sw = self.qxSwitch({ label: _('Ping Filter'), change: function(want) {
+			return done(act(want ? 'enable' : 'disable').then(function(ok) {
+				if (!ok) self.notifyErr(_('Action failed'));
+				return ok;
+			}));
+		} });
+		function btn(label, tip, verb, ask, okMsg) {
+			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'title': tip,
+				'click': ui.createHandlerFn(c, function() {
+					if (ask && !confirm(ask)) return;
+					return done(act(verb).then(function(ok) {
+						if (!ok) self.notifyErr(_('Action failed'));
+						else if (okMsg) self.notifyOk(okMsg);
+					}));
+				}) }, label);
+		}
+		c.rs = btn(_('Restart'), _('Restart the Ping Filter'), 'restart', null, _('Ping Filter restarted'));
+		c.ng = btn(_('New game'), _('Clear the ladder and found servers, then rescan. Lists stay.'), 'session_reset',
+			_('Start a new game? The ladder and found servers are cleared. Lists stay.'));
+		c.cc = btn(_('Clear cache'), _('Forget every server, grade and location. Lists stay.'), 'clear',
+			_('Clear cache? Every server, grade, location and /24 memory goes. Lists stay.\n\nThe server you are on may be cut until it is graded again.'));
+		c.node = E('span', { 'class': 'qx-pfctl' }, [ c.sw, c.rs, c.ng, c.cc ]);
+		// On = the config's switch. It runs (st.pf_on) only while QoS-Ex
+		// runs and nothing parked it: the switch title says so. Turning it on
+		// needs a watched device and a home (the Dashboard's setup card).
+		c.paint = function(st) {
+			var en = uci.get('qos-ex', 'pingfilter', 'enabled') === '1', run = st.pf_on === '1';
+			var ready = self.pfDevIps().length > 0 &&
+				!!(uci.get('qos-ex', 'pingfilter', 'home_lat') && uci.get('qos-ex', 'pingfilter', 'home_lon'));
+			c.sw.qxSet(en, !ready, !en && !ready ? _('Pick a gaming device and set your home first')
+				: en && !run ? _('On, but not running: QoS-Ex is off or the Ping Filter was stopped') : _('Ping Filter'));
+			c.rs.disabled = !en;
+			c.rs.title = en ? _('Restart the Ping Filter') : _('Turn the Ping Filter on first');
+		};
+		bar.qxPfCtl = c;
+		return c;
+	},
+
+	// Puts the controls at the right of the tab row that holds Dashboard
+	// (li.tabmenu-item-dashboard: Bootstrap and Footstrap both draw it).
+	// The theme may draw that row after the page (or, Footstrap, again at a
+	// page swap): an observer puts the controls back while the page is a
+	// Ping Filter one and takes them out when it is not. No such row: the
+	// page's own control row, under the tabs.
+	pfCtlPlace: function(ctl, row) {
+		var menu = document.getElementById('tabmenu');
+		ctl.li = ctl.li || E('li', { 'class': 'qx-tabctl' });
+		function put() {
+			var a = menu && menu.querySelector('li[class*="tabmenu-item-dashboard"]');
+			if (!a) return false;
+			if (ctl.li.firstChild !== ctl.node) ctl.li.appendChild(ctl.node);
+			if (ctl.li.parentNode !== a.parentNode) a.parentNode.appendChild(ctl.li);
+			return true;
+		}
+		if (!put()) row.appendChild(ctl.node);
+		if (!menu || ctl.mo || !window.MutationObserver) return;
+		ctl.mo = new MutationObserver(function() {
+			var p = (L.env && L.env.dispatchpath) || [];
+			if (p[2] === 'qos-ex' && p[3] === 'pingfilter') put();
+			else if (ctl.li.parentNode) ctl.li.parentNode.removeChild(ctl.li);
+		});
+		ctl.mo.observe(menu, { childList: true, subtree: true });
+	},
+
+	// A small area sparkline of a list of values (the Overview's Gaming
+	// traffic, the Dashboard's server count). label(peak) names it for
+	// screen readers.
+	qxSpark: function(v, label) {
+		if (!v || v.length < 2) return E('div', { 'class': 'qx-spark qx-spark-empty' });
+		var hi = Math.max.apply(null, v.concat([ 1 ]));
+		var W = 300, H = 36, pts = v.map(function(x, i) {
+			return (i * W / (v.length - 1)).toFixed(1) + ',' + (H - 2 - x * (H - 6) / hi).toFixed(1);
+		});
+		var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+		svg.setAttribute('preserveAspectRatio', 'none');
+		svg.setAttribute('class', 'qx-spark');
+		svg.setAttribute('role', 'img');
+		svg.setAttribute('aria-label', label(hi));
+		var area = document.createElementNS(ns, 'polygon'), line = document.createElementNS(ns, 'polyline');
+		area.setAttribute('points', '0,' + H + ' ' + pts.join(' ') + ' ' + W + ',' + H);
+		line.setAttribute('points', pts.join(' '));
+		svg.appendChild(area); svg.appendChild(line);
+		return svg;
+	},
+
 	// What every page leads with. Puts the banner (appBar) above the tabs
 	// and gives it this page's info: kind 'pf' the Ping Filter mode and
 	// limit, 'none' nothing, anything else the shaper's queue, rule set and
@@ -1727,6 +1837,11 @@ return baseclass.extend({
 		var mine = o.pills || E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.replaceChild(mine, bar.qosExView);
 		bar.qosExView = mine;
+		// Ping Filter pages: its switch and actions at the right of its own
+		// tab row (Dashboard, Map, Servers, Settings), kept across pages;
+		// o.after refreshes the page after a change.
+		var ctl = kind === 'pf' ? self.pfCtl(bar) : null;
+		if (ctl) { ctl.after = o.after || null; self.pfCtlPlace(ctl, row); }
 		function pill(text, tip) {
 			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
 		}
@@ -1735,6 +1850,7 @@ return baseclass.extend({
 			// The Ping Filter pill is read from the config: not while a poll
 			// reads it again (uciReload), or the pill went and came back.
 			if (kind === 'pf' && self.uciBusy()) return;
+			if (ctl) ctl.paint(st);
 			if (kind === 'pf') {
 				if (st.pf_on === '1' && uci.get('qos-ex', 'pingfilter'))
 					out.push(pill(self.pfModeText(self.pfUci(), true), _('Mode and limit')));

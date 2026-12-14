@@ -551,7 +551,7 @@ Bulk last, and every class always keeps its own share.
 |---|---|---|
 | `ips.gaming_mac` | *(empty)* | Gaming devices by MAC address (`aa:bb:cc:dd:ee:ff`): their UDP goes to the Gaming class. One entry covers every IPv4 and IPv6 address the device uses |
 | `ips.gaming_ipv4` / `gaming_ipv6` | *(empty)* | Gaming devices by address, for one whose MAC the router cannot see. LuCI saves typed addresses here |
-| `ips.lowprio_mac` | *(empty)* | Low-priority devices by MAC address: their UDP goes to Low (Adaptive: all their traffic). A device in both lists is treated as gaming in Advanced |
+| `ips.lowprio_mac` | *(empty)* | Low-priority devices by MAC address: all their traffic goes to Low. A device in both lists is treated as gaming in Advanced |
 | `ips.lowprio_ipv4` / `lowprio_ipv6` | *(empty)* | Low-priority devices by address |
 | `ports.http` | `80,443` | Web ports |
 | `ports.tcp_bulk` | `51413,6881-6889` | Bulk TCP ports, source or destination (Simple, Adaptive). Empty = off |
@@ -571,7 +571,7 @@ Each rule set has `yes` / `no` switches for its rules: `gaming_ip`,
 
 How Advanced classes a packet:
 
-- Gaming devices' UDP not to a web port: EF. Low-priority devices' UDP: CS1.
+- Gaming devices' UDP not to a web port: EF. Low-priority devices' TCP and UDP: CS1.
 - Web ports: from a web port CS0; to one, `small_len` bytes or less CS0,
   bigger AF42, and a connection's mid-size packets over `web_pps` AF11.
 - Other TCP up to `max_len` bytes: AF41, and CS0 (Default) for a
@@ -589,7 +589,7 @@ Thresholds, all in the `advanced` section:
 | `udp_small_avgpkt` | `576` | Adaptive: steady UDP with packets this small is lifted to Voice |
 | `slow_flow_pps` | `150` | A TCP connection slower than this is lifted to Video (Advanced: web TCP); once over it, it stays where it is for 30 s |
 | `heavy_flow_pps` | `1000` | Advanced: web TCP faster than this counts as heavy (1–100000) |
-| `tcp_new_cap_mbit` | `80` | Simple: line speed (Mbit) at which the size limit for keeping a new connection in Low stops growing (1–1000) |
+| `tcp_new_cap_mbit` | `80` | Simple: line speed (Mbit) at which the size limit for keeping a new connection in Default stops growing (1–1000) |
 | `tcp_bulk_cap_mbit` | `400` | Simple and Advanced: the same for moving a heavy connection to Bulk (1–1000) |
 | `bulk_timeout` | `120` | Advanced and Adaptive: seconds a device's transfers to the same host stay in Bulk (0 = off, up to 86400) |
 | `web_pps` | `200` | Advanced: a web connection's mid-size packets over this rate go to AF11 (1–100000) |

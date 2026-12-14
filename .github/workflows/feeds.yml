@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The QoS-Ex package feeds on GitHub Pages: on every push to main, dev or
-# v2, the packages of all three branches are built (apk with the 25.12 SDK,
+# The QoS-Ex package feeds on GitHub Pages: on every push to main or dev,
+# the packages of both branches are built (apk with the 25.12 SDK,
 # ipk with the 24.10 SDK), indexed, signed and published together:
 #   https://choppyc79.github.io/QoS-Ex/<branch>/apk/packages.adb
 #   https://choppyc79.github.io/QoS-Ex/<branch>/opkg/Packages
@@ -10,7 +10,7 @@ name: feeds
 
 on:
   push:
-    branches: [main, dev, v2]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -20,9 +20,14 @@ concurrency:
   group: feeds
   cancel-in-progress: false
 
+# The SDKs' tarballs by their sha256, pinned here (the sums file beside
+# them on downloads.openwrt.org is not signed): their apk / usign handle
+# the feed's signing keys. A new SDK release = new sums here.
 env:
   SDK_APK: "25.12.5"
+  SDK_APK_SHA: "0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c"
   SDK_IPK: "24.10.8"
+  SDK_IPK_SHA: "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21"
 
 jobs:
   build:
@@ -30,10 +35,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [main, dev, v2]
+        branch: [main, dev]
         fmt: [apk, opkg]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ matrix.branch }}
           fetch-depth: 0
@@ -43,22 +48,30 @@ jobs:
       - id: sdk
         if: steps.has.outputs.build == '1'
         run: |
-          if [ "${{ matrix.fmt }}" = apk ]; then echo "rel=$SDK_APK" >> "$GITHUB_OUTPUT"; else echo "rel=$SDK_IPK" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ matrix.fmt }}" = apk ]; then echo "rel=$SDK_APK" >> "$GITHUB_OUTPUT"; echo "sha=$SDK_APK_SHA" >> "$GITHUB_OUTPUT"
+          else echo "rel=$SDK_IPK" >> "$GITHUB_OUTPUT"; echo "sha=$SDK_IPK_SHA" >> "$GITHUB_OUTPUT"; fi
       - if: steps.has.outputs.build == '1'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential gawk gettext libncurses-dev python3 python3-setuptools rsync unzip zstd file
       - if: steps.has.outputs.build == '1'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: ~/sdk-dl
           key: openwrt-sdk-${{ steps.sdk.outputs.rel }}
       - if: steps.has.outputs.build == '1'
-        run: sh packaging/getsdk.sh "${{ steps.sdk.outputs.rel }}" ~/sdk-dl ~/sdk
+        run: sh packaging/getsdk.sh "${{ steps.sdk.outputs.rel }}" ~/sdk-dl ~/sdk "${{ steps.sdk.outputs.sha }}"
+      # The build number: the branch's commit count, doubled, + 1 on dev.
+      # Rises with every commit, and main and dev never give two different
+      # trees the same version (main's merge and a dev push can have the
+      # same count).
       - if: steps.has.outputs.build == '1'
-        run: sh packaging/build.sh ~/sdk out "$(git rev-list --count HEAD)"
+        run: |
+          n=$(git rev-list --count HEAD)
+          if [ "${{ matrix.branch }}" = dev ]; then n=$((n * 2 + 1)); else n=$((n * 2)); fi
+          sh packaging/build.sh ~/sdk out "$n"
       - if: steps.has.outputs.build == '1'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: feed-${{ matrix.branch }}-${{ matrix.fmt }}
           path: |
@@ -68,9 +81,12 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Only a complete set: the deploy replaces the whole site, so a feed
+  # whose build failed would vanish from Pages. A failed build leaves the
+  # last site up; push again (or re-run the workflow) to publish.
   publish:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -79,8 +95,8 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         with:
           pattern: feed-*
           path: art
@@ -92,13 +108,13 @@ jobs:
             b=${d#art/feed-}; fmt=${b##*-}; b=${b%-*}
             mkdir -p "site/$b/$fmt"; cp "$d"/* "site/$b/$fmt/"
           done
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: ~/sdk-dl
           key: openwrt-sdk-${{ env.SDK_APK }}
       - run: |
           sudo apt-get update -q && sudo apt-get install -y -q zstd
-          sh packaging/getsdk.sh "$SDK_APK" ~/sdk-dl ~/sdk
+          sh packaging/getsdk.sh "$SDK_APK" ~/sdk-dl ~/sdk "$SDK_APK_SHA"
       - env:
           APK_KEY: ${{ secrets.APK_KEY }}
           USIGN_KEY: ${{ secrets.USIGN_KEY }}
@@ -119,8 +135,13 @@ jobs:
             echo '</ul>'
           } > site/index.html
           find site -type f | sort
-      - uses: actions/upload-pages-artifact@v5
+      # Named per attempt: a re-run of a failed deploy finds two
+      # "github-pages" artifacts in the run otherwise, and never deploys.
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

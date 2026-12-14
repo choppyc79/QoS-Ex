@@ -46,8 +46,12 @@ Filter grades servers without jitter readings. `make info` lists the
 `PROFILE` names.
 
 **Your own source tree or SDK**: `packaging/qos-ex` in this repo is the
-package's Makefile, and `packaging/build.sh <sdk dir> <out dir>` builds it
-with an unpacked SDK, as the feed itself is built.
+package's Makefile. It reads the scripts and `SHA256SUMS` from the repo
+around it, so it needs the whole repo: add the repo as a feed
+(`src-git qos_ex https://github.com/choppyc79/QoS-Ex.git;main`) or link
+`packaging/qos-ex` from a checkout into the tree's `package/` folder; a copy
+of the folder alone does not build. `packaging/build.sh <sdk dir> <out dir>`
+builds it with an unpacked SDK, as the feed itself is built.
 
 ---
 
@@ -90,8 +94,8 @@ The LuCI app's source is one file per view under `luci/`; see
 
 ## Tested with
 
-The Image Builders of OpenWrt **24.10.8** and **25.12.5** (x86/64), with the
-feed of the `v2` branch before 2.0.0: both images built, with QoS-Ex and
+The Image Builders of OpenWrt **24.10.8** and **25.12.5** (x86/64), with
+QoS-Ex's feed as it was before 2.0.0 was released: both images built, with QoS-Ex and
 its needs in them; QoS-Ex's first-boot step run in each image's root
 filesystem wrote its service, enabled it and left QoS-Ex switched off.
 

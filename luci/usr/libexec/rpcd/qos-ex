@@ -182,7 +182,7 @@ pkg_fmt() { if command -v apk >/dev/null 2>&1; then echo apk; else echo opkg; fi
 # version with the package's build ("p_shaper":"3.3.0.0-r410", ...), as
 # the feed's versions.txt lists them; the package database is read, no
 # package manager run. Nothing for the 1.x script install (an own-firmware
-# 1.x package named qos-ex has the shaper's version, 3.x).
+# 1.x package named qos-ex has the shaper's four-field version, 3.x.y.z).
 pkg_inst() {
 	if [ -f /lib/apk/db/installed ]; then _db=/lib/apk/db/installed; _pk='P:'; _vk='V:'
 	else _db=/usr/lib/opkg/status; _pk='Package: '; _vk='Version: '; fi
@@ -191,7 +191,7 @@ pkg_inst() {
 		index($0, pk) == 1 { p = substr($0, length(pk) + 1) }
 		index($0, vk) == 1 { v[p] = substr($0, length(vk) + 1) }
 		END {
-			if ("qos-ex" in v && v["qos-ex"] !~ /^3\./) print v["qos-ex"]
+			if ("qos-ex" in v && v["qos-ex"] !~ /^3\.[0-9]+\.[0-9]+\.[0-9]+/) print v["qos-ex"]
 		}' "$_db")
 	[ -n "$_pv" ] || return 0
 	_b=${_pv##*-}
@@ -325,12 +325,15 @@ emit_text() {
 	printf '"}\n'
 }
 
-# Reply $1 with the release the last update installed as its last key
-# (QoS-Ex-install.sh keeps the manifest's number): the banner (state) and
-# LuCI's Status tile (counters) show it beside the name. Digits and dots
-# only: anything else would break the JSON, and pages poll both.
+# Reply $1 with the release installed as its last key: the package's own
+# (2.x: right after apk / opkg / System -> Software too), else the one the
+# last script update kept. The banner (state) and LuCI's Status tile
+# (counters) show it beside the name. Digits and dots only: anything else
+# would break the JSON, and pages poll both.
 with_rel() {
-	_rel=""; [ -r /etc/qos-ex/installed-release ] && read -r _rel < /etc/qos-ex/installed-release
+	_rel=""
+	if [ -r /usr/share/qos-ex/release ]; then read -r _rel < /usr/share/qos-ex/release
+	elif [ -r /etc/qos-ex/installed-release ]; then read -r _rel < /etc/qos-ex/installed-release; fi
 	case "$_rel" in ''|*[!0-9.]*) printf '%s\n' "$1" ;; *) printf '%s\n' "${1%?},\"release\":\"$_rel\"}" ;; esac
 }
 

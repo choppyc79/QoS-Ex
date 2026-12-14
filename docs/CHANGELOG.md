@@ -5,7 +5,74 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0**
+Current: **LuCI app 1.5.0.6 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+
+## LuCI app 1.5.0.6, shaper 3.3.0.6 and the installer
+
+- Fixed: **Update now** offers a part only when its own version moved. Before, every new package build showed all three parts as updated, warned that shaping restarts and logged LuCI out, even when nothing in them had changed.
+- Fixed: the release beside **QoS-Ex** in the banner and on the Status page is the one the installed package carries, also right after an update from **System → Software** or `apk` / `opkg`.
+- Fixed: on OpenWrt 24.10 (opkg), an update whose package list did not load (no network to the feed, or its signature refused) stops with that reason. Before, it reported QoS-Ex as already up to date.
+- Fixed: on OpenWrt 25.12 (apk), a reinstall (`-a`) installs the feed's build. Before, once the feed had a newer build, it reinstalled nothing but said it had.
+- Fixed: an update leaves a Ping Filter that runs on its own (shaping did not start) running, and restarts it when it changed.
+- Fixed: closing the SSH session during an update no longer stops the package manager half way.
+- Fixed: a download the feed had just replaced (a new build published mid-update) is tried once more.
+- Changed: package builds are numbered differently (each branch's commit count doubled, plus one on dev), so the main and dev feeds never publish two different builds under one version. Numbers only go up: nothing to do on a router.
+- Changed: the feed build pins the OpenWrt SDKs by checksum and GitHub's actions by commit, and a re-run of a failed publish works.
+
+## Ping Filter 2.2.0.1
+
+- Fixed: **Clear cache**, **New game** and clearing an **Always allow** / **Always block** list wait for a scan that is running, as **×** already did. Before, a scan running at that moment put the servers it had just seen back with their old pings and verdicts, so a bad figure could come back right after Clear cache. When the server list stays busy, nothing is cleared and the Ping Filter says so (before, it said cleared).
+
+## Shaper 3.3.0.5
+
+- Changed: the rule sets count packets only where they set a mark (the nine `set_` chains), not on every rule. The firewall's list of QoS-Ex rules is easier to read and each packet does a little less work; the `set_` counters still show how many packets got each mark.
+- Fixed: `qos-ex.sh nftdump` shows Advanced's `dev_class`, `web_size` and `web_tcp` chains (left out since 3.3.0.2, when they were renamed or added). The mark counters are in `qos-ex.sh nftdump_full`.
+
+## Shaper 3.3.0.4 and the installer
+
+- Fixed: on OpenWrt 24.10 (opkg), **Switch to dev** / **Switch to main** and a reinstall (`-a`) download the new package and check it against the feed's signed list before the old one is removed. Before, a download that failed after the removal left the router with no QoS-Ex and no LuCI app; now nothing changes, and if the install itself fails QoS-Ex goes back on from the feed it came from.
+- Fixed: on OpenWrt 24.10, a branch switch or a reinstall no longer turns flow offloading back on while QoS-Ex keeps shaping (offloading lets connections skip QoS-Ex's rules).
+- Fixed: **Uninstall QoS-Ex** takes QoS-Ex off owut's list (`/etc/config/attendedsysupgrade`). Before, it stayed there and `owut upgrade` refused to run.
+- Fixed: the package feeds are published only when every feed built. Before, one failed build took that feed off the site until the next push.
+
+## Shaper 3.3.0.3
+
+- Changed: **Simple** and **Advanced** leave traffic routed between two LAN networks (a guest network, VLANs) alone, as **Adaptive** already did. No QoS-Ex queue shapes it, so it no longer runs through the rules or picks up QoS-Ex's marks. Simple's rules for traffic *to* a gaming or low-priority address are gone with it: only that traffic ever matched them.
+- Changed: every rule set stores only QoS-Ex's own nine marks in a connection for its download. The firewall's list of QoS-Ex rules is much shorter (Advanced under HFSC: 32 chains, was 89). With **Wash DSCP Down** off, a mark a device sets itself that is not one of the nine (AF21, CS6 …) no longer carries over to its download: that goes in the default class (HFSC / HTB) or by the mark it arrives with (CAKE). **Adaptive** classes such traffic like any other unlisted traffic.
+
+## Shaper 3.3.0.2
+
+- Faster: the rule sets do less work for each packet and put every packet in the same class as before. In **Advanced**, web and QUIC packets skip the rules for other traffic, each group of web rules sits behind one test, and download packets that are not on a web port skip the web meters. In **Simple**, a gaming device's game packets stop once they are marked EF. In every rule set, marking an IPv4 packet takes one rule instead of three.
+- Fixed: with the **Adaptive** rule set, a heavy connection stays in Bulk even when the list of busy address pairs is full (4096 pairs). Before, it could land in another class then, and every heavy packet ran the Bulk step twice.
+- Changed: **Simple** puts a new TCP connection in Default for its first half second of line rate, as the original SGS rules did; a slow one is lifted to Video as before. Before, it was in Low.
+- Changed: **Simple** and **Advanced** put a Low priority device's TCP in Low (CS1), as its UDP already was. **Adaptive** already did.
+
+## LuCI app 1.5.0.5
+
+- Changed: the help on **Setup → Rules** for the new-TCP rule and for low-priority devices matches shaper 3.3.0.2.
+
+## Shaper 3.3.0.1
+
+- Fixed: when shaping fails to start (SQM or another shaper on the WAN, a missing kernel module, a rule set that does not load), the Ping Filter now starts on its own. Before, it stayed off with nothing in the log until shaping started.
+- Fixed: removing the `qos-ex` package with `apk del` / `opkg remove` or **System → Software** puts flow offloading back the way QoS-Ex found it, as **Uninstall QoS-Ex** already did.
+- Fixed: with the **Adaptive** rule set and **Wash DSCP Down** off, a Gaming device's game traffic and a Low priority device's traffic are classed by those lists even when the device marks its own packets. Before, a device's own mark won (a console marking its game AF41 was not put in the Gaming class). Simple and Advanced already worked this way.
+
+## LuCI app 1.5.0.4
+
+- Changed: the Overview's **Now playing** keeps its detail line (ping and how it was taken, jitter, packets a second, grade) as before 1.5.0.3; only the chart is gone. 1.5.0.3's row of figures and its Dashboard link are removed.
+
+## LuCI app 1.5.0.3
+
+- Changed: the Overview's **Now playing** shows figures only, no chart: how the ping was taken, jitter, packet rate, distance from home and score, with a link to the Ping Filter Dashboard, which keeps the graphs. The Overview no longer asks for the server's telemetry each second.
+
+## LuCI app 1.5.0.2
+
+- Changed: the Ping Filter's switch, **Restart**, **New game** and **Clear cache** move from the banner to the right of the Ping Filter's tab row (**Dashboard**, **Map**, **Servers**, **Settings**). The banner shows the Ping Filter ON / OFF label again, as on every other page.
+
+## LuCI app 1.5.0.1
+
+- Changed: on the Ping Filter pages the banner above the tabs holds the Ping Filter's switch, **Restart**, **New game** and **Clear cache**, at the right; the switch takes the place of the Ping Filter ON / OFF label there. The row of buttons under the tabs is gone.
+- Changed: the Ping Filter **Dashboard** is laid out like the Overview: **Now playing** beside a **Ping Filter** card (what runs, the watched devices, the Always allow / block lists), then three tiles: **Ping now** against your limit, **Allowed** out of all judged, and **Servers seen** over the last 10 minutes. With no game on, Now playing shows the last server you played on.
 
 ## QoS-Ex 2.0.0: one package (LuCI app 1.5.0.0 · Ping Filter 2.2.0.0 · shaper 3.3.0.0)
 

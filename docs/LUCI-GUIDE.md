@@ -271,7 +271,8 @@ The other cards are always there:
 
 - **Now playing** — the game server you are on: where it is, its ping
   (by ping or handshake, or an estimate), its grade, whether the Ping
-  Filter allows it, and a small chart of latency, jitter and packet rate.
+  Filter allows it, and its ping, jitter, packet rate and grade on one line.
+  The graphs are on the Ping Filter Dashboard.
   It links to the Map. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the
   Ping Filter is off.
 - **Shaper** — the switch:
@@ -339,7 +340,10 @@ is kept), which lists and grades servers but blocks nothing.
 
 ### Dashboard
 
-The Ping Filter's main page. Along the top:
+The Ping Filter's main page, laid out like the Overview.
+
+On every Ping Filter page the row of its tabs (Dashboard, Map, Servers,
+Settings) holds the Ping Filter's controls, at the right:
 
 - the **switch**;
 - **Restart**, which restarts the Ping Filter;
@@ -348,19 +352,27 @@ The Ping Filter's main page. Along the top:
 - **Clear cache**, a fresh start that removes everything except the Always
   allow and Always block lists.
 
-The figure tiles (**Mode**, **Servers**, **Always allow / block**,
-**Watched devices**, **Allowed / blocked**, or **Allowed / would block**
-while a mode is tried) each link to where that is set.
+At the top, **Now playing** (below) sits beside the **Ping Filter** card: what
+is running and whether a match is on, the watched devices, and how many
+servers are on the Always allow and Always block lists.
+
+Under them, three tiles:
+
+- **Ping now** — the ping of the server you are playing on, against your
+  limit (or the Ping Catch in Distance mode);
+- **Allowed** — the servers let in, out of all allowed or blocked, with how
+  many are blocked (or would be, while a mode is tried);
+- **Servers seen** — the size of the server list over the last 10 minutes.
 
 **Mode cards.** Click one to switch mode. Each mode keeps its own number. The
-line above the cards says what is running; the card in use shows only its
+Ping Filter card says what is running; the card in use shows only its
 controls, the others what a click gives you.
 
 - **Ping** — block servers whose ping is over a limit: **Casual** (your
   base ping + 80 ms), **Competitive** (+ 40 ms), or your own **Ping limit**
   (1 to 5000 ms). The router measures the base ping (its ping to 1.1.1.1)
-  each time you pick Casual or Competitive; the line above the cards shows
-  the sum.
+  each time you pick Casual or Competitive; the Ping Filter card shows the
+  sum.
   Competitive shows a warning: a game with few servers that close may find
   no match. Clicking **Ping** with no limit set picks Casual.
 - **Distance** — block servers further from home than your **Radius** (50 to
@@ -373,7 +385,7 @@ controls, the others what a click gives you.
 but blocks nothing: only the Always block list still blocks. The card then
 reads **Trying: nothing is blocked**, with how many servers the mode would
 block and the ones your devices are talking to now (**In use now**); the
-line above the cards starts **Trying**. **Block now** turns the mode on,
+Ping Filter card starts **Trying**. **Block now** turns the mode on,
 **Stop trying** goes back to what ran before. While trying, Casual,
 Competitive and the numbers are tried too; clicking another card picks it
 for real.
@@ -386,9 +398,12 @@ mode](PINGFILTER.md#pick-a-mode).
 **Now playing** — the server you are on, with:
 
 - the company name, when it is on a game company's own network;
-- its grade, ping and jitter;
-- **Allow**, **Block** and **×**, as on the Servers page;
-- a graph of the pings taken while you play.
+- its grade, ping, jitter and packet rate;
+- a graph of the pings taken while you play;
+- its row from the Servers page, with **Allow**, **Block** and **×**.
+
+With no game on, it shows the last server you played on, with its ping and
+grade.
 
 A ping is shown as **measured** (by ping, or by timing the game's first
 exchange with the server, the handshake) or as an **estimate**, for a
@@ -634,8 +649,7 @@ rules.
   each set to one of:
   - **Normal**;
   - **Gaming**: the device's game traffic goes to the Gaming class;
-  - **Low priority**: the device's UDP goes to Low (all its traffic, under
-    the Adaptive rules).
+  - **Low priority**: the device's traffic goes to Low.
 
   Gaming and low-priority devices are listed first, and the filter box finds
   a device by name, address or MAC. Devices are saved by MAC, so one choice
@@ -743,7 +757,13 @@ counters are on **Live → Stats**.
   Voice tin: traffic QoS-Ex has not classed, such as the router's own, goes
   in the default class (HFSC / HTB) or the Best Effort tin (CAKE). Under
   CAKE the first packet of a connection opened from outside is the
-  exception.
+  exception. With it off, a mark a device sets itself is kept, except that
+  a Gaming device's game traffic and a Low priority device's traffic are
+  still classed by those lists. Only QoS-Ex's own nine marks (see the
+  classes above) carry over to the download; any other mark a device sets
+  is kept on its upload under Simple and Advanced, and its download goes in
+  the default class (HFSC / HTB) or by the mark it arrives with (CAKE).
+  Adaptive classes such traffic like any other unlisted traffic.
 - **Wash DSCP Up** — clears DSCP marks on traffic leaving to the internet,
   after QoS-Ex has used them.
 - **DSCP rules** — one switch per rule, named for the mark it sets, and the
