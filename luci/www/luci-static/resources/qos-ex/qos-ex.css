@@ -1189,6 +1189,10 @@ details.qos-ex-raw > summary {
 }
 .qos-ex-ch-tot { border-top: 1px solid var(--border-color-low, #eee); margin-top: 3px; padding-top: 3px; }
 .qos-ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
+/* Flows: the class strip, and the tab's own figures at its right. */
+.qos-ex-flowbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 2px 0 12px; }
+.qos-ex-flowbar > .qos-ex-chips { margin: 0; }
+.qos-ex-flowbar > .qos-ex-flow-pills { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .qos-ex-chip {
 	display: inline-flex;
 	align-items: center;
