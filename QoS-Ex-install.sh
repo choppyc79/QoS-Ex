@@ -122,6 +122,61 @@ _pm_run() {
 	grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2
 	return "$_rc"
 }
+# opkg (24.10) cannot move between builds in place (-a, another branch):
+# it removes first, and the package's removal step stops the service, puts
+# flow offloading back as it was before QoS-Ex and drops pkg-parts. So the
+# new build is downloaded and checked against the signed list before
+# anything is removed; after the removal offload.prev and pkg-parts are put
+# back, the file is installed, and offloading goes off again if QoS-Ex had
+# turned it off. A failed install puts the old feed back and installs from
+# it. $1 = what is removed, $2 = what is installed (for the ok lines).
+_opkg_swap() {
+	# The file the signed list names (opkg's own download will not take a
+	# build older than the one installed: a switch back to main).
+	_x=$(zcat /var/opkg-lists/qos_ex 2>/dev/null | awk '/^Package: / { p = ($2 == "qos-ex") }
+		p && /^Filename: / { f = $2 } p && /^SHA256sum: / { s = $2 } END { print f, s }')
+	_fn=${_x%% *}; _sum=${_x#* }
+	case "$_fn" in qos-ex_*.ipk) ;; *)
+		grep -i 'qos.ex\|signature\|error' "$TMP/.upd" 2>/dev/null | grep -v 'check passed' | tail -n 6 | sed 's/^/      /' >&2
+		die "the $REF feed's signed list did not load (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes" ;;
+	esac
+	_ipk="$TMP/$_fn"
+	_fetch "$_feed/$_fn" "$_ipk" ||
+		die "could not download $_fn from $_feed - nothing changed; try again in a few minutes"
+	if [ -z "$_sum" ] || [ "$_sum" != "$(sha256sum "$_ipk" | cut -d' ' -f1)" ]; then
+		die "$_fn does not match the feed's signed list - nothing changed; try again"
+	fi
+	_ok "downloaded and checked ${_ipk##*/}"
+	rm -f "$TMP/.offp" "$TMP/.parts"
+	cp /etc/qos-ex/offload.prev "$TMP/.offp" 2>/dev/null
+	cp /etc/qos-ex/pkg-parts "$TMP/.parts" 2>/dev/null
+	# shellcheck disable=SC2086  # one word per package
+	_pm_run "removed $1 (settings kept)" remove $PKGS || die "removing the package failed - see the lines above"
+	_opkg_back
+	if ! _pm_run "installed $2" install "$_ipk"; then
+		# Back to the build of the feed it came from.
+		cat "$TMP/.feed" > "$FEED_FILE" 2>/dev/null
+		"$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+		_opkg_back
+		if _pm_run "installed again from the feed it came from" install qos-ex; then
+			_opkg_off; die "install of $2 failed - QoS-Ex is back from the feed it came from"
+		fi
+		die "install of $2 failed, and QoS-Ex could not be put back: run sh /root/QoS-Ex-install.sh again (settings are kept)"
+	fi
+	_opkg_off
+}
+_opkg_back() {
+	mkdir -p /etc/qos-ex 2>/dev/null
+	[ -f "$TMP/.offp" ] && cp "$TMP/.offp" /etc/qos-ex/offload.prev 2>/dev/null
+	[ -f "$TMP/.parts" ] && cp "$TMP/.parts" /etc/qos-ex/pkg-parts 2>/dev/null
+	return 0
+}
+# QoS-Ex had turned offloading off (offload.prev kept): off again.
+_opkg_off() {
+	[ -f "$TMP/.offp" ] && [ -x /usr/sbin/qos-ex.sh ] &&
+		/usr/sbin/qos-ex.sh disable_offload >/dev/null 2>&1 </dev/null 8>&-
+	return 0
+}
 # $1 URL -> $2 file (the feed's versions.txt).
 _fetch() {
 	{ [ -n "$HAVE_WGET" ] && wget -q -T 20 -O "$2" "$1" 2>/dev/null; } ||
@@ -395,19 +450,20 @@ main() {
 		_iref=""; [ -r /etc/qos-ex/installed-ref ] && read -r _iref < /etc/qos-ex/installed-ref
 		# shellcheck disable=SC2086  # one word per package
 		if [ "$ALL" = 1 ]; then
-			# opkg reinstalls by removing first: the removal step takes the
-			# service out, the install puts it back enabled.
+			# opkg reinstalls by removing first (_opkg_swap): the removal
+			# step takes the service out, the install puts it back enabled.
 			_auto=0; _autostart && _auto=1
 			case "$PM" in
-			apk)  _pm_run "reinstalled" fix -r $PKGS ;;
-			opkg) _pm_run "reinstalled" install --force-reinstall $PKGS ;;
-			esac || die "reinstall failed - see the lines above"
+			apk)  _pm_run "reinstalled" fix -r $PKGS || die "reinstall failed - see the lines above" ;;
+			opkg) _opkg_swap "the package" "the feed's build" ;;
+			esac
 			[ "$_auto" = 1 ] || _svc disable
 		elif [ -n "$_iref" ] && [ "$_iref" != "$REF" ]; then
 			# Another branch: its feed's build, older or newer. apk takes it
 			# pinned (name=version: only it moves), then unpinned so later
-			# upgrades follow; opkg cannot go back a version, so it is
-			# removed (settings stay) and installed from the feed.
+			# upgrades follow; opkg cannot go back a version, so the new
+			# build is fetched first, then the old one removed (settings
+			# stay) and the new one installed (_opkg_swap).
 			_fetch "$_feed/versions.txt" "$TMP/versions.txt" ||
 				die "could not read $_feed/versions.txt - nothing changed; try again"
 			case "$PM" in
@@ -422,10 +478,7 @@ main() {
 				_pm_run "following the $REF feed" add $PKGS || die "switch failed - see the lines above" ;;
 			opkg)
 				_auto=0; _autostart && _auto=1
-				_pm_run "removed the $_iref package (settings kept)" remove $PKGS ||
-					die "switch failed - see the lines above"
-				_pm_run "installed from the $REF feed" install qos-ex ||
-					die "install from the $REF feed failed - settings are kept: run sh /root/QoS-Ex-install.sh again"
+				_opkg_swap "the $_iref package" "from the $REF feed"
 				[ "$_auto" = 1 ] || _svc disable ;;
 			esac
 		else
