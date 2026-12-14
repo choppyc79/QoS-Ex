@@ -68,9 +68,12 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Only a complete set: the deploy replaces the whole site, so a feed
+  # whose build failed would vanish from Pages. A failed build leaves the
+  # last site up; push again (or re-run the workflow) to publish.
   publish:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
