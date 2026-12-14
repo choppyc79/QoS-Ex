@@ -356,6 +356,10 @@ ctmark() {
 		[ "$n" = 18 ] && pass "$tb: classify writes through the cm_ chains (the nine marks, IPv4 and IPv6; shaper 3.3.0.3)" || fail "$tb: classify reaches the cm_ chains for $n codepoints (want 18: nine marks, IPv4 and IPv6)"
 		nft list chain inet "$tb" forward 2>/dev/null | grep -q 'iifname != "[^"]*" oifname != "[^"]*" accept' && pass "$tb: routed LAN-to-LAN traffic skips the rules (shaper 3.3.0.3)" || fail "$tb: no LAN-to-LAN skip in its forward chain"
 	fi
+	# Shaper 3.3.0.5: counters only in the nine set_ chains (IPv4 and IPv6).
+	n=$(awk '/^[[:space:]]*chain /{ c = $2 } /counter packets/ && c !~ /^set_/ { k++ } END { print k + 0 }' "$T/ctm")
+	s=$(awk '/^[[:space:]]*chain /{ c = $2 } /counter packets/ && c ~ /^set_/ { k++ } END { print k + 0 }' "$T/ctm")
+	[ "$n" = 0 ] && [ "$s" = 18 ] && pass "$tb: counters only in the set_ chains, 18 (shaper 3.3.0.5)" || fail "$tb: $n counter(s) outside the set_ chains, $s in them (want 0 and 18)"
 	if ls /etc/rc.d/S*mwan3 >/dev/null 2>&1; then
 		info "mwan3 enabled, mmx_mask $(uci -q get mwan3.globals.mmx_mask || echo '0x3F00 (default)')"
 		[ -z "$(st ct_mark_users)" ] && pass "mwan3's mmx_mask is clear of QoS-Ex's bits (0xff0000bf)" || fail "mwan3's mmx_mask overlaps QoS-Ex's bits (ct_mark_users=$(st ct_mark_users))"
