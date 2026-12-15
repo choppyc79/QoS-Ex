@@ -34,7 +34,7 @@ queue, at a glance.
 **Ping Filter → Dashboard** — the server in play with its ping graph,
 how many servers are allowed and blocked, and the mode.
 
-![Ping Filter Dashboard](docs/images/ping-filter-dashboard.png)
+![Ping Filter Dashboard](docs/images/ping-filter-dashboard-1.png)
 
 <details>
 <summary>More screenshots</summary>
@@ -55,11 +55,11 @@ ping; pin it allowed or blocked.
 
 **Live → Flows** — every connection by device, with its class.
 
-![Live Flows](docs/images/live-flows.png)
+![Live Flows](docs/images/live-flows-1.png)
 
 **System → Status** — health checks, the queue and the rules in use.
 
-![System Status](docs/images/system-status.png)
+![System Status](docs/images/system-status-1.png)
 
 </details>
 
