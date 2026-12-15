@@ -24,6 +24,45 @@ Auto Setup.
 - **Web app** — a LuCI app under **Network → QoS-Ex**, or everything over
   SSH.
 
+## Screenshots
+
+**Overview** — the server you're playing, the game's own traffic and its
+queue, at a glance.
+
+![QoS-Ex Overview](docs/images/overview.png)
+
+**Ping Filter → Dashboard** — the server in play with its ping graph,
+how many servers are allowed and blocked, and the mode.
+
+![Ping Filter Dashboard](docs/images/ping-filter-dashboard.png)
+
+<details>
+<summary>More screenshots</summary>
+
+**Ping Filter → Map** — every game server found, allowed (green) or
+blocked (red), around your home.
+
+![Ping Filter Map](docs/images/ping-filter-map.png)
+
+**Ping Filter → Servers** — each server with its location, distance and
+ping; pin it allowed or blocked.
+
+![Ping Filter Servers](docs/images/ping-filter-servers.png)
+
+**Live → Stats** — throughput and queue delay per class, live.
+
+![Live Stats](docs/images/live-stats.png)
+
+**Live → Flows** — every connection by device, with its class.
+
+![Live Flows](docs/images/live-flows.png)
+
+**System → Status** — health checks, the queue and the rules in use.
+
+![System Status](docs/images/system-status.png)
+
+</details>
+
 ## Requirements
 
 - OpenWrt 24.10 or newer (fw4 / nftables): 24.10 with `opkg`, 25.12 with
