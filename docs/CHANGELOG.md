@@ -5,7 +5,20 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.2 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## Ping Filter 2.2.0.2
+
+- Fixed: with Ping Catch, a /24 whose slow servers are inside your radius is no longer blocked as a whole. Before, a new server of that /24 inside the radius lost its first packets and was never timed.
+- Fixed: an address taken off **Always allow** or **Always block** while the lists were being refreshed is no longer put back.
+- Fixed: turning **Telemetry** off, or Ping Filter Lite on, stops a jitter capture that was running.
+- Fixed: the Ping Filter's run folder no longer gains two small files per played server, and its server-name list no longer grows without end (on flash too): names of servers it no longer knows go.
+- Fixed: the game-timing listener no longer restarts when a gaming device's addresses are only listed in another order.
+- Fixed: a slow reading on a server already confirmed over the limit no longer raises the estimates of its /24.
+- Fixed: a start or restart no longer cuts the connections of every blocked server again, those on ignored ports included. Only a server newly blocked is cut.
+- Fixed: after the Ping Filter's table is rebuilt during a match, every other server's verdict is put back at once, not only when each is seen again.
+- Changed: **Always allow** and **Always block** entries stay in force until taken off the list. Before, one left unseen for 30 days dropped out until its server was seen again.
+- Fixed: flow offloading switched on as `yes` or `on` (not only `1`) is now reported.
 
 ## LuCI app 1.5.1.2
 
