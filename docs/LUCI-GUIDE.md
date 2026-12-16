@@ -205,7 +205,12 @@ even while other traffic crosses the line), or a part of the test gets
 almost nothing from it (a download under a fiftieth of the upload too),
 that part runs again from the nearest LibreSpeed server, and the speed rows
 in ③ name it. If that fails too, the reason is shown here: type your line's
-speeds in Mbit and press **Use these speeds**, or try again later.
+speeds in Mbit and press **Confirm speeds**, or try again later.
+
+After a test the boxes hold the measured speeds and step ① stays open: change
+either or both, then press **Confirm speeds** to go on to ②. The line under
+the boxes reads **Auto** (the test's figures are used) or **Manual** (your
+own speeds are used for the directions you changed).
 
 ### ② Devices
 

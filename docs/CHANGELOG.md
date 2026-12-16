@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.3 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.4
+
+- Changed: after Auto Setup's speed test, step ① stays open with the measured speeds in the boxes. Change either or both, then press **Confirm speeds** (was **Use these speeds**) to go on to ② Devices. A line under the boxes says **Auto** while they hold the test's figures and **Manual** once you change one, and the folded step says which was used. Before, ② opened as soon as the test ended.
 
 ## LuCI app 1.5.1.3
 
