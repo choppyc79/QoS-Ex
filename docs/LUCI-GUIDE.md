@@ -41,6 +41,11 @@ of each part is on **System → Maintenance → Versions & updates**.
 Colours follow your LuCI theme: green is on or healthy, red is off or a
 fault, yellow is a warning, and blue is a match being played.
 
+When a newer QoS-Ex is out, a yellow **QoS-Ex update available · Update now**
+line shows at the top of every QoS-Ex page (Maintenance has its own). The
+router checks once an hour while QoS-Ex is open (**System → Maintenance**
+turns this off).
+
 LuCI's own **Status → Overview** page also gets a small QoS-Ex box with the
 release beside its title, the same state and headline figures, and a link to
 Maintenance when an update is available. Its Ping Filter figures refresh
