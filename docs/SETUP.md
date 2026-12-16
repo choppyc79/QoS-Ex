@@ -103,14 +103,15 @@ on the **Set up QoS-Ex** card. Pick one:
    Ping Filter pause while it runs; with two lines it runs over the WAN set in **Setup**). It also
    checks which queue this router can run at your line's speed: CAKE first,
    then HFSC, then HTB, a few seconds each, until one keeps up (up to about
-   20 s more). If the test cannot run, type your line speeds and press
-   **Use these speeds**.
+   20 s more). The boxes then hold the measured speeds: change either if you
+   know better (Manual), or leave them (Auto), and press **Confirm speeds**.
+   If the test cannot run, type your line speeds and press **Confirm speeds**.
    The test runs against Cloudflare. If Cloudflare refuses (it limits how
    many tests one address may run: HTTP 429), cannot be reached, or sends
    almost nothing, that part of the test runs again from the nearest
    LibreSpeed server, and step ③ names it. If that fails too, type your
    speeds or try again later.
-2. Once the line speed is known, go on to **② Devices**. Set your consoles
+2. Once the line speed is confirmed, go on to **② Devices**. Set your consoles
    and gaming PCs to **Gaming** and anything that downloads a lot (a NAS, a
    TV box) to **Low priority**. Consoles are set to Gaming for you from
    their names; check them, then press **Next**.
