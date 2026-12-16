@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Lint: on every push to main or dev and on every pull request into main.
+# Syntax under dash, bash --posix and BusyBox ash, shellcheck (errors
+# only, BusyBox dialect), the LuCI JS and JSON, the LuCI tarball and the
+# SHA256SUMS manifest. No secrets; reads the repo only.
+name: lint
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# shellcheck from its release, pinned by sha256 (Ubuntu's 0.9 has no
+# BusyBox dialect). A new version = a new sum here.
+env:
+  SC_VER: "0.11.0"
+  SC_SHA: "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: tools
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -y -q busybox dash
+          cd "$RUNNER_TEMP"
+          curl -sSfLo sc.tar.xz "https://github.com/koalaman/shellcheck/releases/download/v$SC_VER/shellcheck-v$SC_VER.linux.x86_64.tar.xz"
+          echo "$SC_SHA  sc.tar.xz" | sha256sum -c -
+          tar -xJf sc.tar.xz
+          echo "$RUNNER_TEMP/shellcheck-v$SC_VER" >> "$GITHUB_PATH"
+      - name: scripts
+        run: |
+          set -u
+          S="QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh luci/usr/libexec/rpcd/qos-ex tools/mkluci.sh tools/mkmanifest.sh packaging/build.sh packaging/getsdk.sh packaging/index.sh packaging/qos-ex/files/90-qos-ex packaging/qos-ex/files/99-qos-ex-reinstall"
+          rc=0
+          for f in $S; do
+            [ -f "$f" ] || { echo "::error file=$f::missing"; rc=1; continue; }
+            if grep -q "$(printf '\r')" "$f"; then echo "::error file=$f::CR bytes"; rc=1; fi
+            head -n 5 "$f" | grep -q 'SPDX-License-Identifier: GPL-3.0-or-later' || { echo "::error file=$f::no SPDX header"; rc=1; }
+            dash -n "$f" || { echo "::error file=$f::dash -n"; rc=1; }
+            bash --posix -n "$f" || { echo "::error file=$f::bash --posix -n"; rc=1; }
+            busybox ash -n "$f" || { echo "::error file=$f::busybox ash -n"; rc=1; }
+            # SC3038 (exec -a) and SC3045 (read -t): shellcheck's busybox
+            # dialect still flags them; OpenWrt's BusyBox ash has both.
+            shellcheck -s busybox -S error -e SC3038,SC3045 -f gcc "$f" || rc=1
+          done
+          exit $rc
+      - name: luci
+        run: |
+          set -u
+          rc=0
+          for f in $(find luci -name '*.js' | sort); do
+            node --check "$f" || { echo "::error file=$f::node --check"; rc=1; }
+          done
+          for f in $(find luci -name '*.json' | sort); do
+            node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" || { echo "::error file=$f::not JSON"; rc=1; }
+          done
+          sh tools/mkluci.sh check || rc=1
+          exit $rc
+      - name: manifest
+        run: |
+          set -eu
+          sh tools/mkmanifest.sh
+          git diff --exit-code SHA256SUMS || { echo "::error file=SHA256SUMS::does not match the files - run: sh tools/mkmanifest.sh"; exit 1; }
