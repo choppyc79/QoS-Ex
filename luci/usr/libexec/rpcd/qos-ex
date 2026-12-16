@@ -712,6 +712,9 @@ EOL
 				case "$_ct" in ''|*[!0-9]*) _ct=0 ;; esac
 				_ttl=3600
 				[ -n "$(jsonfilter -i "$_c" -e '@.error' 2>/dev/null)" ] && _ttl=300
+				# A release whose feed was still being built: asked again in
+				# 5 min, not an hour later.
+				[ "$(jsonfilter -i "$_c" -e '@.pend' 2>/dev/null)" = 1 ] && _ttl=300
 				[ "$force" = 1 ] && _ttl=60
 				[ -s "$_c" ] && [ $((_now - _ct)) -lt "$_ttl" ] && _go=0
 				if [ "$_go" = 1 ]; then
@@ -745,8 +748,11 @@ EOL
 				_fp=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-pf" { print $2 }')
 				_fs=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-shaper" { print $2 }')
 				case "$_fl$_fp$_fs" in *[!0-9.r-]*) _fl=""; _fp=""; _fs="" ;; esac
-				printf '{"checked":%s,"ref":"%s","shaper":"%s","pf":"%s","luci":"%s","f_luci":"%s","f_pf":"%s","f_shaper":"%s","error":"%s"}\n' \
-					"$_now" "$_br" "$_s" "$_p" "$_l" "$_fl" "$_fp" "$_fs" "$_e" > "$_c.$$" && mv -f "$_c.$$" "$_c"
+				# The manifest moves at the merge, the feed minutes later.
+				_pd=0
+				[ -n "$_fs" ] && { [ "$_s" != "${_fs%-r*}" ] || [ "$_p" != "${_fp%-r*}" ] || [ "$_l" != "${_fl%-r*}" ]; } && _pd=1
+				printf '{"checked":%s,"ref":"%s","shaper":"%s","pf":"%s","luci":"%s","f_luci":"%s","f_pf":"%s","f_shaper":"%s","pend":%s,"error":"%s"}\n' \
+					"$_now" "$_br" "$_s" "$_p" "$_l" "$_fl" "$_fp" "$_fs" "$_pd" "$_e" > "$_c.$$" && mv -f "$_c.$$" "$_c"
 				fi
 				# Reply = extra keys + the cache object (last result, even when off).
 				_j='{}'; [ -s "$_c" ] && read -r _j < "$_c"
