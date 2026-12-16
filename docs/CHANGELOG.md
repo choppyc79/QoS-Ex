@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.3 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.3
+
+- Fixed: after an update of the app, the Ping Filter's switch, **Restart**, **New game** and **Clear cache** no longer show twice in its tab row under the Footstrap theme. Before, the page kept from before the update put its own set back beside the new one until the page was reloaded.
 
 ## Ping Filter 2.2.0.2
 
