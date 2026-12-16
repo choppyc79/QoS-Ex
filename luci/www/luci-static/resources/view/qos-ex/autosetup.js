@@ -325,7 +325,7 @@ return view.extend({
 		view.s1 = step(1, _('Line speed'), [
 			E('div', { 'class': 'qx-tiles qx-as-tiles' }, [ view.gd.el, view.gu.el, bloatTile ]),
 			view.fitBox, view.progBox, view.lineErr,
-			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or type them:')),
+			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or your own:')),
 				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]) ]);
 		view.devBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Finding devices…')));
 		view.nextBar = next(1, _('Set your consoles and gaming PCs to Gaming, then Next.'));
@@ -443,7 +443,11 @@ return view.extend({
 		function v(k) { return f[k] ? f[k].val : uci.get('qos-ex', k.split('.')[0], k.split('.')[1]); }
 		switch (i) {
 		case 0:
-			if (view.typed) return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('typed in');
+			if (view.typed) {
+				var o = view.own();
+				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' +
+					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in'));
+			}
 			var b = bloat(r);
 			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + (b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
 		case 1:
@@ -514,7 +518,10 @@ return view.extend({
 				tup = QN[r.fit_now] ? _('through %s').format(QN[r.fit_now]) : _('checking…');
 			} else tdn = tup = _('starting…');
 		} else if (view.typed) {
-			dn = view.typed.d; up = view.typed.u; tdn = tup = _('typed in');
+			var o = view.own();
+			dn = view.typed.d; up = view.typed.u;
+			tdn = o.d ? _('typed in') : _('limit: %s').format(AS_LIMIT[r.limit_down] || '?');
+			tup = o.u ? _('typed in') : _('limit: %s').format(AS_LIMIT[r.limit_up] || '?');
 		} else if (r.phase === 'done') {
 			dn = +r.down_kbps || 0; up = +r.up_kbps || 0;
 			tdn = _('limit: %s').format(AS_LIMIT[r.limit_down] || '?');
@@ -523,6 +530,7 @@ return view.extend({
 		// Against the port's speed; without one, against the highest rate
 		// seen, so the arcs still compare the two directions. Empty until the
 		// router check says which (no jump when it lands).
+		if (!s && !view.typed && fresh(r)) view.fillOwn();
 		view.peak = Math.max(view.peak, dn, up);
 		var scale = port || Math.max(view.peak * 1.1, 1000);
 		[ [ view.gd, dn, tdn ], [ view.gu, up, tup ] ].forEach(function(x) {
@@ -602,6 +610,7 @@ return view.extend({
 						view.busy(false);
 						view.res = s;
 						view.typed = null;
+						view.inDn.value = view.inUp.value = '';
 						view.paintLine();
 						view.paintSteps(true);
 						view.refresh();
@@ -641,7 +650,29 @@ return view.extend({
 		});
 	},
 
+	// The speed test's figures in the boxes, as a start for your own
+	// (an empty box only: never over what is being typed).
+	fillOwn: function() {
+		var r = this.res;
+		[ [ this.inDn, r.down_kbps ], [ this.inUp, r.up_kbps ] ].forEach(function(x) {
+			if (x[0].value === '' && +x[1] > 0) x[0].value = String(+(+x[1] / 1000).toFixed(1));
+		});
+	},
+
+	// Which typed speed differs from the fresh test's (a direction left as
+	// measured is not "typed in").
+	own: function() {
+		var t = this.typed || {}, r = fresh(this.res) ? this.res : {};
+		function diff(a, b) { return !(+b > 0) || Math.abs(a - +b) >= 100; }
+		return { d: diff(t.d, r.down_kbps), u: diff(t.u, r.up_kbps) };
+	},
+
+	// Your own speeds win over the test's: an empty box takes the fresh
+	// test's figure for that direction. The queue check still counts.
 	useTyped: function() {
+		var r = fresh(this.res) ? this.res : {};
+		if (this.inDn.value === '' && +r.down_kbps > 0) this.inDn.value = String(+(+r.down_kbps / 1000).toFixed(1));
+		if (this.inUp.value === '' && +r.up_kbps > 0) this.inUp.value = String(+(+r.up_kbps / 1000).toFixed(1));
 		var d = parseFloat(this.inDn.value), u = parseFloat(this.inUp.value);
 		if (!(d >= 0) || !(u >= 0)) {
 			h.notifyErr(_('Type the download and upload speed in Mbit (0 = not shaped)'));
@@ -821,7 +852,7 @@ return view.extend({
 			var kids = keys.length ? [ E('div', { 'class': 'qx-as-sets' }, keys.map(function(k) { return view.fieldRow(f[k]); })) ]
 				: [ E('p', { 'class': 'qos-ex-muted' }, _('Nothing to set here.')) ];
 			// The queue check's own figures under the queue.
-			if (i === 2 && view.res && view.res.phase === 'done' && !view.typed)
+			if (i === 2 && view.res && fresh(view.res))
 				kids.unshift(E('div', { 'class': 'qx-sub qx-as-lead' }, [ fitText(view.res) ]));
 			if (i === 4 && view.steer) kids.push(view.steer);
 			dom.content(view.box[i], kids);

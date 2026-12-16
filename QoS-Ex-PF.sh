@@ -6,7 +6,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.1"
+VERSION="2.2.0.2"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -619,6 +619,8 @@ _pf_ports_norm() {
 
 # MAC -> its current IPv4, from the neighbour table and DHCP leases:
 # PF_MAC_MAP = "mac=ip ...". An unseen MAC is not monitored until it appears.
+# Sorted: the neighbour table lists a device's entries in any order, and
+# the handshake listener starts again when the address list reads otherwise.
 _pf_mac_resolve() {
 	GAMING_MAC=$(echo "$GAMING_MAC" | tr 'A-F' 'a-f')
 	PF_MAC_MAP=$({
@@ -626,7 +628,7 @@ _pf_mac_resolve() {
 		[ -r /tmp/dhcp.leases ] && awk '{ print tolower($2), $3 }' /tmp/dhcp.leases 2>/dev/null
 	} | awk -v want="$GAMING_MAC" '
 		BEGIN { n = split(want, W, " "); for (i = 1; i <= n; i++) M[W[i]] = 1 }
-		($1 in M) && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && !S[$1 " " $2]++ { printf "%s=%s ", $1, $2 }')
+		($1 in M) && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && !S[$1 " " $2]++ { print $1 "=" $2 }' | sort | tr '\n' ' ')
 }
 
 pf_is_private_ip() {
@@ -687,6 +689,7 @@ _pf_purge_ip_runtime() {
 		"$PF_RUN_DIR/stats-$1" "$PF_TELE_ACC_PREFIX$1" "$PF_RUN_DIR/.play-$1" \
 		"$PF_RUN_DIR/.ipr-$1" \
 		"$PF_RUN_DIR/.rtry-$1" "$PF_RUN_DIR/.trttsil-$1" \
+		"$PF_RUN_DIR/.trtt-$1" "$PF_RUN_DIR/.trttrun-$1" \
 		"$PF_RUN_DIR/.sus-$1" "$PF_RUN_DIR/.fage-$1" 2>/dev/null
 }
 
@@ -843,7 +846,9 @@ _pf_reading() {
 	_pf_sus "$1" "$ms" "$3" "$6" || return 1
 	[ "$_S_MS" -gt 0 ] 2>/dev/null && ms=$_S_MS
 	_pf_fold "$PF_C_PING" "$PF_C_SRC" "$PF_C_LOSS" "$ms" "$3" "$4" "$6" "$1" || return 1
-	_pf_prefix_learn "$1" "$ms" "$PF_C_LAT" "$PF_C_LON" "$PF_C_CO" "$PF_C_CI"
+	# The figure the row kept: confirmed over, a higher reading counts the
+	# connect but the row keeps its lower figure.
+	_pf_prefix_learn "$1" "$_F_MS" "$PF_C_LAT" "$PF_C_LON" "$PF_C_CO" "$PF_C_CI"
 	PF_HSN=$_F_N
 	_pf_verdict "$1" "$_F_MS" "$_F_SRC" "$5"
 }
@@ -1620,8 +1625,9 @@ _pf_legacy_cleanup() {
 # Flow offloading on (software or hardware): established flows skip the
 # forward hook, and with it discovery, the activity counters and liveness.
 _pf_offload_on() {
-	[ "$(uci -q get firewall.@defaults[0].flow_offloading)" = 1 ] \
-		|| [ "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" = 1 ]
+	case "$(uci -q get firewall.@defaults[0].flow_offloading)" in 1|yes|on|true|enabled) return 0 ;; esac
+	case "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" in 1|yes|on|true|enabled) return 0 ;; esac
+	return 1
 }
 
 # The UDP dports PF watches: 1024 and up, less the ignore list.
@@ -1791,6 +1797,7 @@ pf_table_install() {
 		return 1
 	fi
 	rm -f "$tmp" "$PF_NFT_ERR" 2>/dev/null
+	: > "$PF_RUN_DIR/.rebuilt" 2>/dev/null
 	pf_seed_gaming_set
 	_pf_keep_played
 	return 0
@@ -1895,26 +1902,27 @@ pf_ct_kill() {
 	return 0
 }
 
-# Kernel timeout into $_t: perm 1 = pin (30 d); 2 = MEASURED allow, kept as
+# Kernel timeout into $_t: perm 1 = pin (none: it stays until taken off
+# its list; with 30 d it fell out of the set unless re-graded); 2 = MEASURED allow, kept as
 # long as its row (row_ttl) so a known-good server passes hold at once
 # (pf_cache_age_out evicts it with the row); else set_timeout. Only allows
 # get 2.
 _pf_tmo() {
 	case "$1" in
-		1) _t=30d ;;
+		1) _t="" ;;
 		2) _t="${PF_ROW_TTL:-604800}s" ;;
 		*) _t="${PF_SET_TIMEOUT:-43200}s" ;;
 	esac
 }
 _pf_emit_add() {
 	local _t; _pf_tmo "$3"
-	echo "add element $PF_FW_TABLE $1 { $2 timeout $_t }"
+	echo "add element $PF_FW_TABLE $1 { $2${_t:+ timeout $_t} }"
 }
 
 # Rebuild BOTH verdict sets in ONE nft transaction (one `nft -f` = one
 # commit): rules never see a half-built set. Never flush and re-add as
 # separate commands. A failure leaves the sets as they were.
-#   $1  file of "ip<TAB>perm" lines for @ping_allowed  (perm=1 -> timeout 30d)
+#   $1  file of "ip<TAB>perm" lines for @ping_allowed  (perm=1 -> no timeout)
 #   $2  file of "ip<TAB>perm" lines for @ping_blocked
 pf_apply_sets_atomic() {
 	local allow_f="$1" block_f="$2"
@@ -1924,6 +1932,10 @@ pf_apply_sets_atomic() {
 	# What was blocked before this rebuild: only a NEW block cuts a flow.
 	local prev_blk="$PF_RUN_DIR/.prevblk.$$"
 	pf_block_ips 2>/dev/null > "$prev_blk" || : > "$prev_blk"
+	# A new table (a start, a rebuild) has empty sets: what was blocked then
+	# is the last rebuild's list (.lastblk, tmpfs: gone at boot), or every
+	# start cut each blocked server's flows again, ignored ports included.
+	[ -s "$prev_blk" ] || { [ -f "$PF_RUN_DIR/.lastblk" ] && cp "$PF_RUN_DIR/.lastblk" "$prev_blk" 2>/dev/null; }
 	nft list set $PF_FW_TABLE $PF_SET_NAME6 >/dev/null 2>&1 && have6=1
 	{
 		echo "flush set $PF_FW_TABLE $PF_ALLOWED_SET_NAME"
@@ -1956,6 +1968,8 @@ pf_apply_sets_atomic() {
 	fi
 	rm -f "$script" 2>/dev/null
 	PF_PUTS=""; _pf_setgen_bump
+	rm -f "$PF_RUN_DIR/.rebuilt" 2>/dev/null
+	if [ -f "$block_f" ]; then cut -f1 "$block_f" > "$PF_RUN_DIR/.lastblk" 2>/dev/null; else : > "$PF_RUN_DIR/.lastblk"; fi
 	if [ -f "$block_f" ]; then
 		while IFS='	' read -r ip perm; do
 			[ -z "$ip" ] && continue
@@ -1974,9 +1988,15 @@ pf_apply_sets_atomic() {
 pf_sets_self_heal() {
 	[ -s "$PF_SERVERS_TSV" ] || return 0
 	local a b m=0 _HOLD
-	a=$(pf_allow_ips 2>/dev/null | head -1)
-	b=$(pf_block_ips 2>/dev/null | head -1)
-	{ [ -n "$a" ] || [ -n "$b" ]; } && return 0
+	# A table rebuilt with nothing re-graded since (.rebuilt, cleared by
+	# the next set rebuild) is healed whatever its sets hold: a played
+	# server is put back at once (_pf_keep_played), and the test below
+	# then read the sets as filled.
+	if [ ! -f "$PF_RUN_DIR/.rebuilt" ]; then
+		a=$(pf_allow_ips 2>/dev/null | head -1)
+		b=$(pf_block_ips 2>/dev/null | head -1)
+		{ [ -n "$a" ] || [ -n "$b" ]; } && return 0
+	fi
 	_pf_catch_on && _pf_hold_on && [ "$_HOLD" = first ] && m=1
 	awk -F'\t' -v m="$m" -v t="${PF_TRYING:-0}" '($2=="allowed"&&$3+0>0&&(!m||$4=="icmp"||$4=="real"))||($2=="blocked"&&t!=1)||$2=="whitelist"||$2=="blacklist"{f=1;exit} END{exit f?0:1}' \
 		"$PF_SERVERS_TSV" 2>/dev/null || return 0
@@ -2084,8 +2104,8 @@ _pf_set_put() {
 		c="${c:+$c; }add element $PF_FW_TABLE $s { $ip }; delete element $PF_FW_TABLE $s { $ip }"
 	done
 	case "$kind" in
-		allow) c="$c; add element $PF_FW_TABLE $a { $ip timeout $_t }" ;;
-		block) c="$c; add element $PF_FW_TABLE $b { $ip timeout $_t }" ;;
+		allow) c="$c; add element $PF_FW_TABLE $a { $ip${_t:+ timeout $_t} }" ;;
+		block) c="$c; add element $PF_FW_TABLE $b { $ip${_t:+ timeout $_t} }" ;;
 	esac
 	nft "$c" 2>/dev/null
 	case "$kind" in
@@ -3061,7 +3081,23 @@ pf_cache_age_out() {
 	_pf_evict "$expired"
 
 	pf_geo_cache_prune
+	_pf_owner_prune
 	pf_prefix_prune
+}
+
+# The network owners of addresses the list or the location cache still
+# hold; the rest go (the file grew a line per named server, on flash too).
+_pf_owner_prune() {
+	[ -s "$PF_OWNER_TSV" ] || return 0
+	local tmp="$PF_OWNER_TSV.prune" _lk f=""
+	[ -s "$PF_SERVERS_TSV" ] && f=$PF_SERVERS_TSV
+	[ -s "$PF_GEO_CACHE" ] && f="$f $PF_GEO_CACHE"
+	_pf_side_lock
+	# shellcheck disable=SC2086
+	awk -F'\t' -v of="$PF_OWNER_TSV" 'FILENAME != of { K[$1] = 1; next } $1 in K' $f "$PF_OWNER_TSV" \
+		> "$tmp" 2>/dev/null && mv "$tmp" "$PF_OWNER_TSV" 2>/dev/null
+	rm -f "$tmp" 2>/dev/null
+	_pf_side_unlock
 }
 
 pf_prefix_prune() {
@@ -3841,7 +3877,8 @@ pf_sessions_json() {
 pf_tele_sweep() {
 	# Finalize sessions whose flow has been idle >= PF_TELE_FINALIZE. Runs
 	# every scan tick (active and idle) so a quit game is graded promptly.
-	[ "${PF_TELEMETRY:-1}" = "1" ] || return 0
+	# Telemetry off (or Lite): a jitter tap left from before goes.
+	[ "${PF_TELEMETRY:-1}" = "1" ] || { _pf_tap_stop_all; return 0; }
 	local f ip last now; now=$(date +%s)
 	_pf_tap_sweep "$now"
 	for f in "$PF_TELE_ACC_PREFIX"*; do
@@ -4186,7 +4223,9 @@ _pf_ir_fill() {
 #     or under the limit allows, over it blocks; no figure: allowed until
 #     graded;
 #   - distance (the radius): inside allowed, located outside blocked; not
-#     located: held until it is, or, when no location can come
+#     located: blocked until it is (the full hold keeps it out from its
+#     first packet anyway; located inside, it is let in), or, when no
+#     location can come
 #     (_pf_geo_gone), its own reading against the radius in ms (the link's
 #     km -> ms model, _pf_geo_est);
 #   - distance + Ping Catch (the radius lets servers in, the catch adds
@@ -4429,19 +4468,26 @@ _pf_pin_areas() {
 # are rewritten only when the result changed ($PF_RUN_DIR/.auto24 = what is
 # in the kernel).
 _pf_auto_nets() {
-	local f="$PF_RUN_DIR/.auto24" new="" old="" ok="" bad="" n _LIM
+	local f="$PF_RUN_DIR/.auto24" new="" old="" ok="" bad="" n _LIM ins
 	if [ "${PF_PING_CATCH:-0}" -gt 0 ] 2>/dev/null && [ "${PF_AUTO_PIN:-0}" -gt 0 ] 2>/dev/null \
 	   && [ -s "$PF_SERVERS_TSV" ]; then
 		_pf_lim
+		# A server inside the radius is let in whatever its ping, so it is no
+		# evidence against its /24: counted over, a new server of that /24
+		# inside the radius lost its first packets to @auto_bad and was
+		# never timed. " ip ip ... ": the rows inside (_pf_ir_fill).
+		_PF_IRM=""; _pf_ir_fill "$PF_SERVERS_TSV"
+		# shellcheck disable=SC2086
+		ins=$(printf '%s\n' $_PF_IRM | awk -F'|' '$4 == "0" { printf " %s", $1 } END { print " " }')
 		# "o:a.b.c.0/24 b:d.e.f.0/24 ...", sorted: the same /24s always read
 		# the same, whatever order the rows are in.
-		new=$(awk -F'\t' -v m="$PF_AUTO_PIN" -v cl="|$PF_COUNTRIES|" -v lim="$_LIM" -v t="${PF_TRYING:-0}" '
+		new=$(awk -F'\t' -v m="$PF_AUTO_PIN" -v cl="|$PF_COUNTRIES|" -v lim="$_LIM" -v t="${PF_TRYING:-0}" -v ins="$ins" '
 			($2 == "allowed" || $2 == "blocked") && ($4 == "icmp" || $4 == "real") && $3 + 0 > 0 \
 			    && $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
 				p = $1; sub(/\.[0-9]+$/, "", p)
 				if (cl != "||" && $7 != "" && !index(cl, "|" $7 "|")) O[p]++
 				else if ($3 + 0 <= lim + 0) U[p]++
-				else if ($4 == "real" && $12 + 0 >= 2) O[p]++
+				else if ($4 == "real" && $12 + 0 >= 2 && !index(ins, " " $1 " ")) O[p]++
 			}
 			END {
 				for (p in U) if (!(p in O) || U[p] > O[p]) print "o:" p ".0/24"
@@ -4548,7 +4594,7 @@ pf_scan_once() {
 		pf_seed_gaming_set 2>/dev/null
 		pf_sets_self_heal
 	fi
-	[ "${PF_TELEMETRY:-1}" = "1" ] && pf_tele_sweep
+	pf_tele_sweep
 
 	_pf_rtt_ingest
 	_pf_hs_ingest
@@ -4901,8 +4947,9 @@ pf_reclassify_locked() {
 			fi
 			# Distance mode: a row with no measurement shows the distance
 			# ESTIMATE. A measured value is NEVER overwritten by arithmetic, in
-			# any mode. The radius verdict reads lat / lon, not the ping column,
-			# so this changes what is shown and stored, not what is enforced.
+			# any mode. The radius reads lat / lon, not the ping column; with
+			# Ping Catch the estimate also decides a server outside the
+			# radius with no ping of its own.
 			if [ "${PF_BLOCK_MODE:-ping}" = "distance" ] \
 			   && [ -n "$PF_HOME_LAT" ] && [ -n "$PF_HOME_LON" ] && _pf_geo_known "$lat" "$lon"; then
 				if _pf_src_measured "$src" && [ "$ping" -gt 0 ] 2>/dev/null; then
@@ -5451,7 +5498,7 @@ pf_daemon_loop() {
 				while [ "$_slept" -lt "$PF_IDLE_INTERVAL" ]; do
 					sleep "${PF_IDLE_POLL:-2}"
 					_slept=$((_slept + ${PF_IDLE_POLL:-2}))
-					[ "${PF_TELEMETRY:-1}" = "1" ] && pf_tele_sweep
+					pf_tele_sweep
 					# Table counters; the conntrack table only when missing.
 					state=$(pf_activity_tick)
 					PF_CT_FRESH=0
@@ -6117,10 +6164,20 @@ pf_refresh_lists() {
 			fi
 		fi
 
-		local listed_state
-		case " $PF_WHITELIST " in
-			*" $ip "*) listed_state="whitelist"; pf_allow_add "$ip" 1 ;;
-			*)         listed_state="blacklist"; pf_block_add "$ip" 1 ;;
+		# The lists again, as they are now: the ping and the lookup above take
+		# seconds, and an address taken off a list meanwhile must not be
+		# pinned again from the copy read before them.
+		local listed_state="" _lw
+		_lw=" $(uci -q get "$UCI_CFG.pingfilter.whitelist" 2>/dev/null) "
+		case "$_lw" in *" $ip "*) listed_state=whitelist ;; esac
+		if [ -z "$listed_state" ]; then
+			_lw=" $(uci -q get "$UCI_CFG.pingfilter.blacklist" 2>/dev/null) "
+			case "$_lw" in *" $ip "*) listed_state=blacklist ;; esac
+		fi
+		case "$listed_state" in
+			whitelist) pf_allow_add "$ip" 1 ;;
+			blacklist) pf_block_add "$ip" 1 ;;
+			*) continue ;;
 		esac
 		# Same evidence rule: update a row that exists; create one only from a
 		# real reading, never from an estimate.
