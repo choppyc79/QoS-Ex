@@ -703,16 +703,16 @@ return baseclass.extend({
 	},
 	// The "update available" note over a page's controls (row: pageHead's
 	// row), from the router's cached automatic check: off or nothing newer
-	// draws nothing. Overview and Maintenance show their own. Asked by each
-	// page as it renders: a theme that swaps pages without a page load
-	// (footstrap) loads this module once.
+	// draws nothing. Every QoS-Ex page but Maintenance (it shows its own),
+	// the Overview included. Asked by each page as it renders: a theme that
+	// swaps pages without a page load (footstrap) loads this module once.
 	updNote: function(row) {
-		var p = (L.env && L.env.dispatchpath) || [], last = p[p.length - 1];
-		if (last === 'qos-ex' || last === 'overview' || last === 'maintenance') return;
+		var p = (L.env && L.env.dispatchpath) || [];
+		if (p[p.length - 1] === 'maintenance') return;
 		this.updAvail().then(function(newer) {
 			if (!newer.length) return;
 			var el = E('div', { 'class': 'qos-ex-upd-banner' }, [ '⬆ ', _('QoS-Ex update available'), ' · ',
-				E('a', { 'href': L.url('admin', 'network', 'qos-ex', 'system', 'maintenance') }, _('Update') + ' →') ]);
+				E('a', { 'href': L.url('admin', 'network', 'qos-ex', 'system', 'maintenance') }, _('Update now') + ' →') ]);
 			// The row is on the page once the view has rendered (10 s cap).
 			var n = 0;
 			(function put() {

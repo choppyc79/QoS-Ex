@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.0 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.1 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.1
+
+- Fixed: the **QoS-Ex update available** line now shows on the Overview too, at the top of the page, with a link to **Update now**. Before, the Overview only said so in its last card, at the bottom.
+- Fixed: a check made while a new release was still being built is made again 5 minutes later, not an hour later, so the update shows sooner.
 
 ## LuCI app 1.5.1.0 and shaper 3.3.0.7
 
