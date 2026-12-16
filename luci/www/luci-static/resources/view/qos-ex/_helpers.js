@@ -1621,6 +1621,11 @@ return baseclass.extend({
 			E('span', { 'class': 'qos-ex-hdr-title' }, [ 'QoS', E('span', { 'class': 'qx-acc' }, '-Ex'), rel, page ]),
 			pills, ver ]);
 		bar.qosExPage = page;
+		// The page's one live banner. A copy of this code loaded later in
+		// the same page (Footstrap keeps the page across an update of the
+		// app) builds its own: the older one and its tab-row controls then
+		// stand down (tabCtlPlace), or both sets showed.
+		window.qxBar = bar;
 		// Slots after the state pills: the tab's own (kind) and the view's.
 		bar.qosExInfo = E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.qosExView = E('span', { 'class': 'qos-ex-hdr-pills' });
@@ -1681,6 +1686,7 @@ return baseclass.extend({
 		if (host && window.MutationObserver) {
 			var mo = new MutationObserver(function() {
 				if (bar.isConnected) return;
+				if (window.qxBar !== bar) { mo.disconnect(); return; }
 				var p = (L.env && L.env.dispatchpath) || [];
 				if (p[2] === 'qos-ex' && place()) return;
 				mo.disconnect();
@@ -1792,6 +1798,11 @@ return baseclass.extend({
 		if (!menu || ctl.mo || !window.MutationObserver) return;
 		ctl.mo = new MutationObserver(function() {
 			var p = (L.env && L.env.dispatchpath) || [];
+			if (window.qxBar && window.qxBar !== bar) {
+				ctl.mo.disconnect(); ctl.mo = null;
+				if (ctl.li.parentNode) ctl.li.parentNode.removeChild(ctl.li);
+				return;
+			}
 			if (bar.qxTabCur === ctl && p[2] === 'qos-ex' && p[3] === ctl.sub) put();
 			else if (ctl.li.parentNode) ctl.li.parentNode.removeChild(ctl.li);
 		});
