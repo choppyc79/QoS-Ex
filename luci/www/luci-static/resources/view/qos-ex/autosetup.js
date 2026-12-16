@@ -320,13 +320,17 @@ return view.extend({
 		// the handler settles, which is when the test starts, not when it ends.
 		view.btnTest = E('button', { 'class': 'btn cbi-button cbi-button-action',
 			'click': function() { view.runTest(false); } }, _('Run speed test'));
-		view.btnUse = E('button', { 'class': 'btn cbi-button',
-			'click': ui.createHandlerFn(view, function() { return view.useTyped(); }) }, _('Use these speeds'));
+		// Confirm: step 1 is done only on this press, after a test too, so
+		// both measured speeds can be changed first.
+		view.btnUse = E('button', { 'class': 'btn cbi-button cbi-button-action',
+			'click': ui.createHandlerFn(view, function() { return view.useTyped(); }) }, _('Confirm speeds'));
+		view.srcNote = E('div', { 'class': 'qx-sub qx-as-lead' });
+		[ view.inDn, view.inUp ].forEach(function(b) { b.addEventListener('input', function() { view.paintSrc(); }); });
 		view.s1 = step(1, _('Line speed'), [
 			E('div', { 'class': 'qx-tiles qx-as-tiles' }, [ view.gd.el, view.gu.el, bloatTile ]),
 			view.fitBox, view.progBox, view.lineErr,
 			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or your own:')),
-				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]) ]);
+				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]), view.srcNote ]);
 		view.devBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Finding devices…')));
 		view.nextBar = next(1, _('Set your consoles and gaming PCs to Gaming, then Next.'));
 		view.s2 = step(2, _('Devices'), [
@@ -414,7 +418,7 @@ return view.extend({
 	paintSteps: function(scroll) {
 		var view = this, was = view.reached || 0, cards = view.cards;
 		var list = view.pfm ? [ 4, 5 ] : [ 0, 1, 2, 3, 4, 5 ];
-		var done = [ fresh(view.res) || !!view.typed, !!view.nexted[1], !!view.nexted[2], !!view.nexted[3], !!view.nexted[4], false ];
+		var done = [ !!view.nexted[0], !!view.nexted[1], !!view.nexted[2], !!view.nexted[3], !!view.nexted[4], false ];
 		var cur = 5;
 		list.some(function(i) { if (!done[i]) { cur = i; return true; } return false; });
 		// The settings steps wait for the line speed and the devices.
@@ -445,11 +449,12 @@ return view.extend({
 		case 0:
 			if (view.typed) {
 				var o = view.own();
-				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' +
-					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in'));
+				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('manual') + ' (' +
+					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')';
 			}
 			var b = bloat(r);
-			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + (b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
+			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + ' · ' + _('auto (speed test)') +
+				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
 		case 1:
 			var n = { gaming: 0, lowprio: 0 };
 			Object.keys(view.pick || {}).forEach(function(m) { if (n[view.pick[m]] != null) n[view.pick[m]]++; });
@@ -531,6 +536,7 @@ return view.extend({
 		// seen, so the arcs still compare the two directions. Empty until the
 		// router check says which (no jump when it lands).
 		if (!s && !view.typed && fresh(r)) view.fillOwn();
+		view.paintSrc();
 		view.peak = Math.max(view.peak, dn, up);
 		var scale = port || Math.max(view.peak * 1.1, 1000);
 		[ [ view.gd, dn, tdn ], [ view.gu, up, tup ] ].forEach(function(x) {
@@ -610,6 +616,7 @@ return view.extend({
 						view.busy(false);
 						view.res = s;
 						view.typed = null;
+						view.nexted[0] = false;
 						view.inDn.value = view.inUp.value = '';
 						view.paintLine();
 						view.paintSteps(true);
@@ -659,6 +666,18 @@ return view.extend({
 		});
 	},
 
+	// Under the boxes: Auto while they hold the fresh test's figures,
+	// Manual once either differs (or with no test), nothing while empty.
+	paintSrc: function() {
+		var r = fresh(this.res) ? this.res : {}, d = parseFloat(this.inDn.value), u = parseFloat(this.inUp.value), t;
+		function same(a, b) { return +b > 0 && Math.abs(Math.round(a * 1000) - +b) < 100; }
+		if (this.inDn.value === '' && this.inUp.value === '') t = '';
+		else if ((this.inDn.value === '' || same(d, r.down_kbps)) && (this.inUp.value === '' || same(u, r.up_kbps)))
+			t = _('Auto: the speed test\'s figures. Change either to use your own, then Confirm speeds.');
+		else t = _('Manual: your own speeds. Confirm speeds to use them.');
+		h.setText(this.srcNote, t);
+	},
+
 	// Which typed speed differs from the fresh test's (a direction left as
 	// measured is not "typed in").
 	own: function() {
@@ -681,6 +700,10 @@ return view.extend({
 		// Both 0, as on Setup: the Ping Filter only.
 		if (d === 0 && u === 0) return this.pfOnly();
 		this.typed = { d: Math.round(d * 1000), u: Math.round(u * 1000) };
+		// Both as measured: Auto, the test's own result is sent, not speeds.
+		var o = this.own();
+		if (!o.d && !o.u) this.typed = null;
+		this.nexted[0] = true;
 		dom.content(this.lineErr, []);
 		this.paintLine();
 		this.paintSteps(true);
