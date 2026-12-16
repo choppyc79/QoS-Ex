@@ -182,9 +182,9 @@ margin.
 
 | Queue | Choose it when |
 |---|---|
-| **CAKE** | You want the least to tune: one queue that also shares the line fairly between your devices. The default with Manual setup, and Auto Setup's pick whenever its queue check finds this router keeps up with CAKE at your line's speed. |
-| **HFSC** | You want the most control: six classes, with a real-time Gaming class that is always served first. Lighter on the CPU than CAKE. Auto Setup's pick when CAKE does not keep up and HFSC does. |
-| **HTB** | You want the same six classes on the least CPU. Auto Setup's pick when neither CAKE nor HFSC keeps up. |
+| **CAKE** | You want the least to tune: one queue that also shares the line fairly between your devices. The default with Manual setup, and Auto Setup's pick when its queue check finds CAKE holds your line's shaped rate here, or within 10% of the queue that holds the most. |
+| **HFSC** | You want the most control: six classes, with a real-time Gaming class that is always served first. Lighter on the CPU than CAKE. Auto Setup's pick when it holds more of your line than CAKE. |
+| **HTB** | You want the same six classes on the least CPU. Auto Setup's pick when it holds more of your line than CAKE and HFSC. |
 
 Auto Setup's queue check runs with its speed test. Without one (no speed test
 in the last hour, or a check that could not run or measured nothing because
@@ -439,7 +439,10 @@ qos-ex.sh enable
 `apply` with no arguments is `apply all`: every suggestion except packet
 steering (`apply steering` applies that one). `dev=<MAC>` (gaming) and
 `low=<MAC>` (low priority) can be repeated; with only `dev=` / `low=` and
-no `all`, only the devices change. `apply` does not switch QoS-Ex on: that
+no `all`, only the devices change. `key=value` sets a value of your own in
+place of the suggestion, for example `settings.qdisc=hfsc` or
+`hfsc.game_qdisc=pfifo` (a value the shaper does not take there is logged
+and skipped). `apply` does not switch QoS-Ex on: that
 is `qos-ex.sh enable`. `apply` takes suggestions under an hour old and
 not while a speed test runs: run `suggest` again first. `qos-ex.sh autosetup
 undo` puts back what the last apply changed, shaping on or off as it was.
@@ -624,8 +627,10 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `fallback_list` | `https://librespeed.org/backend-servers/servers.php` | LibreSpeed's server list: the nearest server that sends 1 MB without redirecting is used |
 | `fallback_url` | (not set) | One LibreSpeed server to use instead of the list: the folder that holds `garbage.php` and `empty.php`, for example `http://speedtest.example.net/backend` |
 | `cpu_busy_pct` | `90` | A core this busy in the test means the router, not the line, set the speed. Auto Setup then says the line may be faster and asks for its speeds; with no queue check it also suggests a queue one step lighter than the rating's (CAKE → HFSC, HFSC → HTB); the rule set stays the rating's |
-| `fit_check` | `1` | The queue check with the speed test: the download again through CAKE, then HFSC, then HTB, at the shaped rate, until one keeps up. `0` = off (the queue is then picked by the rating) |
-| `fit_sirq_pct` | `80` | A queue keeps up when no core reaches this % of packet work (softirq) and no packet is dropped before it (10–100). Speeds typed in are judged by scaling the check's figures to them; when no queue keeps up, HTB is suggested with the rates cut to what it shaped |
+| `fit_check` | `1` | The queue check with the speed test: the download, then the upload, again through CAKE, HFSC and HTB, each at the shaped rate. `0` = off (the queue is then picked by the rating) |
+| `fit_min_pct` | `97` | A queue keeps up when it carries at least this % of the rate it was set to (50–100; the rest is overhead and measuring) |
+| `fit_sirq_pct` | `80` | … and no core reaches this % of packet work (softirq), and no packet is dropped before it (10–100). Speeds typed in are judged by scaling the check's figures to them |
+| `fit_cake_margin` | `10` | The queue that holds the most of the line is suggested, and CAKE when it holds within this % of that one; the rates are cut to what the suggested queue holds. `0` = CAKE only when it holds the most |
 | `low_ram_mb` | `128` | At or under this RAM the router is low-spec (as with one core or a MIPS CPU): HTB with sfq leaves, the Simple rule set, the download shaped on the LAN device (when it is the only one), a 2 s Live refresh, Ping Filter Lite and a shorter server list are suggested |
 | `small_flash_mb` | `16` | At or under this writable flash, fewer saves of the server list are suggested |
 | `high_cores` / `high_mhz` / `high_ram_mb` | `4` / `1500` / `1024` | At or over all three (or any x86 router) the router is high-end; between low and high it is mid-range. The figures are the router's own: a router sold with 1 GB reports a little under 1024 MB, and a CPU that reports no speed counts as 0, so both are mid-range |

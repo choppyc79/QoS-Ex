@@ -5,7 +5,14 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.0.9 · Ping Filter 2.2.0.1 · shaper 3.3.0.6**
+Current: **LuCI app 1.5.1.0 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.0 and shaper 3.3.0.7
+
+- Fixed: Auto Setup's queue check judges a queue by what it carried. A queue keeps up only when it carries 97% of the rate it was set to (`autosetup.fit_min_pct`, new), as well as no core at the packet-work limit and nothing dropped. Before, a queue passed once half its rate arrived, so CAKE was suggested on a fast line where it carried only three quarters of the rate it was set to.
+- Changed: the queue check runs CAKE, HFSC and HTB every time, on the upload as well as the download. Auto Setup suggests the queue that holds the most of the line, and CAKE when it is within 10% of that one (`autosetup.fit_cake_margin`, new); the rates are cut to what the suggested queue holds. The speed test takes about 40 s longer.
+- Changed: Auto Setup is six steps: Line speed, Devices, Shaper, Rules, This router, Review and apply. A finished step folds to its title and a summary, and opens again with a click. Each setting opens on Auto Setup's suggestion and can be changed there (queue, with what each holds here; speeds; Headroom; leaf and Gaming class queues; where the download is shaped; link layer and overhead; TCP MSS clamp on a slow upload; rule set; Live refresh; Ping Filter sizing). Nothing is saved until **Apply**.
+- Added: `qos-ex.sh autosetup apply` takes `key=value` for a value of your own; a value the shaper does not take there is logged and skipped.
 
 ## LuCI app 1.5.0.9
 

@@ -25,14 +25,18 @@ function asKv(out) {
 	});
 	return o;
 }
-// suggest: "set|key|current|suggested|why", "keep|key|current|why" (the queue
-// and rule set when they stay), "note|text" and "pfonly|text" (the Ping
-// Filter only, offered instead) lines.
+// suggest: "set|key|current|suggested|why", "keep|key|current|why" (shown
+// to change, staying as they are), "alt|key|current|suggested|why" (what to
+// pick should another queue be picked here), "note|text", "pfonly|text"
+// (the Ping Filter only, offered instead) and "fitq|queue|down held|up
+// held|down needed|up needed" (the queue check, kbps shaped) lines.
 function asSuggestions(out) {
-	var r = { set: [], keep: [], note: [], pfonly: '' };
+	var r = { set: [], keep: [], alt: [], note: [], pfonly: '', fitq: {} };
 	String(out || '').split(/\n/).forEach(function(l) {
 		var f = l.split('|');
 		if (f[0] === 'set' && f.length >= 5) r.set.push({ key: f[1], cur: f[2], val: f[3], why: f.slice(4).join('|') });
+		else if (f[0] === 'alt' && f.length >= 5) r.alt.push({ key: f[1], cur: f[2], val: f[3], why: f.slice(4).join('|') });
+		else if (f[0] === 'fitq' && f.length >= 6) r.fitq[f[1]] = { hd: +f[2] || 0, hu: +f[3] || 0, nd: +f[4] || 0, nu: +f[5] || 0 };
 		else if (f[0] === 'keep' && f.length >= 4) r.keep.push({ key: f[1], cur: f[2], val: f[2], why: f.slice(3).join('|'), keep: true });
 		else if (f[0] === 'note' && f[1]) r.note.push(f.slice(1).join('|'));
 		else if (f[0] === 'pfonly' && f[1]) r.pfonly = f.slice(1).join('|');
@@ -45,6 +49,9 @@ var AS_NAMES = {
 	'settings.wan': _('WAN device'),
 	'settings.download_kbps': _('Download (line speed)'),
 	'settings.upload_kbps': _('Upload (line speed)'),
+	'settings.bw_headroom': _('Headroom'),
+	'hfsc.game_qdisc': _('Gaming class queue (HFSC / HTB)'),
+	'settings.mss': _('TCP MSS clamp'),
 	'settings.linklayer': _('Link layer'),
 	'settings.overhead': _('Overhead'),
 	'settings.qdisc': _('Queue'),
@@ -58,13 +65,37 @@ var AS_NAMES = {
 	'pingfilter.persist_interval': _('Save the server list'),
 	'network.packet_steering': _('Packet steering')
 };
-// The rows by what they set up; a key no group names goes last.
-var AS_GROUPS = [
-	[ _('Line'), [ 'settings.wan', 'settings.download_kbps', 'settings.upload_kbps', 'settings.linklayer', 'settings.overhead' ] ],
-	[ _('Queue and rules'), [ 'settings.qdisc', 'hfsc.default_qdisc', 'settings.nft_mode', 'settings.download_on', 'settings.lan' ] ],
-	[ _('This router'), [ 'settings.live_refresh' ] ],
-	[ _('Ping Filter, if you use it'), [ 'pingfilter.lite', 'pingfilter.max_servers', 'pingfilter.persist_interval' ] ]
-];
+// The steps: 1 Line speed, 2 Devices, then the settings by what they set
+// up (3 Shaper, 4 Rules, 5 This router: any key not named), 6 Review.
+var STEP_KEYS = [ null, null,
+	[ 'settings.qdisc', 'settings.download_kbps', 'settings.upload_kbps', 'settings.bw_headroom', 'hfsc.default_qdisc',
+		'hfsc.game_qdisc', 'settings.download_on', 'settings.lan', 'settings.linklayer', 'settings.overhead', 'settings.mss' ],
+	[ 'settings.nft_mode' ],
+	[ 'settings.wan', 'settings.live_refresh', 'pingfilter.lite', 'pingfilter.max_servers', 'pingfilter.persist_interval' ] ];
+// What a field can be set to; a key with neither is shown only.
+var CHOICES = {
+	'settings.qdisc': [ 'cake', 'hfsc', 'htb' ],
+	'settings.nft_mode': [ 'adaptive', 'simple', 'advanced' ],
+	'settings.bw_headroom': [ '100', '95', '90', '85', '80', '75', '70' ],
+	'hfsc.default_qdisc': [ 'fq_codel', 'sfq' ],
+	'hfsc.game_qdisc': [ 'sfq', 'fq_codel', 'pfifo', 'bfifo' ],
+	'settings.download_on': [ 'wan', 'lan' ],
+	'settings.linklayer': [ 'ethernet', 'atm' ],
+	'settings.mss': [ 'auto', 'off' ],
+	'settings.live_refresh': [ '1', '2', '5', '10' ],
+	'pingfilter.lite': [ '0', '1' ],
+	'pingfilter.persist_interval': [ '3600', '21600', '43200', '86400' ]
+};
+// A number typed in: Mbit (sent as kbps), or a plain number in a range.
+var INPUT = { 'settings.download_kbps': 'mbit', 'settings.upload_kbps': 'mbit',
+	'settings.overhead': [ 0, 256 ], 'pingfilter.max_servers': [ 50, 2000 ] };
+// Shown to change, not suggested: no "suggested" mark.
+var NOSUG = { 'settings.bw_headroom': true, 'hfsc.game_qdisc': true };
+var RULES_WHY = {
+	adaptive: _('Decides once per connection: the default, light on the CPU.'),
+	simple: _('One class per connection (SimpleHFSCgamerscript): the lightest.'),
+	advanced: _('Decides per packet: the most detail, the most CPU.')
+};
 var AS_LIMIT = { line: _('the line'), port: _('the WAN port'), router: _('the router\'s CPU') };
 var TIER = { low: _('low-spec'), mid: _('mid-range'), high: _('high-end') };
 var QN = { cake: 'CAKE', hfsc: 'HFSC', htb: 'HTB' };
@@ -88,6 +119,9 @@ function shown(key, v) {
 	case 'settings.download_kbps':
 	case 'settings.upload_kbps': return v === '0' ? _('not shaped') : mbit(v);
 	case 'settings.qdisc': return String(h.qdiscDisplay(v)).toUpperCase();
+	case 'settings.bw_headroom': return v === '100' ? _('100% (off)') : v + '%';
+	case 'settings.linklayer': return v === 'atm' ? _('ATM (ADSL)') : _('Ethernet');
+	case 'settings.mss': return v === 'off' ? _('off') : _('auto');
 	case 'settings.nft_mode': return h.nftModeDisplay(v);
 	case 'settings.overhead': return v + ' ' + _('bytes');
 	case 'settings.download_on': return v === 'lan' ? _('the LAN device') : _('the IFB off the WAN');
@@ -125,19 +159,33 @@ function coreNames(pr) {
 	}).filter(Boolean);
 	return n.length ? n.join(' + ') : (pr.cpu_model || '');
 }
-// The speed test's queue check: what each queue it tried did at the shaped
-// download rate (fit_<queue> = pass|fail,kbps,busiest core %,dropped,ping).
+// The speed test's queue check: what each queue carried of the rate it was
+// set to, each way (fit_ / fitu_<queue> = pass|fail,kbps,busiest core
+// %,dropped,ping; fit_rate / fitu_rate = the rate set). Kept up: a pass
+// that carried fit_min_pct of the rate (an older shaper passed at half).
 function fitText(r) {
-	var out = [];
+	var out = [], mn = +uci.get('qos-ex', 'autosetup', 'fit_min_pct') || 97;
 	[ 'cake', 'hfsc', 'htb' ].forEach(function(q) {
-		var f = String(r['fit_' + q] || '').split(',');
-		if (f[0] !== 'pass' && f[0] !== 'fail') return;
-		var x = [ _('busiest core') + ' ' + f[2] + '%' ];
-		if (+f[3]) x.push(_('%s dropped').format(f[3]));
-		if (f[4]) x.push(_('ping %s ms').format(f[4]));
-		out.push((f[0] === 'pass' ? _('%s kept up') : _('%s did not keep up')).format(QN[q]) + ' (' + x.join(', ') + ')');
+		var x = [];
+		[ [ 'fit_', '↓' ], [ 'fitu_', '↑' ] ].forEach(function(d) {
+			var f = String(r[d[0] + q] || '').split(','), rt = +r[d[0] + 'rate'];
+			if ((f[0] !== 'pass' && f[0] !== 'fail') || !rt) return;
+			var ok = f[0] === 'pass' && +f[1] * 100 >= rt * mn;
+			x.push(d[1] + ' ' + _('%d of %d').format(Math.floor(+f[1] / 1000), Math.floor(rt / 1000)) +
+				' (' + (ok ? _('kept up') : _('short')) + ')');
+		});
+		if (x.length) out.push(QN[q] + ' ' + x.join(' '));
 	});
-	return out.length ? _('Queue check at %s:').format(mbit(r.fit_rate)) + ' ' + out.join(' · ') : '';
+	return out.length ? _('Queue check, Mbit carried of the rate set:') + ' ' + out.join(' · ') : '';
+}
+// The queues' names in the Queue field, with what each holds here (fitq).
+function qdiscLabel(fq, q) {
+	var x = fq && fq[q];
+	if (!x) return QN[q];
+	var t = [];
+	if (x.nd) t.push('↓ ' + Math.floor(x.hd / 1000));
+	if (x.nu) t.push('↑ ' + Math.floor(x.hu / 1000));
+	return QN[q] + ' — ' + _('holds %s Mbit').format(t.join(' '));
 }
 
 return view.extend({
@@ -212,13 +260,33 @@ return view.extend({
 				rtile('mem', _('Memory')), rtile('wan', _('WAN')) ]),
 			view.rtWarn ]);
 
-		// ---- The steps: line speed, devices, settings. --------------------
+		// ---- The steps: line speed, devices, shaper, rules, this router,
+		// review. A step done folds to its header and a summary; a click on
+		// the header opens it again (or folds it).
+		view.nexted = [];
+		view.unfold = {};
 		function step(n, title, kids) {
 			var num = E('span', { 'class': 'qx-as-n' }, String(n));
-			var card = E('div', { 'class': 'cbi-section qos-ex-card qx-as-step' },
-				[ E('h3', { 'class': 'qos-ex-card-title' }, [ num, title ]) ].concat(kids));
+			var sum = E('span', { 'class': 'qx-as-sum qos-ex-muted' });
+			var hd = E('h3', { 'class': 'qos-ex-card-title qx-as-hd', 'click': function() {
+				if (!card.classList.contains('done')) return;
+				view.unfold[n - 1] = !view.unfold[n - 1];
+				view.paintSteps();
+			} }, [ num, E('span', { 'class': 'qx-as-title' }, title), sum, E('span', { 'class': 'qx-as-chev' }) ]);
+			var card = E('div', { 'class': 'cbi-section qos-ex-card qx-as-step' }, [ hd, E('div', { 'class': 'qx-as-body' }, kids) ]);
 			card.qxNum = num;
+			card.qxSum = sum;
 			return card;
+		}
+		// Next under a step: it is done, the next one opens.
+		function next(i, text) {
+			return E('div', { 'class': 'qx-as-next' }, [
+				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': function() {
+					view.nexted[i] = true;
+					view.unfold = {};
+					view.paintSteps(true);
+				} }, _('Next')),
+				text ? E('span', { 'class': 'qx-sub' }, text) : '' ]);
 		}
 		// Download / Upload: the Overview's arc gauges, against the WAN port's
 		// speed. Bufferbloat: the idle and the loaded ping, graded.
@@ -260,21 +328,28 @@ return view.extend({
 			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or type them:')),
 				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]) ]);
 		view.devBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Finding devices…')));
-		view.nextBar = E('div', { 'class': 'qx-as-next' }, [
-			E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': function() {
-				view.devNext = true;
-				view.paintSteps(true);
-			} }, _('Next')),
-			E('span', { 'class': 'qx-sub' }, _('Set your consoles and gaming PCs to Gaming, then Next.')) ]);
+		view.nextBar = next(1, _('Set your consoles and gaming PCs to Gaming, then Next.'));
 		view.s2 = step(2, _('Devices'), [
 			E('div', { 'class': 'qx-sub qx-as-lead' }, _('Gaming gets the fastest queue; Low priority gives way to the rest.')),
 			view.devBox, view.nextBar ]);
-		view.sgBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Working out the settings…')));
-		view.s3 = step(3, _('Settings to apply'), [ view.sgBox ]);
+		// Steps 3-5: the settings, each opening on what Auto Setup suggests
+		// for this router, any of them can be changed; 6: what changes.
+		function wait() { return E('p', { 'class': 'qos-ex-muted' }, _('Working out the settings…')); }
+		view.box = [ null, null, E('div', {}, wait()), E('div', {}, wait()), E('div', {}, wait()) ];
+		view.s3 = step(3, _('Shaper'), [ E('div', { 'class': 'qx-sub qx-as-lead' },
+			_('Auto Setup\'s pick for this router and line is marked; change any you like.')), view.box[2],
+			next(2) ]);
+		view.s4 = step(4, _('Rules'), [ E('div', { 'class': 'qx-sub qx-as-lead' },
+			_('How traffic is sorted into classes. Gaming devices go first in every rule set.')), view.box[3], next(3) ]);
+		view.s5Next = next(4);
+		view.s5 = step(5, _('This router'), [ view.box[4], view.s5Next ]);
+		view.sgBox = E('div', {}, wait());
+		view.s6 = step(6, _('Review and apply'), [ view.sgBox ]);
+		view.cards = [ view.s1, view.s2, view.s3, view.s4, view.s5, view.s6 ];
 		function link(label, fn) {
 			return E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); fn(); } }, label);
 		}
-		view.steps = E('div', { 'style': 'display:none' }, [ view.s1, view.s2, view.s3,
+		view.steps = E('div', { 'style': 'display:none' }, [ view.s1, view.s2, view.s3, view.s4, view.s5, view.s6,
 			E('div', { 'class': 'qx-as-alt qos-ex-muted' }, [ _('Not now?') + ' ', link(mTitle, view.manual), ' · ',
 				link(_('Restore a settings file…'), function() { h.cfgRestore(); }) ]) ]);
 
@@ -306,6 +381,7 @@ return view.extend({
 	pfOnly: function() {
 		this.pfm = true;
 		this.typed = { d: 0, u: 0 };
+		this.nexted = []; this.unfold = {};
 		dom.content(this.lineErr, []);
 		dom.content(this.sgBox, E('p', { 'class': 'qos-ex-muted' }, _('Working out the settings…')));
 		this.open();
@@ -317,6 +393,7 @@ return view.extend({
 		this.pfm = false;
 		this.typed = null;
 		this.reached = 0;
+		this.nexted = []; this.unfold = {};
 		dom.content(this.sgBox, E('p', { 'class': 'qos-ex-muted' }, _('Working out the settings…')));
 		this.paintLine();
 		if (fresh(this.res)) {
@@ -328,34 +405,63 @@ return view.extend({
 	},
 
 	// One step at a time: the devices show once the line speed is known (a
-	// fresh test, or speeds typed in), the settings once the devices are
-	// done (Next). A step once shown stays, so an earlier one can still be
-	// changed; scroll: the step that just appeared scrolls into view. The
-	// numbers: done green (✓), the one to do now in the accent.
+	// fresh test, or speeds typed in), each step after once Next is pressed
+	// under the one before. A step once shown stays; one done folds to its
+	// header and a summary (a click on the header opens it), and the step
+	// to do now opens and scrolls into view. The numbers: done green (✓),
+	// the one to do now in the accent. The Ping Filter only: This router
+	// and Review alone, numbered 1 and 2.
 	paintSteps: function(scroll) {
-		var view = this, was = view.reached || 0;
-		// The Ping Filter only: the settings step alone, numbered 1.
-		if (view.pfm) {
-			view.s1.style.display = view.s2.style.display = 'none';
-			view.s3.style.display = '';
-			view.s3.classList.add('cur');
-			view.s3.qxNum.className = 'qx-as-n cur';
-			h.setText(view.s3.qxNum, '1');
-			view.nextBar.style.display = 'none';
-			return;
-		}
-		var done = [ fresh(view.res) || !!view.typed, !!view.devNext, false ];
-		view.reached = Math.max(was, done[0] ? (done[1] ? 2 : 1) : 0);
-		var cards = [ view.s1, view.s2, view.s3 ], cur = done.indexOf(false);
+		var view = this, was = view.reached || 0, cards = view.cards;
+		var list = view.pfm ? [ 4, 5 ] : [ 0, 1, 2, 3, 4, 5 ];
+		var done = [ fresh(view.res) || !!view.typed, !!view.nexted[1], !!view.nexted[2], !!view.nexted[3], !!view.nexted[4], false ];
+		var cur = 5;
+		list.some(function(i) { if (!done[i]) { cur = i; return true; } return false; });
+		// The settings steps wait for the line speed and the devices.
+		if (!view.pfm && !done[0]) cur = 0;
+		view.reached = Math.max(was, cur);
 		cards.forEach(function(c, i) {
-			c.style.display = i <= view.reached ? '' : 'none';
+			var at = list.indexOf(i), shownNow = at >= 0 && (view.pfm || i <= view.reached);
+			c.style.display = shownNow ? '' : 'none';
+			if (!shownNow) return;
+			var d = done[i] && i !== cur;
 			c.classList.toggle('cur', i === cur);
-			c.qxNum.className = 'qx-as-n' + (done[i] ? ' done' : i === cur ? ' cur' : '');
-			h.setText(c.qxNum, done[i] ? '✓' : String(i + 1));
+			c.classList.toggle('done', d);
+			c.classList.toggle('fold', d && !view.unfold[i]);
+			c.qxNum.className = 'qx-as-n' + (d ? ' done' : i === cur ? ' cur' : '');
+			h.setText(c.qxNum, d ? '✓' : String(at + 1));
+			h.setText(c.qxSum, d ? view.summary(i) : '');
 		});
-		view.nextBar.style.display = view.devNext ? 'none' : '';
+		view.nextBar.style.display = view.nexted[1] ? 'none' : '';
 		if (scroll && view.reached > was && cards[view.reached].scrollIntoView)
 			cards[view.reached].scrollIntoView({ behavior: 'smooth', block: 'start' });
+	},
+
+	// The line a folded step shows beside its title.
+	summary: function(i) {
+		var view = this, f = view.fields || {}, r = view.res;
+		function v(k) { return f[k] ? f[k].val : uci.get('qos-ex', k.split('.')[0], k.split('.')[1]); }
+		switch (i) {
+		case 0:
+			if (view.typed) return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('typed in');
+			var b = bloat(r);
+			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + (b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
+		case 1:
+			var n = { gaming: 0, lowprio: 0 };
+			Object.keys(view.pick || {}).forEach(function(m) { if (n[view.pick[m]] != null) n[view.pick[m]]++; });
+			return _('%d gaming · %d low priority').format(n.gaming, n.lowprio);
+		case 2:
+			var hr = +v('settings.bw_headroom') || 90, t = [];
+			if (+v('settings.download_kbps')) t.push('↓ ' + mbit(+v('settings.download_kbps') * hr / 100));
+			if (+v('settings.upload_kbps')) t.push('↑ ' + mbit(+v('settings.upload_kbps') * hr / 100));
+			return shown('settings.qdisc', v('settings.qdisc')) + (t.length ? ' · ' + _('shaped at %s').format(t.join(' ')) : '');
+		case 3:
+			return shown('settings.nft_mode', v('settings.nft_mode'));
+		case 4:
+			var c = view.changes(4).length;
+			return c ? _('%d to change').format(c) : _('nothing to change');
+		}
+		return '';
 	},
 
 	paintRouter: function() {
@@ -401,6 +507,11 @@ return view.extend({
 			} else if (r.phase === 'up') {
 				dn = +r.down_kbps || 0; up = +r.now_kbps || 0;
 				tdn = _('limit: %s').format(AS_LIMIT[r.limit_down] || '?'); tup = _('testing…');
+			} else if (r.phase === 'fitu') {
+				// The upload again, through the queue being checked.
+				dn = +r.down_kbps || 0; up = +r.now_kbps || 0;
+				tdn = _('limit: %s').format(AS_LIMIT[r.limit_down] || '?');
+				tup = QN[r.fit_now] ? _('through %s').format(QN[r.fit_now]) : _('checking…');
 			} else tdn = tup = _('starting…');
 		} else if (view.typed) {
 			dn = view.typed.d; up = view.typed.u; tdn = tup = _('typed in');
@@ -431,18 +542,19 @@ return view.extend({
 	},
 
 	// One bar for the whole test: start (shaping stopped, idle ping) to
-	// 8%, download to 45%, the queue check (up to three queues, a third
-	// each) to 65%, upload to 100%.
+	// 6%, download to 22%, its queue check (three queues, a third each) to
+	// 53%, upload to 69%, its queue check to 100%.
 	paintProg: function(s) {
 		var ph = s.phase, p = +s.progress || 0, pct, txt, P = this.prog;
 		var qi = { cake: 0, hfsc: 1, htb: 2 }[s.fit_now];
-		if (ph === 'down')    { pct = 8 + p * 0.37; txt = _('Testing download'); }
-		else if (ph === 'fit') {
-			pct = 45 + ((qi || 0) * 100 + p) / 3 * 0.2;
-			txt = qi != null ? _('Checking whether %s keeps up at %s').format(QN[s.fit_now], mbit(s.fit_rate))
-				: _('Checking which queue keeps up');
+		if (ph === 'down')    { pct = 6 + p * 0.16; txt = _('Testing download'); }
+		else if (ph === 'fit' || ph === 'fitu') {
+			var u = ph === 'fitu';
+			pct = (u ? 69 : 22) + ((qi || 0) * 100 + p) / 3 * 0.31;
+			txt = qi != null ? (u ? _('Checking whether %s keeps up with the upload at %s') : _('Checking whether %s keeps up with the download at %s'))
+				.format(QN[s.fit_now], mbit(u ? s.fitu_rate : s.fit_rate)) : _('Checking which queue keeps up');
 		}
-		else if (ph === 'up') { pct = 65 + p * 0.35; txt = _('Testing upload'); }
+		else if (ph === 'up') { pct = 53 + p * 0.16; txt = _('Testing upload'); }
 		else                  { pct = 3; txt = _('Starting: pausing shaping and the Ping Filter, measuring the idle ping…'); }
 		pct = Math.min(100, Math.round(pct));
 		h.setText(P.txt, txt);
@@ -513,8 +625,9 @@ return view.extend({
 		var view = this;
 		var secs = +uci.get('qos-ex', 'autosetup', 'test_secs') || 10;
 		var mb = +uci.get('qos-ex', 'autosetup', 'test_mb') || 1500;
-		// The queue check: up to three more downloads of half the time each.
-		var fit = uci.get('qos-ex', 'autosetup', 'fit_check') !== '0' ? 3 * (Math.max(5, Math.floor((secs + 1) / 2)) + 2) : 0;
+		// The queue check: three more downloads and three more uploads of half
+		// the time each.
+		var fit = uci.get('qos-ex', 'autosetup', 'fit_check') !== '0' ? 6 * (Math.max(5, Math.floor((secs + 1) / 2)) + 2) : 0;
 		if (!noAsk && !confirm(_('Run a speed test now?') + '\n\n' +
 			_('Up to about %d s, up to %d MB each way. Shaping and the Ping Filter pause while it runs.').format(2 * secs + 10 + fit, mb))) return;
 		// Off from the click: follow() keeps it off until the test ends.
@@ -561,9 +674,11 @@ return view.extend({
 				return asKv(p.output);
 			})).then(function(pr) {
 				view.pr = pr;
+				view.setFields();
+				view.paintSteer();
 				view.paintRouter();
 				view.paintLine();
-				view.paintSugg();
+				view.paintFields();
 				view.paintSteps();
 			});
 		});
@@ -610,50 +725,122 @@ return view.extend({
 		});
 	},
 
-	// The suggestions, grouped: a change has a tick box (a click anywhere on
-	// its row ticks it); the settings that stay, with why, are folded.
-	paintSugg: function() {
-		var view = this, sg = view.sg;
-		if (!sg) return;
-		var main = sg.set.filter(function(s) { return s.key !== AS_STEER; });
-		var steer = sg.set.filter(function(s) { return s.key === AS_STEER; })[0];
-		var boxes = [], kids = [];
-		function row(s) {
-			var cb = '';
-			if (!s.keep) {
-				cb = E('input', { 'type': 'checkbox', 'checked': '', 'aria-label': AS_NAMES[s.key] || s.key });
-				cb.qosExKey = s.key;
-				boxes.push(cb);
-			}
-			var el = E('div', { 'class': 'qx-as-set' + (s.keep ? ' keep' : '') }, [
-				E('span', {}, [ cb ]),
-				E('span', { 'class': 'qx-as-what' }, [ E('b', {}, [ AS_NAMES[s.key] || s.key ]), E('span', { 'class': 'qx-sub' }, [ s.why ]) ]),
-				E('span', { 'class': 'qx-as-val' }, s.keep ? [ shown(s.key, s.val) ] : [
-					E('span', { 'class': 'qos-ex-muted' }, [ shown(s.key, s.cur) ]), ' → ', E('strong', {}, [ shown(s.key, s.val) ]) ]) ]);
-			if (cb) el.addEventListener('click', function(ev) { if (ev.target !== cb) cb.checked = !cb.checked; });
-			return el;
-		}
-		var named = {};
-		AS_GROUPS.forEach(function(g) {
-			g[1].forEach(function(k) { named[k] = true; });
-			var rows = main.filter(function(s) { return g[1].indexOf(s.key) >= 0; });
-			if (rows.length) kids.push(E('div', { 'class': 'qx-label qx-as-grp' }, g[0]),
-				E('div', { 'class': 'qx-as-sets' }, rows.map(row)));
+	// The fields of steps 3-5, from the suggestions: each opens on Auto
+	// Setup's value (set, alt) or the one in force (keep). Packet steering is
+	// not one: a network setting, turned on by its own button.
+	setFields: function() {
+		var view = this, sg = view.sg, f = {};
+		[ [ sg.set, 'set' ], [ sg.alt, 'alt' ], [ sg.keep, 'keep' ] ].forEach(function(x) {
+			x[0].forEach(function(s) {
+				if (s.key === AS_STEER || f[s.key]) return;
+				f[s.key] = { key: s.key, cur: s.cur, sug: s.val, val: s.val, why: s.why, type: x[1] };
+			});
 		});
-		var rest = main.filter(function(s) { return !named[s.key]; });
-		if (rest.length) kids.push(E('div', { 'class': 'qx-as-sets' }, rest.map(row)));
-		if (!main.length) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Nothing needs to change.')));
-		if (sg.keep.length)
-			kids.push(E('details', { 'class': 'qx-as-keep' }, [ E('summary', {}, _('Settings that stay (%d)').format(sg.keep.length)),
-				E('div', { 'class': 'qx-as-sets' }, sg.keep.map(row)) ]));
-		// Packet steering is a network setting: applied on its own.
-		view.btnSteer = steer ? E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
-			if (!confirm(_('Turn packet steering on? No network restart is needed.'))) return;
-			return view.act('steering', _('Packet steering'), function() { ui.hideModal(); view.refresh(); });
-		}) }, _('Turn on')) : null;
-		if (steer) kids.push(E('div', { 'class': 'qx-as-steer' }, [
-			E('span', {}, [ _('Packet steering') + ': ' + shown(AS_STEER, steer.cur) + ' → ' + shown(AS_STEER, steer.val) + ' (' + steer.why + ')' ]),
-			view.btnSteer ]));
+		view.fields = f;
+	},
+	// A field shown now: the HFSC / HTB queues only with HFSC or HTB picked,
+	// the LAN device only with the download shaped on it.
+	shownField: function(k) {
+		var f = this.fields || {};
+		if (!f[k]) return false;
+		function v(x, d) { return f[x] ? f[x].val : (uci.get('qos-ex', x.split('.')[0], x.split('.')[1]) || d); }
+		if ((k === 'hfsc.default_qdisc' || k === 'hfsc.game_qdisc') && v('settings.qdisc', 'cake') === 'cake') return false;
+		if (k === 'settings.lan' && v('settings.download_on', 'wan') !== 'lan') return false;
+		return true;
+	},
+	// The step (2-4) a key is shown in: any key not named, This router; the
+	// Ping Filter only: everything there.
+	stepOf: function(k) {
+		if (this.pfm) return 4;
+		for (var i = 2; i <= 3; i++) if (STEP_KEYS[i].indexOf(k) >= 0) return i;
+		return 4;
+	},
+	// The fields shown that change a setting (step i, or all with none).
+	changes: function(i) {
+		var view = this, f = view.fields || {};
+		return Object.keys(f).filter(function(k) {
+			return view.shownField(k) && (i == null || view.stepOf(k) === i) && f[k].val !== f[k].cur;
+		}).map(function(k) { return f[k]; });
+	},
+
+	// One field: its name, why, and what it is now when that changes; a list
+	// or a number to change it, Auto Setup's pick marked.
+	fieldRow: function(fd) {
+		var view = this, k = fd.key, ctl, ch = CHOICES[k], inp = INPUT[k];
+		// The Ping Filter only: both rates stay 0, shown only.
+		if (view.pfm && inp === 'mbit') inp = null;
+		var mark = !NOSUG[k] && fd.type !== 'keep' || k === 'settings.qdisc' || k === 'settings.nft_mode';
+		function label(v) {
+			var t = k === 'settings.qdisc' ? qdiscLabel(view.sg.fitq, v) : shown(k, v);
+			return t + (mark && v === fd.sug ? ' · ' + _('suggested') : '');
+		}
+		function changed() { view.paintFields(); view.paintSteps(); }
+		if (ch) {
+			var vals = ch.slice();
+			[ fd.val, fd.cur ].forEach(function(v) { if (v != null && v !== '' && vals.indexOf(v) < 0) vals.push(v); });
+			ctl = E('select', { 'class': 'cbi-input-select', 'aria-label': AS_NAMES[k] || k },
+				vals.map(function(v) { return E('option', { 'value': v }, [ label(v) ]); }));
+			ctl.value = fd.val;
+			ctl.addEventListener('change', function() { fd.val = ctl.value; changed(); });
+		} else if (inp) {
+			var mb = inp === 'mbit';
+			ctl = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'min': mb ? '0' : String(inp[0]),
+				'max': mb ? '' : String(inp[1]), 'step': mb ? '0.1' : '1', 'aria-label': AS_NAMES[k] || k });
+			ctl.value = mb ? String(+(+fd.val / 1000).toFixed(1)) : fd.val;
+			ctl.addEventListener('change', function() {
+				var n = parseFloat(ctl.value);
+				if (!(n >= 0) || (!mb && (n < inp[0] || n > inp[1]))) {
+					ctl.value = mb ? String(+(+fd.val / 1000).toFixed(1)) : fd.val;
+					return;
+				}
+				fd.val = String(mb ? Math.round(n * 1000) : Math.round(n));
+				changed();
+			});
+			if (mb) ctl = E('span', { 'class': 'qx-as-unit' }, [ ctl, ' Mbit' ]);
+		} else {
+			ctl = E('strong', {}, [ shown(k, fd.val) ]);
+		}
+		var sub = [ E('span', { 'class': 'qx-sub' }, [ k === 'settings.nft_mode' && RULES_WHY[fd.val] ? RULES_WHY[fd.val] : fd.why ]) ];
+		if (fd.val !== fd.cur)
+			sub.push(E('span', { 'class': 'qx-sub qx-as-now' }, [ _('Now: %s').format(shown(k, fd.cur)) ]));
+		if (mark && fd.val !== fd.sug)
+			sub.push(E('span', { 'class': 'qx-sub qx-as-now' }, [ _('Suggested: %s').format(shown(k, fd.sug)) ]));
+		return E('div', { 'class': 'qx-as-fld' + (fd.val !== fd.cur ? ' chg' : '') }, [
+			E('span', { 'class': 'qx-as-what' }, [ E('b', {}, [ AS_NAMES[k] || k ]) ].concat(sub)),
+			E('span', { 'class': 'qx-as-ctl' }, [ ctl ]) ]);
+	},
+
+	// Steps 3-5 and the review: drawn again whenever a field changes.
+	paintFields: function() {
+		var view = this, f = view.fields;
+		if (!f) return;
+		[ 2, 3, 4 ].forEach(function(i) {
+			var keys = (view.pfm ? Object.keys(f) : (STEP_KEYS[i] || []).concat(i === 4 ? Object.keys(f).filter(function(k) {
+				return STEP_KEYS[2].indexOf(k) < 0 && STEP_KEYS[3].indexOf(k) < 0 && STEP_KEYS[4].indexOf(k) < 0;
+			}) : [])).filter(function(k) { return view.stepOf(k) === i && view.shownField(k); });
+			var kids = keys.length ? [ E('div', { 'class': 'qx-as-sets' }, keys.map(function(k) { return view.fieldRow(f[k]); })) ]
+				: [ E('p', { 'class': 'qos-ex-muted' }, _('Nothing to set here.')) ];
+			// The queue check's own figures under the queue.
+			if (i === 2 && view.res && view.res.phase === 'done' && !view.typed)
+				kids.unshift(E('div', { 'class': 'qx-sub qx-as-lead' }, [ fitText(view.res) ]));
+			if (i === 4 && view.steer) kids.push(view.steer);
+			dom.content(view.box[i], kids);
+		});
+		view.paintReview();
+	},
+
+	// Step 6: what changes, the notes, Apply.
+	paintReview: function() {
+		var view = this, sg = view.sg, kids = [], ch = view.changes();
+		if (ch.length)
+			kids.push(E('div', { 'class': 'qx-as-sets' }, ch.map(function(fd) {
+				return E('div', { 'class': 'qx-as-fld' }, [ E('span', { 'class': 'qx-as-what' }, [ E('b', {}, [ AS_NAMES[fd.key] || fd.key ]) ]),
+					E('span', { 'class': 'qx-as-val' }, [ E('span', { 'class': 'qos-ex-muted' }, [ shown(fd.key, fd.cur) ]), ' → ',
+						E('strong', {}, [ shown(fd.key, fd.val) ]) ]) ]);
+			})));
+		else kids.push(E('p', { 'class': 'qos-ex-muted' }, _('No setting changes.')));
+		if (!view.pfm && view.pick)
+			kids.push(E('p', { 'class': 'qx-sub' }, [ _('Devices') + ': ' + view.summary(1) ]));
 		if (sg.note.length)
 			kids.push(E('ul', { 'class': 'qos-ex-muted qx-as-notes' }, sg.note.map(function(n) { return E('li', {}, [ n ]); })));
 		// The speed test found the Ping Filter only may be all this line needs.
@@ -662,14 +849,12 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button', 'click': ui.createHandlerFn(view, function() { return view.pfOnly(); }) },
 					_('Use Ping Filter only')) ]));
 		// Nothing to change still completes the setup (and turns the shaper on).
-		var label = main.length ? (view.running ? _('Apply') : _('Apply and start'))
+		var label = ch.length ? (view.running ? _('Apply') : _('Apply and start'))
 			: (view.running ? _('Finish') : _('Finish and start'));
 		view.applyErr = E('div', { 'class': 'qos-ex-err qx-as-err' });
 		view.btnApply = E('button', { 'class': 'btn cbi-button cbi-button-apply', 'click': ui.createHandlerFn(view, function() {
-			var keys = boxes.filter(function(b) { return b.checked; }).map(function(b) { return b.qosExKey; });
-			var x = view.extra();
+			var x = view.extra(), pf = view.pfm, keys = view.applyKeys();
 			// The Ping Filter only goes on to the Ping Filter's own setup card.
-			var pf = view.pfm;
 			return view.act((keys.length ? keys.join(' ') : 'none') + (x ? ' ' + x : ''), _('Auto Setup'),
 				function() { h.menuGo(pf ? [ 'pingfilter', 'dashboard' ] : [ 'overview' ]); });
 		}) }, label);
@@ -680,6 +865,32 @@ return view.extend({
 		// Drawn while a test runs (the page was reloaded): not until it ends.
 		[ view.btnApply, view.btnSteer ].forEach(function(b) { if (b) b.disabled = !!view.following; });
 		dom.content(view.sgBox, kids);
+	},
+
+	// What apply writes: a suggestion kept as it is, by its key (the router
+	// writes its own value); a value picked here, as key=value (checked by
+	// the router). Fields not shown are left out.
+	applyKeys: function() {
+		var view = this, f = view.fields || {}, out = [];
+		Object.keys(f).forEach(function(k) {
+			var fd = f[k];
+			if (!view.shownField(k)) return;
+			if (fd.type === 'set' && fd.val === fd.sug) out.push(k);
+			else if (fd.val !== fd.cur) out.push(k + '=' + fd.val);
+		});
+		return out;
+	},
+
+	// Packet steering is a network setting: applied on its own (This router).
+	paintSteer: function() {
+		var view = this, steer = view.sg.set.filter(function(s) { return s.key === AS_STEER; })[0];
+		view.btnSteer = steer ? E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
+			if (!confirm(_('Turn packet steering on? No network restart is needed.'))) return;
+			return view.act('steering', _('Packet steering'), function() { ui.hideModal(); view.refresh(); });
+		}) }, _('Turn on')) : null;
+		view.steer = steer ? E('div', { 'class': 'qx-as-steer' }, [
+			E('span', {}, [ _('Packet steering') + ': ' + shown(AS_STEER, steer.cur) + ' → ' + shown(AS_STEER, steer.val) + ' (' + steer.why + ')' ]),
+			view.btnSteer ]) : null;
 	},
 
 	// The devices LuCI knows (DHCP leases, neighbours) and the ones already

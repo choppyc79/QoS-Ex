@@ -194,6 +194,8 @@ config autosetup 'autosetup'
 	option cake_max_mbit '500'
 	option fit_check '1'
 	option fit_sirq_pct '80'
+	option fit_min_pct '97'
+	option fit_cake_margin '10'
 	option bloat_ok_ms '5'
 	option fallback '1'
 	option fallback_list 'https://librespeed.org/backend-servers/servers.php'
@@ -1477,8 +1479,9 @@ AS_LOCK="/var/run/qos-ex-autosetup.lock"
 AS_RT=900
 AS_BAK="/etc/qos-ex/autosetup.bak"         # the config before the last apply
 AS_STEER_BAK="/etc/qos-ex/autosetup.steering"
-# The only keys apply writes: rpcd passes the user's choice through.
-AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.qdisc settings.nft_mode settings.linklayer settings.overhead settings.download_on settings.lan settings.live_refresh hfsc.default_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
+# The only keys apply writes: rpcd passes the user's choice through. Those
+# _as_ok names also take a value of the user's (key=value).
+AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.bw_headroom settings.qdisc settings.nft_mode settings.linklayer settings.overhead settings.download_on settings.lan settings.mss settings.live_refresh hfsc.default_qdisc hfsc.game_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
 # Left blank by Reset to defaults until Auto Setup picks them (apply) or
 # Manual setup takes the defaults (skip); the top-up skips them meanwhile.
 AS_BLANK="settings.wan settings.download_kbps settings.upload_kbps settings.qdisc settings.nft_mode settings.linklayer settings.overhead pingfilter.lite"
@@ -1847,7 +1850,9 @@ _as_save() {
 		"limit_down=$AS_LD" "limit_up=$AS_LU" "fit_rate=$AS_FR" "fit_now=$AS_FN" \
 		"fail_down=$AS_FD" "fail_up=$AS_FU" "fails_down=${AS_FCD:-0}" "fails_up=${AS_FCU:-0}" \
 		"src_down=$AS_SDN" "src_up=$AS_SUP" "ls_server=$AS_LSN" \
-		"fit_cake=$AS_FCAKE" "fit_hfsc=$AS_FHFSC" "fit_htb=$AS_FHTB" "streams=$AS_STREAMS" "secs=$AS_SECS" \
+		"fit_cake=$AS_FCAKE" "fit_hfsc=$AS_FHFSC" "fit_htb=$AS_FHTB" \
+		"fitu_rate=$AS_FUR" "fitu_cake=$AS_FUCAKE" "fitu_hfsc=$AS_FUHFSC" "fitu_htb=$AS_FUHTB" \
+		"streams=$AS_STREAMS" "secs=$AS_SECS" \
 		"wan=$AS_WAN" "bound=${AS_BOUND:-0}" "msg=$AS_MSG" "at=$(($(_as_up100) / 100))" > "$AS_RUN.tmp" 2>/dev/null &&
 		mv -f "$AS_RUN.tmp" "$AS_RUN"
 }
@@ -2184,23 +2189,42 @@ _as_ls_use() {
 	msg "speed test: $2 again from LibreSpeed ($AS_LSN) - $AS_SRVH: $3"
 }
 
-### Queue check: with shaping off and the line measured, the download path a
-### start builds (the WAN's ingress redirect to its IFB, the queue at the
-### shaped rate with the config's own options) carries the download again:
-### CAKE, then HFSC, then HTB, until one keeps up: no core at fit_sirq_pct
-### packet work (softirq) or over, nothing dropped before the queue. It
-### measures this router's CPU, driver and line (PPPoE, VLAN) on the
-### router's own download; forwarding's nft and NAT work is not in it.
+### Queue check: with shaping off and the line measured, each direction is
+### carried again through the path a start builds, at the rate it would
+### shape (the line x Headroom): the download through the WAN's ingress
+### redirect to its IFB, the upload through the WAN's egress, each with the
+### config's own options. CAKE, HFSC and HTB all run, so the page can show
+### what each holds. A queue keeps up when it carries fit_min_pct of the rate
+### it was set to, no core reaches fit_sirq_pct packet work (softirq) and
+### nothing is dropped before it. It measures this router's CPU, driver and
+### line (PPPoE, VLAN) on the router's own traffic; forwarding's nft and NAT
+### work is not in it.
 
-# The check's download path: queue $1 at $2 kbps (shaped) on the IFB a start
-# would use for AS_WAN, whatever download_on says (the router's own download
-# never leaves by the LAN device).
+# The check's path for direction $3 (down | up): queue $1 at $2 kbps
+# (shaped). down: on the IFB a start would use for AS_WAN, whatever
+# download_on says (the router's own download never leaves by the LAN
+# device). up: on the WAN's egress, with the partial-start marker naming
+# it, so a start or a stop after a test killed hard takes it as ours.
 _as_fit_build() {
 	# shellcheck disable=SC2034  # read by QoS-Ex.sh's setup_* functions
-	{ QDISC=$1; DOWNLOAD_KBPS=$2; SHAPE_UP=0; SHAPE_DN=1; DL_LAN=0; }
+	{ QDISC=$1; SHAPE_UP=0; SHAPE_DN=0; DL_LAN=0; }
 	WAN=$AS_WAN; _ifb_name "$WAN"
-	_game_rate "$2"; GAME_DN=$_GG
-	AS_FITB=1
+	_game_rate "$2"
+	AS_FITB=$3
+	if [ "$3" = up ]; then
+		# shellcheck disable=SC2034
+		{ UPLOAD_KBPS=$2; SHAPE_UP=1; GAME_UP=$_GG; }
+		_foreign_root "$WAN" || return 1
+		printf 'WAN=%s\nUP=1\nDN=0\n' "$WAN" > "$START_PART" 2>/dev/null
+		case "$1" in
+			cake) tc qdisc del dev "$WAN" root 2>/dev/null
+			      setup_cake_dev egress "$WAN" "$2" "$CAKE_NAT_EGR" "$CAKE_EXTRA_E" ;;
+			*)    "setup_$1" "$WAN" "$2" "$GAME_UP" ;;
+		esac
+		return
+	fi
+	# shellcheck disable=SC2034
+	{ DOWNLOAD_KBPS=$2; SHAPE_DN=1; GAME_DN=$_GG; }
 	setup_ingress || return 1
 	case "$1" in
 		cake) setup_cake_dev ingress "$IFB" "$2" "$CAKE_NAT_ING" "$CAKE_EXTRA_I" ;;
@@ -2208,42 +2232,51 @@ _as_fit_build() {
 	esac
 }
 
-# The check's download path out again (also on any exit: _as_end).
+# The check's path out again (also on any exit: _as_end).
 _as_fit_clear() {
-	[ "${AS_FITB:-0}" = 1 ] || return 0
-	tc qdisc del dev "$IFB" root 2>/dev/null
-	cleanup_ingress
+	case "${AS_FITB:-0}" in
+		up)   tc qdisc del dev "$WAN" root 2>/dev/null
+		      rm -f "$START_PART" 2>/dev/null ;;
+		down) tc qdisc del dev "$IFB" root 2>/dev/null
+		      cleanup_ingress ;;
+		*)    return 0 ;;
+	esac
 	AS_FITB=0
 }
 
-# After the download half (AS_DN). Each queue's result: "pass|fail|nodata,
-# <kbps it carried>,<the busiest packet-work core %>,<packets dropped>,
-# <ping ms>", "missing" (no module), empty = not checked. nodata: the
-# download failed (under 100 kbit/s, or its fetches kept failing), or under
-# half the rate it ran at arrived with no core busy: nothing was measured.
-# The first pass ends it; so do nodata and a queue that could not be built
-# (no more requests to the test server).
+# After a half of the test ($1 = down | up, its rate in AS_DN / AS_UP).
+# Each queue's result: "pass|fail|nodata,<kbps it carried>,<the busiest
+# packet-work core %>,<packets dropped>,<ping ms>", "missing" (no module),
+# empty = not checked. nodata: the direction failed (under 100 kbit/s, or
+# its fetches kept failing), or under half the rate it ran at arrived with
+# no core busy: nothing was measured. All three queues run; nodata and a
+# queue that could not be built end it (no more requests to the server).
 _as_fit() {
-	local _q _r _s="$AS_SECS" _hr _kb _th _t _y
-	AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FR=""; AS_FN=""
+	local _d=${1:-down} _q _r _s="$AS_SECS" _hr _kb _th _t _y _mn _ln _fc
+	if [ "$_d" = up ]; then AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""; AS_FUR=""; _ln=${AS_UP:-0}; _fc=$AS_FCU
+	else AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FR=""; _ln=${AS_DN:-0}; _fc=$AS_FCD; fi
+	AS_FN=""
 	[ "$(_as_num fit_check 1)" = 1 ] || return 0
-	# Another shaper on the WAN, shaping still on, or no download measured
-	# (under 100 kbit/s, or its fetches kept failing).
-	[ "$AS_FOREIGN" = no ] && [ "${_AS_NOFIT:-0}" = 0 ] && [ "${AS_DN:-0}" -ge 100 ] && ! _as_dead "$AS_FCD" || return 0
+	# Another shaper on the WAN, shaping still on, or this direction not
+	# measured (under 100 kbit/s, or its fetches kept failing).
+	_isnum "$_ln" || _ln=0
+	[ "$AS_FOREIGN" = no ] && [ "${_AS_NOFIT:-0}" = 0 ] && [ "$_ln" -ge 100 ] && ! _as_dead "$_fc" || return 0
 	load_config >/dev/null 2>&1 || return 0
 	_hr=$BW_HEADROOM
 	_isnum "$_hr" && [ "$_hr" -ge 50 ] && [ "$_hr" -le 100 ] || _hr=90
-	# The download as Auto Setup will suggest it (never over the port), shaped.
-	_kb=$AS_DN
+	# The direction as Auto Setup will suggest it (never over the port), shaped.
+	_kb=$_ln
 	[ "$AS_SPEED" -gt 0 ] && [ "$_kb" -gt $((AS_SPEED * 1000)) ] && _kb=$((AS_SPEED * 1000))
 	_kb=$((_kb * _hr / 100))
 	# shellcheck disable=SC2034  # read by QoS-Ex.sh's _foreign_ingress
 	{ WAN=$AS_WAN; DL_LAN=0; }
 	_ifb_name "$WAN"
-	# Another tool's download path on the WAN: left alone, nothing checked.
-	_foreign_ingress >/dev/null 2>&1 || return 0
+	# Another tool's download path or upload queue on the WAN: left alone.
+	if [ "$_d" = up ]; then _foreign_root "$WAN" >/dev/null 2>&1 || return 0
+	else _foreign_ingress >/dev/null 2>&1 || return 0; fi
 	_as_fit_th
-	AS_FR=$_kb; AS_PHASE=fit
+	_as_fit_mn
+	if [ "$_d" = up ]; then AS_FUR=$_kb; AS_PHASE=fitu; else AS_FR=$_kb; AS_PHASE=fit; fi
 	# Half the test's time a queue (5 s at least), after the 2 s warm-up.
 	AS_SECS=$(((_s + 1) / 2)); [ "$AS_SECS" -lt 5 ] && AS_SECS=5
 	for _q in cake hfsc htb; do
@@ -2252,30 +2285,30 @@ _as_fit() {
 			_r=missing
 		else
 			AS_FN=$_q; AS_PROG=0; AS_NOW=0; _as_save
-			msg "speed test: queue check - $_q on $IFB at $(_as_mbit "$_kb") Mbit"
+			msg "speed test: queue check - $_q on ${_d}load at $(_as_mbit "$_kb") Mbit"
 			# Nothing measured from the test server: the same queue again from
 			# LibreSpeed (_as_ls_use: once a test, and only from the test server).
 			_t=""
-			while _as_fit_build "$_q" "$_kb" >/dev/null 2>&1; do
-				_as_dir down
+			while _as_fit_build "$_q" "$_kb" "$_d" >/dev/null 2>&1; do
+				_as_dir "$_d"
 				_as_fit_clear
-				# Under 100 kbit/s or fetches that kept failing (the download
-				# failed), or under half the rate it ran at with no core busy:
-				# nothing measured, and the check stops. A core at fit_sirq_pct, or
-				# drops: the CPU held it.
+				# Under 100 kbit/s or fetches that kept failing, or under half the
+				# rate it ran at with no core busy: nothing measured, and the
+				# check stops. A core at fit_sirq_pct, drops, or under fit_min_pct
+				# of the rate carried: the queue did not keep up.
 				if [ "$AS_KBPS" -lt 100 ] || _as_dead "$AS_FCNT"; then _r=nodata
-				elif [ "$AS_SQMAX" -ge "$_th" ]; then _r=fail
-				elif [ $((AS_KBPS * 2)) -lt "$_kb" ]; then _r=nodata
-				elif [ "$AS_DROP" -gt 0 ]; then _r=fail
+				elif [ "$AS_SQMAX" -lt "$_th" ] && [ $((AS_KBPS * 2)) -lt "$_kb" ]; then _r=nodata
+				elif [ "$AS_SQMAX" -ge "$_th" ] || [ "$AS_DROP" -gt 0 ] ||
+				     [ $((AS_KBPS * 100)) -lt $((_kb * _mn)) ]; then _r=fail
 				else _r=pass; fi
 				if [ "$_r" = nodata ]; then
 					_y=$(_as_why)
 					msg "speed test: queue check - $_q could not be measured: $(_as_mbit "$AS_KBPS") of $(_as_mbit "$_kb") Mbit arrived${AS_FAIL:+ ($_y)}"
 				else
-					msg "speed test: queue check - $_q $_r: $(_as_mbit "$AS_KBPS") Mbit, busiest core ${AS_SQMAX}% packet work, $AS_DROP dropped, ping ${AS_PING:-?} ms"
+					msg "speed test: queue check - $_q $_r: $(_as_mbit "$AS_KBPS") of $(_as_mbit "$_kb") Mbit ($((AS_KBPS * 100 / _kb))%), busiest core ${AS_SQMAX}% packet work, $AS_DROP dropped, ping ${AS_PING:-?} ms"
 				fi
 				if [ "$_r" = nodata ] && [ -z "$_t" ] &&
-					_as_ls_use down "the queue check" "$_y"; then
+					_as_ls_use "$_d" "the queue check" "$_y"; then
 					_t=1; continue
 				fi
 				break
@@ -2287,8 +2320,12 @@ _as_fit() {
 				msg "speed test: queue check - $_q could not be set up"
 			fi
 		fi
-		case "$_q" in cake) AS_FCAKE=$_r ;; hfsc) AS_FHFSC=$_r ;; *) AS_FHTB=$_r ;; esac
-		case "$_r" in fail,*|missing) ;; *) break ;; esac
+		if [ "$_d" = up ]; then
+			case "$_q" in cake) AS_FUCAKE=$_r ;; hfsc) AS_FUHFSC=$_r ;; *) AS_FUHTB=$_r ;; esac
+		else
+			case "$_q" in cake) AS_FCAKE=$_r ;; hfsc) AS_FHFSC=$_r ;; *) AS_FHTB=$_r ;; esac
+		fi
+		case "$_r" in pass,*|fail,*|missing) ;; *) break ;; esac
 	done
 	AS_FN=""; AS_SECS=$_s
 }
@@ -2355,6 +2392,7 @@ autosetup_speedtest() {
 	AS_CD=""; AS_SD=""; AS_CU=""; AS_SU=""; AS_LD=""; AS_LU=""
 	AS_MD=""; AS_RD=""; AS_MU=""; AS_RU=""; AS_FD=""; AS_FU=""; AS_FCD=0; AS_FCU=0; AS_FCNT=0
 	AS_FR=""; AS_FN=""; AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FITB=0
+	AS_FUR=""; AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""
 	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; _AS_LSTRY=""
 	_AS_WAS=0; _AS_NOFIT=0
 	trap '_as_end' EXIT
@@ -2380,10 +2418,11 @@ autosetup_speedtest() {
 	msg "speed test: download${AS_BOUND:+ through $AS_WAN}, $AS_STREAMS streams, ${AS_SECS} s ($AS_URL)"
 	AS_PHASE=down
 	_as_half down
-	_as_fit
+	_as_fit down
 	msg "speed test: upload"
 	AS_PHASE=up
 	_as_half up
+	_as_fit up
 	# A download under 1/50 of the upload from the test server: almost
 	# nothing arrived. The download and the queue check again from LibreSpeed.
 	if [ $((AS_DN * 50)) -lt "$AS_UP" ] && _as_ls_use down "the download" "under 1/50 of the upload"; then
@@ -2392,7 +2431,7 @@ autosetup_speedtest() {
 		_as_dir down
 		if [ "$AS_KBPS" -gt "$_k" ]; then
 			_as_take down librespeed
-			_as_fit
+			_as_fit down
 		fi
 	fi
 	AS_PHASE=done; AS_PROG=100
@@ -2460,6 +2499,19 @@ _as_note() { printf 'note|%s\n' "$1"; }
 # The Ping Filter only, offered instead (a button on the page).
 _as_alt() { printf 'pfonly|%s\n' "$1"; }
 _as_keep() { printf 'keep|%s|%s|%s\n' "$1" "$(uci -q get "$UCI_CFG.$1")" "$2"; }
+# A keep row with the value in force ($2: the default when the key is unset).
+_as_keepv() { printf 'keep|%s|%s|%s\n' "$1" "$2" "$3"; }
+# "alt|key|current|suggested|why": what to pick should the page's user pick a
+# queue that needs it; apply never writes it unless asked by key=value.
+_as_altrow() { printf 'alt|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4"; }
+# A queue's name as the page shows it.
+_as_qn() { case "$1" in cake) echo CAKE ;; hfsc) echo HFSC ;; *) echo HTB ;; esac; }
+# A number from the config ($1 = section.option), else $2.
+_as_cfg() {
+	local _v
+	_v=$(uci -q get "$UCI_CFG.$1")
+	_isnum "$_v" && echo "$_v" || echo "$2"
+}
 
 # fit_sirq_pct into _th: 10-100, else 80.
 _as_fit_th() {
@@ -2467,87 +2519,119 @@ _as_fit_th() {
 	[ "$_th" -ge 10 ] && [ "$_th" -le 100 ] || _th=80
 }
 
-# The queue the speed test's queue check found for $1 kbps shaped (the
-# faster direction), from a fresh test on this WAN: the first of CAKE, HFSC
-# and HTB whose busiest packet-work core, scaled from the rate it carried to
-# $1 (that work grows with the rate), stays under fit_sirq_pct, with nothing
-# dropped. Sets the caller's _qsel and _w; _fstop = the first queue the
-# check did not reach or could not measure (the rating then picks it or a
-# lighter one); _fcap = the shaped rate the lightest queue holds when none
-# keeps up. Could not measure: under half the rate it ran at arrived with
-# no core busy (nodata; shaper 3.2.2.5 called that a pass). The first queue
-# not measured: the rating picks, and _w says why.
+# fit_min_pct into _mn: how much of the rate it was set to a queue must carry
+# to keep up: 50-100, else 97 (overhead and measuring cost the rest).
+_as_fit_mn() {
+	_mn=$(_as_num fit_min_pct 97)
+	[ "$_mn" -ge 50 ] && [ "$_mn" -le 100 ] || _mn=97
+}
+
+# "down N / up N Mbit" for kbps $1 / $2 (either empty or 0: left out).
+_as_fit_mb() {
+	local _t=""
+	[ -n "$1" ] && [ "$1" != 0 ] && _t="down $(($1 / 1000))"
+	[ -n "$2" ] && [ "$2" != 0 ] && _t="${_t:+$_t / }up $(($2 / 1000))"
+	printf '%s Mbit\n' "$_t"
+}
+
+# What queue $1 holds in direction $2 (down | up) when $3 kbps is needed,
+# from the speed test's queue check, into _H (kbps, $3 at most); empty when
+# that direction was not measured. A pass holds the rate it ran at (a faster
+# one: scaled by its busiest core); one that fell short holds about what it
+# carried, less when a core reached fit_sirq_pct or packets were dropped.
+# A pass that carried under fit_min_pct (a result of shaper 3.3.0.6 or
+# older, which passed at half) counts as short. Needs _th and _mn.
+_as_fit_held() {
+	local _p=fit _r _rt _o="$IFS" _hf _ok _kb _sq _dr _need=$3
+	_H=""
+	[ "$2" = up ] && _p=fitu
+	_r=$(_as_kv "${_p}_$1" "$AS_RUN")
+	_rt=$(_as_kv "${_p}_rate" "$AS_RUN")
+	case "$_r" in pass,*|fail,*) ;; *) return 0 ;; esac
+	_isnum "$_rt" && [ "$_rt" -gt 0 ] || return 0
+	case "$-" in *f*) _hf=1 ;; *) _hf=0 ;; esac
+	IFS=,; set -f
+	# shellcheck disable=SC2086  # the result's fields
+	set -- $_r
+	IFS=$_o; [ "$_hf" = 1 ] || set +f
+	_ok=$1; _kb=$2; _sq=$3; _dr=$4
+	_isnum "$_kb" && _isnum "$_sq" && _isnum "$_dr" && _isnum "$_need" || return 0
+	[ "$_ok" = pass ] && [ $((_kb * 100)) -lt $((_rt * _mn)) ] && _ok=fail
+	if [ "$_ok" = pass ]; then
+		if [ "$_need" -le "$_rt" ]; then _H=$_need
+		elif [ "$_sq" -gt 0 ]; then _H=$((_rt * _th / _sq))
+		else _H=$_need; fi
+	elif [ "$_dr" -gt 0 ] || [ "$_sq" -ge 100 ]; then _H=$((_kb * _th / 100))
+	elif [ "$_sq" -ge "$_th" ]; then _H=$((_kb * _th / _sq))
+	else _H=$_kb; fi
+	[ "$_H" -gt "$_need" ] && _H=$_need
+	return 0
+}
+
+# The queue for $1 / $2 kbps shaped (download / upload; 0 = not shaped),
+# from a fresh speed test on this WAN: each queue's share of the rate needed
+# that it holds, the worse direction; the one that holds the most, CAKE when
+# it is within fit_cake_margin % of that. Prints a "fitq|queue|down held|up
+# held|down needed|up needed" line a queue measured (the page shows them).
+# Sets the caller's _qsel and _w; _fcapd / _fcapu = the shaped rate the queue
+# picked holds when under the one needed (the rates are cut to it); _fnone =
+# 1 when no queue holds the rate. A queue not measured (the check stopped)
+# while none measured holds it: _fstop, and the rating picks.
 _as_fitq() {
-	local _need=$1 _f _r _n _ok _kb _sq _dr _cap _th _rt _seen="" _lf="" _lc="" _ln="" _o="$IFS" _hf _fnd=""
+	local _f _n _hd _hu _sc _best=-1 _bq="" _bn="" _bhd="" _bhu="" _csc="" _chd="" _chu=""
+	local _mg _th _mn _H _seen="" _unk="" _sum
 	[ "$(_as_kv phase "$AS_RUN")" = "done" ] && _as_fresh || return 0
 	[ "$(_as_kv wan "$AS_RUN")" = "$AS_WAN" ] || return 0
-	# The shaped rate the check ran at.
-	_rt=$(_as_kv fit_rate "$AS_RUN")
-	_isnum "$_rt" || return 0
-	_as_fit_th
+	_as_fit_th; _as_fit_mn
+	_mg=$(_as_num fit_cake_margin 10)
+	[ "$_mg" -le 100 ] || _mg=10
 	for _f in cake hfsc htb; do
 		case "$_f" in cake) _n=CAKE ;; hfsc) _n=HFSC ;; *) _n=HTB ;; esac
-		_r=$(_as_kv "fit_$_f" "$AS_RUN")
-		case "$_r" in
-			missing) continue ;;
-			pass,*|fail,*|nodata,*) ;;
-			*) [ -n "$_seen" ] && _fstop=$_f; break ;;
-		esac
-		case "$-" in *f*) _hf=1 ;; *) _hf=0 ;; esac
-		IFS=,; set -f
-		# shellcheck disable=SC2086  # the result's fields
-		set -- $_r
-		IFS=$_o; [ "$_hf" = 1 ] || set +f
-		_ok=$1; _kb=$2; _sq=$3; _dr=$4
-		if ! { _isnum "$_kb" && _isnum "$_sq" && _isnum "$_dr"; }; then
-			[ -n "$_seen" ] && _fstop=$_f
-			break
-		fi
-		if [ "$_ok" = nodata ] || [ "$_kb" -lt 100 ] || { [ "$_sq" -lt "$_th" ] && [ $((_kb * 2)) -lt "$_rt" ]; }; then
-			[ -n "$_seen" ] && _fstop=$_f
-			_seen="${_seen:+$_seen; }$_n could not be measured ($(_as_mbit "$_kb") of $(_as_mbit "$_rt") Mbit arrived)"
-			_fnd=1
-			break
-		fi
-		# What one core's packet work allows, scaled from what it carried
-		# (the work grows with the packets). A core at its limit, or packets
-		# dropped before the queue: about what it carried.
-		if [ "$_dr" -gt 0 ] || [ "$_sq" -ge 100 ]; then _cap=$((_kb * _th / 100))
-		elif [ "$_sq" -gt 0 ]; then _cap=$((_kb * _th / _sq))
-		else _cap=$((_kb * _th)); fi
-		# Kept up carrying the shaped rate needed or more: measured, not scaled.
-		[ "$_ok" = pass ] && [ "$_dr" = 0 ] && [ "$_need" -le "$_kb" ] && _cap=$_need
-		if [ "$_cap" -ge "$_need" ]; then
-			_qsel=$_f
-			_w="queue check: $_n keeps up on this router (busiest core ${_sq}% packet work at $((_kb / 1000)) Mbit"
-			[ "$_need" -gt "$_kb" ] && _w="$_w, about $((_sq * _need / _kb))% at $((_need / 1000))"
-			_w="$_w)${_seen:+ - $_seen}"
-			return 0
-		fi
-		if [ "$_dr" -gt 0 ]; then _r="$_n did not keep up ($_dr packets dropped at $((_kb / 1000)) Mbit)"
-		elif [ "$_ok" = pass ]; then
-			# Kept up at the rate it ran at; scaled to the one needed it is over.
-			_r="$_n kept up at $((_kb / 1000)) Mbit but would need about $((_sq * _need / _kb))% packet work at $((_need / 1000))"
-		else _r="$_n did not keep up (busiest core ${_sq}% at $((_kb / 1000)) Mbit)"; fi
-		_seen="${_seen:+$_seen; }$_r"
-		_lf=$_f; _lc=$_cap; _ln=$_n
+		[ "$(_as_kv "fit_$_f" "$AS_RUN")" = missing ] && continue
+		_hd=""; _hu=""
+		if [ "$1" -gt 0 ]; then _as_fit_held "$_f" down "$1"; _hd=$_H; fi
+		if [ "$2" -gt 0 ]; then _as_fit_held "$_f" up "$2"; _hu=$_H; fi
+		if [ -z "$_hd$_hu" ]; then [ -n "$_unk" ] || _unk=$_f; continue; fi
+		# Per cent of the rate needed, the worse direction.
+		_sc=100
+		[ -n "$_hd" ] && [ $((_hd * 100 / $1)) -lt "$_sc" ] && _sc=$((_hd * 100 / $1))
+		[ -n "$_hu" ] && [ $((_hu * 100 / $2)) -lt "$_sc" ] && _sc=$((_hu * 100 / $2))
+		printf 'fitq|%s|%s|%s|%s|%s\n' "$_f" "$_hd" "$_hu" "$1" "$2"
+		_seen="${_seen:+$_seen, }$_n holds $(_as_fit_mb "$_hd" "$_hu")"
+		[ "$_f" = cake ] && { _csc=$_sc; _chd=$_hd; _chu=$_hu; }
+		if [ "$_sc" -gt "$_best" ]; then _best=$_sc; _bq=$_f; _bn=$_n; _bhd=$_hd; _bhu=$_hu; fi
 	done
-	[ -n "$_seen" ] || return 0
-	if [ -n "$_fstop$_fnd" ]; then
-		if [ -z "$_fnd" ]; then
-			case "$_fstop" in hfsc) _n=HFSC ;; *) _n=HTB ;; esac
-			_seen="$_seen; $_n was not checked"
-		fi
-		_w="queue check: $_seen"
-	else
-		_qsel=$_lf; _fcap=$_lc
-		_w="queue check: no queue keeps up at $((_need / 1000)) Mbit on this router ($_seen): the rates are cut to what $_ln shapes"
+	[ -n "$_bq" ] || return 0
+	_sum="queue check (shaped at $(_as_fit_mb "$1" "$2")): $_seen"
+	# None holds the rate and a queue was not measured: the rating picks,
+	# never richer than that one.
+	if [ "$_best" -lt 100 ] && [ -n "$_unk" ]; then
+		_fstop=$_unk
+		case "$_unk" in hfsc) _n=HFSC ;; *) _n=HTB ;; esac
+		_w="$_sum; $_n was not checked"
+		return 0
 	fi
+	_qsel=$_bq; _hd=$_bhd; _hu=$_bhu
+	if [ "$_bq" = cake ]; then
+		if [ "$_best" = 100 ]; then _w="$_sum - CAKE keeps up, and shares the line fairly between devices"
+		else _w="$_sum - CAKE holds the most"; fi
+	elif [ -n "$_csc" ] && [ $((_csc * 100)) -ge $((_best * (100 - _mg))) ]; then
+		_qsel=cake; _hd=$_chd; _hu=$_chu
+		_w="$_sum - CAKE is within ${_mg}% of $_bn (fit_cake_margin), and shares the line fairly between devices"
+	elif [ "$_best" = 100 ]; then
+		_w="$_sum - $_bn keeps up${_csc:+; CAKE is over ${_mg}% short}"
+	else
+		_w="$_sum - $_bn holds the most"
+	fi
+	[ "$_best" -lt 100 ] && _fnone=1
+	[ -n "$_hd" ] && [ "$_hd" -lt "$1" ] && _fcapd=$_hd
+	[ -n "$_hu" ] && [ "$_hu" -lt "$2" ] && _fcapu=$_hu
+	return 0
 }
 
 _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	local _hr _dn="" _up="" _src="" _v _q _w _oh _ll _lim="" _busy=0 _mgr _why _qsel _mx=0 _cm _st=0 _ln _ls
-	local _fcap="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo _tn
+	local _fcapd="" _fcapu="" _fnone="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo _tn _nd=0 _nu=0 _cp
 	# Line rates are the line's speed: the shaper takes Headroom off them.
 	_hr=$(uci -q get "$UCI_CFG.settings.bw_headroom")
 	_isnum "$_hr" && [ "$_hr" -ge 50 ] && [ "$_hr" -le 100 ] || _hr=90
@@ -2577,12 +2661,15 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	if [ "$_src" = "the speeds given" ] && [ "$_dn" = 0 ] && [ "$_up" = 0 ]; then
 		_pfo=1; _z="the Ping Filter only: nothing is shaped"
 	fi
-	# The faster line rate as it will be suggested (never over the WAN port):
-	# the queue is picked for it, and the rate rows follow the queue's cap.
-	for _v in "$_dn" "$_up"; do
-		if ! { _isnum "$_v" && [ "$_v" -gt 0 ]; }; then continue; fi
-		[ "$AS_SPEED" -gt 0 ] && [ "$_v" -gt $((AS_SPEED * 1000)) ] && _v=$((AS_SPEED * 1000))
-		[ "$_v" -gt "$_mx" ] && _mx=$_v
+	# The line rates as they will be suggested (never over the WAN port),
+	# shaped (_nd / _nu): the queue is picked for them, and the rate rows
+	# follow what it holds. _mx: the faster line rate.
+	for _v in "d $_dn" "u $_up"; do
+		_q=${_v#* }
+		if ! { _isnum "$_q" && [ "$_q" -gt 0 ]; }; then continue; fi
+		[ "$AS_SPEED" -gt 0 ] && [ "$_q" -gt $((AS_SPEED * 1000)) ] && _q=$((AS_SPEED * 1000))
+		[ "$_q" -gt "$_mx" ] && _mx=$_q
+		case "$_v" in d*) _nd=$((_q * _hr / 100)) ;; *) _nu=$((_q * _hr / 100)) ;; esac
 	done
 	# Queue: what the speed test's queue check found (_as_fitq). Else the
 	# rating's (queue_<tier>: HTB on a low-spec router, HFSC on a mid-range
@@ -2596,7 +2683,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	# The rating in the page's words: low-spec, mid-range, high-end.
 	case "$AS_TIER" in mid) _tn=mid-range ;; high) _tn=high-end ;; *) _tn="$AS_TIER-spec" ;; esac
 	_qsel=""; _w=""; _fw=""
-	[ "$_mx" -gt 0 ] && _as_fitq $((_mx * _hr / 100))
+	[ "$_mx" -gt 0 ] && _as_fitq "$_nd" "$_nu"
 	if [ -z "$_qsel" ]; then
 		_fw=$_w
 		_qsel=$(uci -q get "$UCI_CFG.autosetup.queue_$AS_TIER")
@@ -2672,10 +2759,11 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 					_sw=""
 				fi
 			fi
-			# No queue keeps up at the line's speed: what the lightest shapes.
-			if [ -n "$_fcap" ] && [ $((_q * _hr / 100)) -gt "$_fcap" ]; then
-				_q=$((_fcap * 100 / _hr))
-				_w="$_w, cut to $(_as_mbit "$_q") Mbit: this router's CPU shapes about $(_as_mbit "$_fcap") Mbit (queue check)"
+			# The queue picked holds less than this rate: what it holds.
+			case "${_v% *}" in download_kbps) _cp=$_fcapd ;; *) _cp=$_fcapu ;; esac
+			if [ -n "$_cp" ] && [ $((_q * _hr / 100)) -gt "$_cp" ]; then
+				_q=$((_cp * 100 / _hr))
+				_w="$_w, cut to $(_as_mbit "$_q") Mbit: $(_as_qn "$_qsel") shapes about $(_as_mbit "$_cp") Mbit here (queue check)"
 			fi
 			_as_sug "settings.${_v% *}" "$_q" "$(_as_mbit "$_l0") Mbit from $_src$_sw$_pw$_w; shaped at $(_as_mbit $((_q * _hr / 100))) Mbit (Headroom ${_hr}%)"
 		done
@@ -2698,16 +2786,26 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 		_q=$(uci -q get "$UCI_CFG.settings.qdisc")
 		if [ "$_q" = "$_qsel" ]; then _as_keep settings.qdisc "$_qw"; else _as_sug settings.qdisc "$_qsel" "$_qw"; fi
 		# Leaf queue inside the HFSC / HTB classes: sfq on a low-spec router.
-		if [ "$_qsel" != cake ]; then
-			_q=$(uci -q get "$UCI_CFG.hfsc.default_qdisc")
-			if [ "$AS_TIER" = low ]; then
-				_w="low-spec router: sfq costs less CPU than fq_codel"
-				if [ "${_q:-fq_codel}" = sfq ]; then _as_keep hfsc.default_qdisc "$_w"; else _as_sug hfsc.default_qdisc sfq "$_w"; fi
-			elif [ "${_q:-fq_codel}" = fq_codel ]; then
-				_as_keep hfsc.default_qdisc "$_tn router: fq_codel keeps latency lower than sfq"
-			else
-				_as_sug hfsc.default_qdisc fq_codel "$_tn router: fq_codel keeps latency lower than sfq"
-			fi
+		# With CAKE picked, an alt row: the page shows it once another queue
+		# is picked there, and apply never writes it by itself.
+		_q=$(uci -q get "$UCI_CFG.hfsc.default_qdisc")
+		if [ "$AS_TIER" = low ]; then _v=sfq; _w="low-spec router: sfq costs less CPU than fq_codel"
+		else _v=fq_codel; _w="$_tn router: fq_codel keeps latency lower than sfq"; fi
+		if [ "$_qsel" = cake ]; then _as_altrow hfsc.default_qdisc "${_q:-fq_codel}" "$_v" "$_w"
+		elif [ "${_q:-fq_codel}" = "$_v" ]; then _as_keepv hfsc.default_qdisc "$_v" "$_w"
+		else _as_sug hfsc.default_qdisc "$_v" "$_w"; fi
+		# The Gaming class's own queue (HFSC / HTB) and Headroom: shown to
+		# change, not suggested.
+		_q=$(uci -q get "$UCI_CFG.hfsc.game_qdisc")
+		_as_keepv hfsc.game_qdisc "${_q:-sfq}" "the Gaming class's queue (HFSC / HTB): sfq takes turns by flow, so a second flow cannot crowd the game"
+		_as_keepv settings.bw_headroom "$_hr" "the share of the line shaped, so the queue builds here and not at the ISP"
+		# TCP MSS clamp: only where auto clamps (the shaped upload at or under
+		# mss_max_kbps), so only shown there.
+		_v=$(_as_cfg settings.mss_max_kbps 3000)
+		if [ "$_nu" -gt 0 ] && [ "$_nu" -le "$_v" ]; then
+			_q=$(uci -q get "$UCI_CFG.settings.mss")
+			_w="upload shaped at $(_as_mbit "$_nu") Mbit: smaller TCP packets, so the game's wait less behind them"
+			if [ "${_q:-auto}" = auto ]; then _as_keepv settings.mss auto "$_w"; else _as_sug settings.mss auto "$_w"; fi
 		fi
 		# Rule set: the rating's (rules_<tier>).
 		_q=$(uci -q get "$UCI_CFG.settings.nft_mode")
@@ -2745,8 +2843,11 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	else _as_sug settings.live_refresh "$_w" "$_why"; fi
 	[ "$_lim" = router ] &&
 		_as_note "The router's CPU held the speed test back (busiest core ${_busy}%): the suggested line speeds are what the router managed, and the line may be faster. Shaping takes CPU too: if Live -> Stats shows drops or the ping rises, lower the rates."
-	[ -n "$_fcap" ] &&
-		_as_note "No queue keeps up with this line on this router's CPU, so the rates are set to what it shapes (about $(_as_mbit "$_fcap") Mbit). Shaped any faster, the queue builds before QoS-Ex and the ping rises under load."
+	if [ -n "$_fnone" ]; then
+		_as_note "No queue keeps up with this line on this router's CPU, so the rates are set to what $(_as_qn "$_qsel") shapes. Shaped any faster, the queue builds before QoS-Ex and the ping rises under load."
+	elif [ -n "$_fcapd$_fcapu" ]; then
+		_as_note "$(_as_qn "$_qsel") holds a little less than the line here (within fit_cake_margin), so the rates are cut to what it shapes. Pick another queue to keep the full rate."
+	fi
 	if [ "$_pfo" = 0 ]; then
 		# Overhead: the bytes each packet carries on the wire besides IP
 		# (tc-cake: ethernet 38, bridged-ptm 22; ATM 44 when the encapsulation is
@@ -2808,7 +2909,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 		# a button): no queue keeps up with it on this router, or it keeps its
 		# ping under full load unshaped, each direction measured at the line's
 		# own limit (not the port's or the CPU's) with under bloat_ok_ms of rise.
-		if [ -n "$_fcap" ]; then
+		if [ -n "$_fnone" ]; then
 			_as_alt "No queue keeps up with this line on this router: the Ping Filter only keeps its full speed, with nothing shaped."
 		elif _isnum "$_v" && _isnum "$_q" && _isnum "$_w" &&
 		     [ "$(_as_kv limit_down "$AS_RUN")" = line ] && [ "$(_as_kv limit_up "$AS_RUN")" = line ]; then
@@ -2855,13 +2956,37 @@ _as_testing() {
 
 # Apply suggestions from the last suggest: all (packet steering apart), the
 # word steering, or keys by name. dev=<MAC> / low=<MAC> (repeatable) set the
-# gaming / low-priority devices; dev= or low= alone empties that list. at=
+# gaming / low-priority devices; dev= or low= alone empties that list.
+# key=value: a value of the user's in place of the suggestion (_as_ok). at=
 # (LuCI) names the suggestions the page showed: other ones are refused. The
 # config is copied first, for undo, and kept only when something changed. The
 # Ping Filter is set up on its own (its pages' setup card), never here.
+# A value of the user's for key $1 (apply key=value): $2 must be one the
+# shaper takes there.
+_as_ok() {
+	case "$1" in
+		settings.qdisc)      case "$2" in cake|hfsc|htb) return 0 ;; esac ;;
+		settings.nft_mode)   case "$2" in simple|advanced|adaptive) return 0 ;; esac ;;
+		settings.linklayer)  case "$2" in ethernet|atm) return 0 ;; esac ;;
+		settings.download_on) case "$2" in wan|lan) return 0 ;; esac ;;
+		settings.mss)        case "$2" in auto|off) return 0 ;; esac ;;
+		settings.live_refresh) case "$2" in 1|2|5|10) return 0 ;; esac ;;
+		hfsc.default_qdisc)  case "$2" in sfq|fq_codel) return 0 ;; esac ;;
+		hfsc.game_qdisc)     case "$2" in sfq|fq_codel|pfifo|bfifo) return 0 ;; esac ;;
+		pingfilter.lite)     case "$2" in 0|1) return 0 ;; esac ;;
+		settings.download_kbps|settings.upload_kbps)
+			_isnum "$2" && [ "$2" -le 100000000 ] && return 0 ;;
+		settings.bw_headroom) _isnum "$2" && [ "$2" -ge 50 ] && [ "$2" -le 100 ] && return 0 ;;
+		settings.overhead)   _isnum "$2" && [ "$2" -le 256 ] && return 0 ;;
+		pingfilter.max_servers) _isnum "$2" && [ "$2" -ge 50 ] && [ "$2" -le 2000 ] && return 0 ;;
+		pingfilter.persist_interval) _isnum "$2" && [ "$2" -ge 60 ] && [ "$2" -le 86400 ] && return 0 ;;
+	esac
+	return 1
+}
+
 autosetup_apply() {
 	local _t _k _cur _new _why _a _sel _n=0 _bak=0 _steer="" _devs="" _lows="" _dset=0 _lset=0 _m _old _was
-	local _want="" _only="" _at _now _chg=""
+	local _want="" _only="" _at _now _chg="" _ovr="" _v
 	[ -f "$AS_SUGG" ] || { err "no suggestions yet - run: qos-ex.sh autosetup suggest"; return 1; }
 	# An apply under a running speed test would start shaping under it.
 	_as_testing && { err "a speed test is running - apply once it has ended"; return 1; }
@@ -2880,6 +3005,11 @@ autosetup_apply() {
 					*) continue ;;
 				esac
 				case "$_a" in dev=*) _dset=1 ;; *) _lset=1 ;; esac ;;
+			# A value of the user's: one the shaper takes, else ignored.
+			*.*=*)
+				_k=${_a%%=*}; _v=${_a#*=}
+				if _as_ok "$_k" "$_v"; then _ovr="$_ovr $_k=$_v"; _only="$_only $_k"
+				else msg "auto setup: $_k = $_v not taken (not a value for it)"; fi ;;
 			*) _only="$_only $_a" ;;
 		esac
 	done
@@ -2909,6 +3039,8 @@ autosetup_apply() {
 		done
 		[ "$_sel" = 1 ] || continue
 		case " $AS_KEYS " in *" $_k "*) ;; *) continue ;; esac
+		# The user's own value for it wins (below).
+		case "$_ovr " in *" $_k="*) continue ;; esac
 		case "$_new" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
 		if [ "$_k" = network.packet_steering ]; then
 			_steer=$_new
@@ -2920,6 +3052,18 @@ autosetup_apply() {
 		_chg="$_chg $_k"
 		_n=$((_n + 1))
 	done < "$AS_SUGG"
+	# The values the user picked on the page: written when they differ.
+	if [ "$_bak" = 1 ]; then
+		for _a in $_ovr; do
+			_k=${_a%%=*}; _v=${_a#*=}
+			_cur=$(uci -q get "$UCI_CFG.$_k")
+			[ "$_cur" = "$_v" ] && continue
+			uci -q set "$UCI_CFG.$_k=$_v" || continue
+			msg "auto setup: $_k = $_v (was ${_cur:-unset}, picked)"
+			_chg="$_chg $_k"
+			_n=$((_n + 1))
+		done
+	fi
 	# Devices by MAC. A device is never gaming and low priority both: gaming
 	# wins. The Ping Filter's watched devices are ticked by the user only: one
 	# that leaves Gaming leaves that list, none is added.
@@ -3058,7 +3202,8 @@ Usage: qos-ex.sh autosetup COMMAND
   apply [all | steering | KEY ...]
                    Apply the last suggestions (all leaves packet steering out);
                    dev=<mac> / low=<mac> (repeatable) set the gaming /
-                   low-priority devices; dev= or low= alone empties the list
+                   low-priority devices; dev= or low= alone empties the list;
+                   KEY=VALUE sets a value of your own (settings.qdisc=hfsc)
   undo             Put back what the last apply changed
   skip             Mark as set up by hand (Auto Setup not offered again)
   again            Offer Auto Setup again, in its LuCI tab (settings stay)

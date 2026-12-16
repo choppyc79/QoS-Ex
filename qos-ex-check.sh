@@ -180,12 +180,17 @@ shaper() {
 	v=$(uci -q get qos-ex.autosetup.fit_check) s=$(uci -q get qos-ex.autosetup.fit_sirq_pct)
 	if [ -n "$v" ] && [ -n "$s" ]; then pass "autosetup.fit_check=$v, fit_sirq_pct=$s (shaper 3.2.2.4)"
 	else fail "autosetup.fit_check / fit_sirq_pct missing (the config top-up adds them)"; fi
+	# Shaper 3.3.0.7: a queue keeps up when it carries fit_min_pct of its rate;
+	# CAKE is picked within fit_cake_margin of the best.
+	v=$(uci -q get qos-ex.autosetup.fit_min_pct) s=$(uci -q get qos-ex.autosetup.fit_cake_margin)
+	if [ -n "$v" ] && [ -n "$s" ]; then pass "autosetup.fit_min_pct=$v, fit_cake_margin=$s (shaper 3.3.0.7)"
+	else fail "autosetup.fit_min_pct / fit_cake_margin missing (the config top-up adds them)"; fi
 	# Shaper 3.2.2.7: the LibreSpeed backup's options, with the top-up.
 	v=$(uci -q get qos-ex.autosetup.fallback) s=$(uci -q get qos-ex.autosetup.fallback_list)
 	if [ -n "$v" ] && [ -n "$s" ]; then pass "autosetup.fallback=$v, fallback_list=$s (shaper 3.2.2.7)"
 	else fail "autosetup.fallback / fallback_list missing (the config top-up adds them)"; fi
 	grep -qE '^fit_(cake|hfsc|htb)=.' /var/run/qos-ex-autosetup 2>/dev/null &&
-		info "last queue check: $(grep -E '^fit_(rate|cake|hfsc|htb)=' /var/run/qos-ex-autosetup | tr '\n' ' ')"
+		info "last queue check: $(grep -E '^fitu?_(rate|cake|hfsc|htb)=' /var/run/qos-ex-autosetup | tr '\n' ' ')"
 	# Shaper 3.2.2.5: the undo copy names the settings the apply changed.
 	if [ -f /etc/qos-ex/autosetup.bak ]; then
 		k=$(sed -n '1s/^# autosetup undo://p' /etc/qos-ex/autosetup.bak)
@@ -1075,6 +1080,17 @@ test_speedtest() {
 	elif grep -qE '^fit_(cake|hfsc|htb)=(pass|fail),' "$R"; then
 		pass "queue check: $(grep -E '^fit_(rate|cake|hfsc|htb)=' "$R" | tr '\n' ' ')"
 		case " $seen " in *" fit:"*) pass "the page is told which queue is being checked" ;; *) fail "no fit phase in the state file" ;; esac
+		# Shaper 3.3.0.7: all three queues, and the upload too.
+		n=$(grep -cE '^fit_(cake|hfsc|htb)=(pass|fail|missing)' "$R")
+		if [ "$n" = 3 ]; then pass "the download's queue check ran all three queues (shaper 3.3.0.7)"
+		else fail "the download's queue check has $n of 3 queues: $(grep -E '^fit_' "$R" | tr '\n' ' ')"; fi
+		if grep -qE '^fitu_(cake|hfsc|htb)=(pass|fail),' "$R"; then
+			pass "upload queue check: $(grep -E '^fitu_(rate|cake|hfsc|htb)=' "$R" | tr '\n' ' ')"
+			case " $seen " in *" fitu:"*) pass "the page is told the upload's queue check (shaper 3.3.0.7)" ;; *) fail "no fitu phase in the state file" ;; esac
+		else fail "no upload queue check: $(grep -E '^fitu_' "$R" | tr '\n' ' ')"; fi
+		# The queue Auto Setup picks from it, and what each holds.
+		v=$(qos-ex.sh autosetup suggest 2>/dev/null)
+		info "$(printf '%s\n' "$v" | grep -E '^(fitq\||(set|keep)\|settings\.qdisc\|)' | tr '\n' ' ')"
 	elif grep -qE '^fit_(cake|hfsc|htb)=nodata,' "$R"; then
 		info "queue check could not measure (its fetches kept failing, or under half its rate arrived): $(grep -E '^fit_(rate|cake|hfsc|htb)=' "$R" | tr '\n' ' ')"
 	else
