@@ -162,6 +162,11 @@ the WAN port's, and what held it back:
   be under your line's speed. Step ③ says so on the speed rows: type the
   line's speeds if you know them.
 
+After a test the boxes beside **Run speed test** hold the measured speeds.
+Not happy with one (a low upload, say)? Change it and press **Use these
+speeds**: your speed is used for that direction, the other stays as
+measured, and the queue check still counts.
+
 After the download and again after the upload, the **queue check** runs
 that direction again through each queue QoS-Ex can build (CAKE, HFSC and
 HTB, a few seconds each), set to the rate it would shape at (the line
