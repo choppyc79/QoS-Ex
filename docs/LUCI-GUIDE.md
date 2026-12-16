@@ -100,9 +100,9 @@ The **Set up QoS-Ex** card offers four choices:
 - **Ping Filter only** — no shaping, for a line that keeps its ping under
   load or a router too slow to shape it. No speed test and no devices: one
   step lists the settings (both rates 0, the Ping Filter sized for the
-  router), and **Apply and start** turns QoS-Ex on and opens the Ping Filter
-  **Dashboard**, whose setup card does the rest. **Back** returns to the
-  choices. Typing 0 for both speeds in step ① does the same.
+  router) in **This router**, then **Review and apply**: **Apply and start**
+  turns QoS-Ex on and opens the Ping Filter **Dashboard**, whose setup card
+  does the rest. **Back** returns to the choices. Typing 0 for both speeds in step ① does the same.
 - **Manual setup** — keeps the defaults (CAKE, Adaptive rules) and opens
   **Setup → Line**. If QoS-Ex was set up before, this reads **Keep current
   settings** and changes nothing.
@@ -157,21 +157,24 @@ the WAN port's, and what held it back:
   be under your line's speed. Step ③ says so on the speed rows: type the
   line's speeds if you know them.
 
-Between the download and the upload, the **queue check** runs the download
-again through the queue QoS-Ex would build (the IFB and the queue at the
-shaped rate, with your settings): CAKE first, then HFSC, then HTB, a few
-seconds each, until one keeps up. A queue keeps up when no CPU core reaches
-80% packet work (softirq, `fit_sirq_pct`) and the kernel drops nothing
-before it. If under half that rate arrives with no core busy, nothing was
+After the download and again after the upload, the **queue check** runs
+that direction again through each queue QoS-Ex can build (CAKE, HFSC and
+HTB, a few seconds each), set to the rate it would shape at (the line
+speed less **Headroom**) with your settings. A queue keeps up when it
+carries 97% or more of that rate (`fit_min_pct`), no CPU core reaches 80%
+packet work (softirq, `fit_sirq_pct`) and the kernel drops nothing before
+it. If under half the rate arrives with no core busy, nothing was
 measured: the check stops there and step ③ says so. A line under the
-gauges says what each queue did, with the
-busiest core and the ping under load through it. Step ③ suggests the first
-one that kept up, whatever the router's rating; when none does, HTB, with
-the speeds cut to what HTB shaped. Speeds typed in later are judged from
-the same figures. With no check (speeds typed with no speed test in the
-last hour, or a check that could not run or measure), the queue follows the rating
-below, one step lighter after a test the CPU held back (CAKE → HFSC, HFSC →
-HTB).
+gauges says what each queue carried of its rate, each way.
+
+From that, step ③ suggests the queue that holds the most of your line,
+whatever the router's rating, and CAKE when it holds within 10% of the best
+(`fit_cake_margin`): CAKE also shares the line fairly between devices. The
+speeds are cut to what the suggested queue holds when it holds less than
+the line. Speeds typed in later are judged from the same figures. With no
+check (speeds typed with no speed test in the last hour, or a check that
+could not run or measure), the queue follows the rating below, one step
+lighter after a test the CPU held back (CAKE → HFSC, HFSC → HTB).
 
 **Bufferbloat, unshaped** grades how far your ping rose under load with
 shaping off, alongside the idle and loaded pings. This delay under load is
@@ -207,33 +210,50 @@ they give the network (PlayStation, Xbox, Nintendo, Steam Deck). Check the
 list, then press **Next**. Devices are saved by MAC address. A device added
 by its address on Setup is left as it is.
 
-### ③ Settings to apply
+Each step opens once the one before is done (**Next**). A step that is done
+folds to its title and a summary (the speeds, the devices, the queue …);
+click its title to open it again and change something, and again to fold
+it. Steps ③ to ⑤ open on what Auto Setup suggests for your router, each
+field with its reason; change any of them, and the suggested choice stays
+marked. Nothing is saved until step ⑥.
 
-Each suggested change is a row with its reason. Untick any you do not want.
+### ③ Shaper
 
-- **Line** — the WAN device (only when the one in Setup has no default
-  route), the line speeds, the link layer and the overhead. The speed row
-  also shows the rate QoS-Ex will shape at once **Headroom** is taken off.
-  With two lines, a note names them and the one QoS-Ex shapes.
-- **Queue and rules** — the queue type, its leaf queue and the rule set for
-  your router's rating. The queue is one step lighter (never two) when the
-  speed test was held by the router's CPU, and HFSC replaces CAKE on a
-  router that is not x86 when the line is faster than 500 Mbit
-  (`cake_max_mbit`). HTB is suggested instead when the queue's kernel
-  module is missing. On a router that is already set up, the rating's queue
-  is a row like any other: untick it to keep yours.
-- **This router** — how often the Live pages refresh.
-- **Ping Filter, if you use it** — sizing for the router: Lite on a low-spec
-  router, how many servers are kept, and how often the list is saved. These
-  rows do nothing while the Ping Filter is off.
+- **Queue** — CAKE, HFSC or HTB, each with what the queue check found it
+  holds here, each way. The pick is described above.
+- **Download** and **Upload** — the line speeds; the reason says the rate
+  QoS-Ex will shape at once **Headroom** is taken off.
+- **Headroom** — the share of the line shaped (90% unless you set another).
+- **Leaf queue** and **Gaming class queue** — with HFSC or HTB only: the
+  queue inside the classes (sfq on a low-spec router, fq_codel otherwise)
+  and the Gaming class's own (sfq).
+- **Download shaped on** — the IFB off the WAN, or the LAN device on a
+  low-spec router with one LAN device.
+- **Link layer** and **Overhead** — from the line type (Ethernet, PPPoE,
+  VLAN, DSL), when they need to change.
+- **TCP MSS clamp** — only on an upload shaped at 3 Mbit or less
+  (`mss_max_kbps`), where it helps.
 
-Settings Auto Setup leaves unchanged are folded under **Settings that
-stay**, each with the reason.
+With two lines, a note under ⑥ names them and the one QoS-Ex shapes. The
+WAN device is shown under ⑤ when the one in Setup has no default route.
 
-Press **Apply and start** to apply the ticked rows and the devices, and turn
-the shaper on. The button reads **Finish and start** when nothing needs to
-change, and just **Apply** or **Finish** while the shaper is already
-running. The Overview opens when it is done.
+### ④ Rules
+
+The rule set for your router's rating: Adaptive, or Simple on a low-spec
+router. Each choice says in a line how it sorts traffic.
+
+### ⑤ This router
+
+How often the Live pages refresh, and sizing for the Ping Filter: Lite on a
+low-spec router, how many servers are kept, and how often the list is
+saved (these do nothing while the Ping Filter is off).
+
+### ⑥ Review and apply
+
+What changes (now → new), the devices, and any notes. Press **Apply and
+start** to save it and turn the shaper on. The button reads **Finish and
+start** when nothing needs to change, and just **Apply** or **Finish**
+while the shaper is already running. The Overview opens when it is done.
 
 When the speed test found that no queue keeps up with your line on this
 router, or that the line kept its ping under full load without shaping (it
