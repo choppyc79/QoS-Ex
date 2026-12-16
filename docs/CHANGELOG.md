@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.1 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.2 · Ping Filter 2.2.0.1 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.2
+
+- Changed: after Auto Setup's speed test, the boxes beside **Run speed test** hold the measured speeds, so you can change one (a low upload, say) and press **Use these speeds**. Your speed is used for that direction, the other stays as measured, and the queue check still counts. Before, the boxes were empty and a speed typed in replaced the whole test.
 
 ## LuCI app 1.5.1.1
 
