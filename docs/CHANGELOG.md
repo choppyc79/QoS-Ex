@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.9 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.2.0 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.2.0
+
+- Added: **QoS-Ex Pro** Live pages, their own. Stats: each class card also has a segment meter of its rate against its own peak, in the class colour. Flows: every flow row is edged in its class colour. Data, filters and controls are the default pages'.
 
 ## LuCI app 1.5.1.9
 
