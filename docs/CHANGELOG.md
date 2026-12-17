@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.3.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.1**
+
+## Shaper 3.3.1.1
+
+- Fixed: after a package upgrade that changed the LuCI app, rpcd could be left without the `qos-ex` object, so every QoS-Ex page showed "Object not found" until rpcd was restarted. The upgrade now checks the object is there after the reload and restarts rpcd if it is not.
 
 ## LuCI app 1.5.3.0
 
