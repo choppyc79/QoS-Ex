@@ -1,6 +1,6 @@
 'use strict';
-// QoS-Ex Pro Status (System > Theme > QoS-Ex Pro): the default Status page; the
-// Health card's title is a big verdict.
+// QoS-Ex Pro Status (System > Theme > QoS-Ex Pro): the default Status page with
+// Health first, a big verdict over the checks laid out as an LED grid.
 'require view';
 'require uci';
 'require poll';
@@ -406,10 +406,10 @@ return view.extend({
 				!on ? E('span', { 'class': 'label pf-pill' }, _('shaper off'))
 				: (bad || warns.length) ? E('span', { 'class': 'label pf-pill off' }, _('%d issue(s)').format(bad + warns.length))
 				: E('span', { 'class': 'label pf-pill on' }, _('all good')) ]),
-			E('div', { 'class': 'qos-ex-checks' }, dots)
+			E('div', { 'class': 'qos-ex-checks pro-leds' }, dots)
 		].concat(warns.map(function(w) { return E('div', { 'class': 'qos-ex-warn-text qx-warn' }, w); })));
 
-		return [ tiles, health, topRow, queueCard, nftCard ];
+		return [ health, tiles, topRow, queueCard, nftCard ];
 	},
 
 	// Every card is rebuilt from each poll, like LuCI's own Status page.
