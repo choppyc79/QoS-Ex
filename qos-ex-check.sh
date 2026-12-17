@@ -310,6 +310,32 @@ dscp_restore() {
 
 # The EF check fixes (shaper 3.2.1.4 / 3.2.1.5): Gaming leaf sfq, Adaptive's
 # byte guard, video-call UDP AF41 under CAKE.
+# Shaper 3.3.1.0: the nft minor fixes, read off whichever of Simple / Adaptive
+# is loaded (a missing part of a loaded table is a FAIL).
+nft_minor() {
+	if nft list table inet qos_ex_simple >/dev/null 2>&1; then
+		r=$(nft list chain inet qos_ex_simple to_ef 2>/dev/null)
+		if [ -n "$r" ]; then
+			printf '%s\n' "$r" | grep -q '@ef_bytes' && pass "Simple: a gaming device's UDP is guarded, EF under the rate and AF11 over (shaper 3.3.1.0)" || fail "Simple: to_ef has no byte guard"
+		else
+			info "Simple: no gaming device set, no to_ef guard to check"
+		fi
+		n=$(nft list chain inet qos_ex_simple forward 2>/dev/null | grep -cE 'tcp dport \{.*\} jump set_af41')
+		[ "$n" = 0 ] && pass "Simple: the video-call rule is UDP only (shaper 3.3.1.0)" || fail "Simple: $n TCP video-call rule(s) still in forward"
+		nft list chain inet qos_ex_simple forward 2>/dev/null | grep -q 'sport .* jump set_le' && { nft list chain inet qos_ex_simple forward 2>/dev/null | grep 'sport .* jump set_le' | grep -q 'dport !=' && pass "Simple: a bulk source port counts only with a non-web destination (shaper 3.3.1.0)" || fail "Simple: a bulk source-port rule has no web-port exception"; }
+		nft list chain inet qos_ex_simple ack_rules 2>/dev/null | grep -q 'jump ack_over' && pass "Simple: ACK thinning checks the slow rate first (shaper 3.3.1.0)"
+	fi
+	if nft list table inet qos_ex_adaptive >/dev/null 2>&1; then
+		nft list chain inet qos_ex_adaptive forward 2>/dev/null | grep -q 'goto ack_cs0' && pass "Adaptive: a Bulk connection's pure ACKs leave Default (shaper 3.3.1.0)" || fail "Adaptive: no pure-ACK rule for Bulk connections in forward"
+		nft list chain inet qos_ex_adaptive decide 2>/dev/null | grep 'svc_src' | grep -q 'proto-dst != @web_ports' && pass "Adaptive: a source-port Bulk match needs a non-web destination (shaper 3.3.1.0)" || { nft list chain inet qos_ex_adaptive decide 2>/dev/null | grep -q 'svc_src' && fail "Adaptive: the svc_src match has no web-port exception"; }
+		mk=$(nft list chain inet qos_ex_adaptive st_46 2>/dev/null | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+		if [ -n "$mk" ]; then
+			[ "$(printf '%s' "$mk" | cut -c4)" = 3 ] && pass "Adaptive, Wash DSCP Down off: a device's own EF runs the gaming guard (shaper 3.3.1.0)" || fail "Adaptive st_46 mark $mk has no guard flag"
+		fi
+		nft list chain inet qos_ex_adaptive ack_rules 2>/dev/null | grep -q 'jump ack_over' && pass "Adaptive: ACK thinning checks the slow rate first (shaper 3.3.1.0)"
+	fi
+}
+
 ef_fixes() {
 	sec "EF fixes (shaper 3.2.1.4 / 3.2.1.5)"
 	v=$(st game_qdisc)
@@ -327,6 +353,17 @@ ef_fixes() {
 			[ "$k" = "$v" ] && pass "$d 1:10 leaf $k" || fail "$d 1:10 leaf $k (want $v)"
 		done ;;
 	esac
+	# Shaper 3.3.0.11: under HTB, Voice (1:11) ceils at 25% of the shaped rate.
+	case "$QD" in htb)
+		for d in "$(sv WAN)" "$(sv IFB)"; do
+			p=$(tc class show dev "$d" 2>/dev/null | awk 'function b(s, n) { n = s + 0; if (s ~ /[Gg]/) n *= 1e9; else if (s ~ /[Mm]/) n *= 1e6; else if (s ~ /[Kk]/) n *= 1e3; return n }
+				$1 == "class" { for (i = 1; i <= NF; i++) if ($i == "ceil") x[$3] = b($(i + 1)) }
+				END { if (x["1:1"] > 0 && x["1:11"] > 0) printf "%d", x["1:11"] * 100 / x["1:1"] }')
+			[ -n "$p" ] || continue
+			[ "$p" -le 25 ] && pass "$d HTB 1:11 ceil is $p% of the shaped rate (shaper 3.3.0.11)" || fail "$d HTB 1:11 ceil is $p% of the shaped rate (want 25%)"
+		done ;;
+	esac
+	nft_minor
 	if ! nft list table inet qos_ex_adaptive >/dev/null 2>&1; then
 		info "rule set $(st nft_mode): the guard and video-call checks need Adaptive (test 'rules')"; return
 	fi
@@ -338,6 +375,24 @@ ef_fixes() {
 	mk=$(nft list chain inet qos_ex_adaptive s_call 2>/dev/null | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
 	w=32 nm=CS4; [ "$QD" = cake ] && w=34 nm=AF41
 	[ -n "$mk" ] && [ $((0x${mk#"${mk%??}"} & 63)) = "$w" ] && pass "video-call UDP $nm under $QD" || fail "video-call UDP mark ${mk:-none} (want DSCP $w, $nm)"
+	# Shaper 3.3.0.10: no TCP port is CS5 / CS4 (1:11 is UDP only; TCP is 1:12).
+	n=$(nft list map inet qos_ex_adaptive svc 2>/dev/null | grep -oE 'tcp \. [0-9-]+ : goto s_(cs5|call)' | wc -l)
+	[ "$n" = 0 ] && pass "Adaptive: no TCP port in CS5 / CS4 (1:11 is UDP only, shaper 3.3.0.10)" || fail "Adaptive: $n TCP port(s) in the service map go to CS5 / CS4"
+	# Shaper 3.3.0.8: the call rule (udp_call_avgpkt) is off by default, and then
+	# the rule set carries no a_call chain at all. On, it is AF41 under every
+	# queue (shaper 3.3.0.9; CS4 would be 1:11, the Voice class, with voice).
+	ca=$(uci -q get qos-ex.advanced.udp_call_avgpkt); ca=${ca:-0}
+	r=$(nft list chain inet qos_ex_adaptive a_call 2>/dev/null)
+	if [ "$ca" -gt 0 ] 2>/dev/null; then
+		if printf '%s\n' "$r" | grep -q '@call_bytes'; then
+			mk=$(printf '%s\n' "$r" | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+			[ -n "$mk" ] && [ $((0x${mk#"${mk%??}"} & 63)) = 34 ] && pass "Adaptive call rule on (udp_call_avgpkt $ca): AF41 under $QD, byte cap in a_call (shaper 3.3.0.9)" || fail "Adaptive a_call mark ${mk:-none} (want DSCP 34, AF41)"
+		else
+			fail "udp_call_avgpkt is $ca but Adaptive has no a_call chain with @call_bytes"
+		fi
+	else
+		[ -z "$r" ] && pass "Adaptive call rule off (udp_call_avgpkt 0): no a_call chain (shaper 3.3.0.8)" || fail "udp_call_avgpkt is 0 but Adaptive has an a_call chain"
+	fi
 }
 
 # Shaper 3.2.2.2: every conntrack-mark write keeps the bits QoS-Ex does not

@@ -5,7 +5,33 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## Shaper 3.3.1.0
+
+- Fixed (Adaptive, Simple): a connection from source port 51413 to a web port is no longer Bulk. 51413 is also an ordinary client port; a source port now counts as torrent traffic only when the destination is not 80 / 443 (the web ports list).
+- Fixed (Simple): the video-call rule is UDP only. A heavy transfer on a call port (TeamViewer, an SSL VPN) stayed Video for its whole life; a short TCP connection there is still lifted by the slow-TCP rule.
+- Added (Simple): a gaming device's UDP keeps EF while the connection stays under `udp_fast_pps` packets and `udp_fast_pps` x `packet_size` bytes a second, and is AF11 while over it (5 s hold), as in Adaptive. A stream on a gaming device (Remote Play, screen share) no longer fills the gaming class. Upload only: Simple lets WAN ingress through before its rules. With Wash DSCP Down off, a LAN device's own EF is judged by the fast-UDP rule too.
+- Added (Adaptive, Wash DSCP Down off): a device's own EF that Adaptive keeps runs the same guard as a gaming device and drops to AF11 over the rate; it no longer fills the gaming class unguarded.
+- Changed (Adaptive): a pure ACK of a Bulk connection (a heavy download's) leaves Default, not Bulk: only that packet is lifted, the connection stays Bulk. Under a busy uplink the download's ACK clock no longer queues behind the bulk upload.
+- Changed (Simple, Adaptive, HFSC / HTB): ACK thinning checks the slow rate first and the faster rates only for what is over it, so an ACK under the slow rate costs one set operation, not three. The fast and extra-fast rates now count only the ACKs over the slow rate, so between the slow and the extra-fast rate a connection keeps somewhat more ACKs (6-40% more in a test on a 2 Mbit line, one run); well above the extra-fast rate there is no difference.
+- Not changed: Advanced, the Adaptive call rule (`udp_call_avgpkt`) and everything it sets, and the HTB Voice ceiling.
+
+## Shaper 3.3.0.11
+
+- Changed: under HTB the Voice class (1:11) may borrow up to 25% of the shaped rate; the other classes still borrow up to all of it. HTB lends spare bandwidth by priority, so a flood of small UDP in Voice could take every spare bit ahead of the rest: in a test on a 20 Mbit line six 450 pps flows left bulk 4.8 of 17.3 Mbit. HFSC is unchanged (it shares by weight). The gaming class is not touched. A restart rebuilds the HTB classes.
+
+## Shaper 3.3.0.10
+
+- Changed: Adaptive marks DNS over TLS (TCP 853) AF41, not CS5. It was the one TCP port in the Voice class (1:11) and, under CAKE, in the Voice tin the game uses. TCP is now Video (1:12) everywhere; only UDP, and ICMP echo, reach the Voice class.
+
+## Shaper 3.3.0.9
+
+- Changed: the Adaptive call rule (`advanced.udp_call_avgpkt`, off by default) marks AF41 under every queue. Under HFSC / HTB 3.3.0.8 used CS4, which is class 1:11 with voice: a video call made a voice call about 2 ms slower in a test, for a gain of 0.4 ms for the video. AF41 is class 1:12 there, and voice keeps its delay. Under CAKE nothing changes.
+
+## Shaper 3.3.0.8
+
+- Added: Adaptive can lift video calls and screen share from a device that is not a gaming device. Set `advanced.udp_call_avgpkt` (try `1256`; 0 = off, the default) and steady UDP whose average packet is above `udp_small_avgpkt` and no bigger than that goes to the call class: Video under CAKE, Voice (CS4) under HFSC / HTB. It stays under `advanced.udp_call_kbps` (4000) each way and never more than a quarter of the shaped line; a flow that stays over it for a second or two is held in Default for 5 s. With the option off the rule set is unchanged.
 
 ## LuCI app 1.5.1.4
 
