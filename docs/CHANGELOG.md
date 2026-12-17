@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.1**
+Current: **LuCI app 1.5.3.1 · Ping Filter 2.2.0.2 · shaper 3.3.1.1**
+
+## LuCI app 1.5.3.1
+
+- Changed: **QoS-Ex Pro** Setup is rebuilt for easier navigation. A row of four stops across the top (Line, Devices, Queue, Rules) shows the value of each now and is the tab bar. Each section is a panel with one row per option: the name on the left, the control and its help on the right. The gaming class section wears the gaming colour. The options, saving and applying are the default Setup's.
 
 ## Shaper 3.3.1.1
 
