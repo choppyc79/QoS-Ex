@@ -310,6 +310,32 @@ dscp_restore() {
 
 # The EF check fixes (shaper 3.2.1.4 / 3.2.1.5): Gaming leaf sfq, Adaptive's
 # byte guard, video-call UDP AF41 under CAKE.
+# Shaper 3.3.1.0: the nft minor fixes, read off whichever of Simple / Adaptive
+# is loaded (a missing part of a loaded table is a FAIL).
+nft_minor() {
+	if nft list table inet qos_ex_simple >/dev/null 2>&1; then
+		r=$(nft list chain inet qos_ex_simple to_ef 2>/dev/null)
+		if [ -n "$r" ]; then
+			printf '%s\n' "$r" | grep -q '@ef_bytes' && pass "Simple: a gaming device's UDP is guarded, EF under the rate and AF11 over (shaper 3.3.1.0)" || fail "Simple: to_ef has no byte guard"
+		else
+			info "Simple: no gaming device set, no to_ef guard to check"
+		fi
+		n=$(nft list chain inet qos_ex_simple forward 2>/dev/null | grep -cE 'tcp dport \{.*\} jump set_af41')
+		[ "$n" = 0 ] && pass "Simple: the video-call rule is UDP only (shaper 3.3.1.0)" || fail "Simple: $n TCP video-call rule(s) still in forward"
+		nft list chain inet qos_ex_simple forward 2>/dev/null | grep -q 'sport .* jump set_le' && { nft list chain inet qos_ex_simple forward 2>/dev/null | grep 'sport .* jump set_le' | grep -q 'dport !=' && pass "Simple: a bulk source port counts only with a non-web destination (shaper 3.3.1.0)" || fail "Simple: a bulk source-port rule has no web-port exception"; }
+		nft list chain inet qos_ex_simple ack_rules 2>/dev/null | grep -q 'jump ack_over' && pass "Simple: ACK thinning checks the slow rate first (shaper 3.3.1.0)"
+	fi
+	if nft list table inet qos_ex_adaptive >/dev/null 2>&1; then
+		nft list chain inet qos_ex_adaptive forward 2>/dev/null | grep -q 'goto ack_cs0' && pass "Adaptive: a Bulk connection's pure ACKs leave Default (shaper 3.3.1.0)" || fail "Adaptive: no pure-ACK rule for Bulk connections in forward"
+		nft list chain inet qos_ex_adaptive decide 2>/dev/null | grep 'svc_src' | grep -q 'proto-dst != @web_ports' && pass "Adaptive: a source-port Bulk match needs a non-web destination (shaper 3.3.1.0)" || { nft list chain inet qos_ex_adaptive decide 2>/dev/null | grep -q 'svc_src' && fail "Adaptive: the svc_src match has no web-port exception"; }
+		mk=$(nft list chain inet qos_ex_adaptive st_46 2>/dev/null | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+		if [ -n "$mk" ]; then
+			[ "$(printf '%s' "$mk" | cut -c4)" = 3 ] && pass "Adaptive, Wash DSCP Down off: a device's own EF runs the gaming guard (shaper 3.3.1.0)" || fail "Adaptive st_46 mark $mk has no guard flag"
+		fi
+		nft list chain inet qos_ex_adaptive ack_rules 2>/dev/null | grep -q 'jump ack_over' && pass "Adaptive: ACK thinning checks the slow rate first (shaper 3.3.1.0)"
+	fi
+}
+
 ef_fixes() {
 	sec "EF fixes (shaper 3.2.1.4 / 3.2.1.5)"
 	v=$(st game_qdisc)
@@ -337,6 +363,7 @@ ef_fixes() {
 			[ "$p" -le 25 ] && pass "$d HTB 1:11 ceil is $p% of the shaped rate (shaper 3.3.0.11)" || fail "$d HTB 1:11 ceil is $p% of the shaped rate (want 25%)"
 		done ;;
 	esac
+	nft_minor
 	if ! nft list table inet qos_ex_adaptive >/dev/null 2>&1; then
 		info "rule set $(st nft_mode): the guard and video-call checks need Adaptive (test 'rules')"; return
 	fi
