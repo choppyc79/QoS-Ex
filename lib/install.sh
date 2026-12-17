@@ -540,10 +540,14 @@ start_service() {
 	# again, so a failed one starts it here (no stamp = no start ran it).
 	case "\$(uci -q get $UCI_CFG.settings.enabled)" in
 		1|yes|on|true|enabled)
-			if [ ! -f /var/run/qos-ex-started ] && [ -x /usr/sbin/qos-ex-pf.sh ] &&
+			# Not while a speed test holds the start back (the backend left it
+			# in $AS_DEFER): the test paused the Ping Filter, and its end
+			# starts both. fds 8 / 9 closed as well: the master and update
+			# locks must not stay with its background location check.
+			if [ ! -f /var/run/qos-ex-started ] && [ ! -e "$AS_DEFER" ] && [ -x /usr/sbin/qos-ex-pf.sh ] &&
 			   [ "\$(uci -q get $UCI_CFG.pingfilter.enabled)" = 1 ]; then
 				logger -t QoS-Ex "the shaper did not start - starting the Ping Filter on its own"
-				QOS_EX_SUPERVISED=1 /usr/sbin/qos-ex-pf.sh start >/dev/null 2>&1 1000>&-
+				QOS_EX_SUPERVISED=1 /usr/sbin/qos-ex-pf.sh start >/dev/null 2>&1 1000>&- 8>&- 9>&-
 			fi ;;
 	esac
 	# Marker: backend uses this to know procd supervises the daemon, so
@@ -627,18 +631,30 @@ _stage_write() {
 }
 
 install_init() {
-	local src dst
+	local src dst _lib=0
 	src="$(resolve_self_path)"
 	dst="$QOS_EX_BIN"
+	# Backend and install half are copied first and renamed together: a new
+	# backend beside the old half (a full overlay) runs every verb that goes
+	# through _lib_install against the wrong code.
+	if [ -f "$_QX_LIB" ] && [ "$_QX_LIB" != "$QX_LIB" ]; then
+		mkdir -p "${QX_LIB%/*}" 2>/dev/null
+		if ! { cp "$_QX_LIB" "$QX_LIB.new" 2>/dev/null && chmod 644 "$QX_LIB.new"; }; then
+			rm -f "$QX_LIB.new" 2>/dev/null
+			ui_bad "could not write $QX_LIB"; return 1
+		fi
+		_lib=1
+	fi
 	if [ -f "$src" ] && [ "$src" != "$dst" ]; then
 		mkdir -p "$(dirname "$dst")" 2>/dev/null
 		# Staged + renamed: the dashboard runs $dst while it is copied.
-		if cp "$src" "$dst.new" 2>/dev/null && chmod +x "$dst.new" && mv "$dst.new" "$dst"; then
-			:
+		if cp "$src" "$dst.new" 2>/dev/null && chmod +x "$dst.new" &&
+		   { [ "$_lib" = 0 ] || mv "$QX_LIB.new" "$QX_LIB"; } && mv "$dst.new" "$dst"; then
+			_lib=0
 		else
-			rm -f "$dst.new" 2>/dev/null
+			rm -f "$dst.new" "$QX_LIB.new" 2>/dev/null
 			err "init: could not copy backend to $dst; init will exec $src in place"
-			dst="$src"
+			dst="$src"; _lib=0
 		fi
 	elif [ "$src" = "$dst" ]; then
 		: # already canonical
@@ -646,13 +662,10 @@ install_init() {
 		err "init: could not resolve backend path (got '$src'); using as-is"
 		dst="$src"
 	fi
-	# The install half beside the installed backend, staged + renamed.
-	if [ -f "$_QX_LIB" ] && [ "$_QX_LIB" != "$QX_LIB" ]; then
-		mkdir -p "${QX_LIB%/*}" 2>/dev/null
-		if ! { cp "$_QX_LIB" "$QX_LIB.new" 2>/dev/null && chmod 644 "$QX_LIB.new" && mv "$QX_LIB.new" "$QX_LIB"; }; then
-			rm -f "$QX_LIB.new" 2>/dev/null
-			ui_bad "could not write $QX_LIB"; return 1
-		fi
+	# The install half alone (backend already in place, or run in place).
+	if [ "$_lib" = 1 ] && ! mv "$QX_LIB.new" "$QX_LIB"; then
+		rm -f "$QX_LIB.new" 2>/dev/null
+		ui_bad "could not write $QX_LIB"; return 1
 	fi
 	# The live counters for the rpcd shim (lib live.sh), sliced from the
 	# installed backend's ### LIVE block: one source, and a Stats poll parses
@@ -1133,6 +1146,9 @@ _qx_feed_del() {
 uninstall_all() {
 	local luci_sh self _keep=0 _st=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
+	# A speed test puts shaping back at its end, from the functions it has
+	# in memory: after an uninstall nothing would remove it.
+	_as_testing && { err "an Auto Setup speed test is running - uninstall once it has ended"; return 1; }
 	ui_head "uninstall"
 
 	pf_stop >/dev/null 2>&1
@@ -1229,7 +1245,7 @@ uninstall_all() {
 	rm -f  "$NFT_ERR" "$PF_NFT_ERR" "$RUN_LOG" "$RUN_LOG".* /var/run/qos-ex-state.cache \
 		/var/run/qos-ex-update.json /var/run/qos-ex-update.pid /var/run/qos-ex-act.* \
 		/var/run/qos-ex-update.lock /var/run/qos-ex-update-run.lock /var/run/qos-ex-luci.lock \
-		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" "$AS_IFUP" "$AS_DEFER" \
+		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" "$AS_IFUP" "$AS_DEFER" "$AS_BINDF" \
 		/var/log/qos-ex-update.log /var/log/qos-ex-pkg-install.log /tmp/qos-ex-check.txt 2>/dev/null
 	ui_ok "init, hotplug, config, caches and logs removed"
 
@@ -1516,6 +1532,7 @@ AS_SUGG="/var/run/qos-ex-autosetup.sugg"   # the last suggestions, for apply
 # The speed test's routing (_as_bind): its rules' priority and its table,
 # before mwan3's rules (1001 up), pbr's and the main table.
 AS_RT=900
+AS_BINDF="/var/run/qos-ex-autosetup.bind"  # _as_bind's rules are in (_as_unbind removes only then)
 AS_BAK="/etc/qos-ex/autosetup.bak"         # the config before the last apply
 AS_STEER_BAK="/etc/qos-ex/autosetup.steering"
 # The only keys apply writes: rpcd passes the user's choice through. Those
@@ -1914,14 +1931,21 @@ _as_save() {
 # body in RAM, so uploads repeat a small file. A test killed hard leaves no
 # stop file: the loop ends with it ($$ is the test's own PID here).
 _as_stream() {   # $1 = stop file, $2 = PID file, $3.. = uclient-fetch arguments
-	local _s="$1" _p="$2" _l _r _e
+	local _s="$1" _p="$2" _l _r _e _t0 _t1
 	_l="${_s%/*}/log.${_p##*.}"
 	shift 2
 	while [ ! -e "$_s" ] && kill -0 "$$" 2>/dev/null; do
+		read -r _t0 _ < /proc/uptime
 		# Not -q: it hides why a fetch failed (HTTP error, connection).
 		uclient-fetch -O /dev/null "$@" </dev/null >/dev/null 2>"$_l" &
 		echo "$!" > "$_p"
-		wait "$!" && continue
+		if wait "$!"; then
+			# One that ended within the same second (a captive portal, a
+			# wrong test_url answering at once): not again in a spin.
+			read -r _t1 _ < /proc/uptime
+			[ "${_t1%.*}" = "${_t0%.*}" ] && sleep 1
+			continue
+		fi
 		_e=$?
 		# A fetch stopped at the end is not a failure.
 		[ -e "$_s" ] && break
@@ -2092,7 +2116,8 @@ _as_bind() {
 	_l=$(ip -4 route show table all default dev "$AS_WAN" 2>/dev/null | head -n 1)
 	[ -n "$_l" ] || return 1
 	_gw=$(printf '%s\n' "$_l" | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
-	ip -4 route add default ${_gw:+via "$_gw"} dev "$AS_WAN" table "$AS_RT" 2>/dev/null || return 1
+	: > "$AS_BINDF" 2>/dev/null
+	ip -4 route add default ${_gw:+via "$_gw"} dev "$AS_WAN" table "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
 	for _a in $({ printf '%s\n' "$_s"; for _h in "$@"; do _as_ip4 "$_h"; done; } | sort -u); do
 		ip -4 rule add pref "$AS_RT" to "$_a" iif lo lookup "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
 	done
@@ -2102,6 +2127,10 @@ _as_bind() {
 # test stopped hard left behind).
 _as_unbind() {
 	local _n=0
+	AS_BOUND=""
+	# Only what a test of ours added: another tool's pref / table stays.
+	[ -e "$AS_BINDF" ] || return 0
+	rm -f "$AS_BINDF"
 	while [ "$_n" -lt 64 ] && ip -4 rule del pref "$AS_RT" lookup "$AS_RT" 2>/dev/null; do _n=$((_n + 1)); done
 	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" || ip -4 route flush table "$AS_RT" >/dev/null 2>&1
 	AS_BOUND=""
