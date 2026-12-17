@@ -5,7 +5,13 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.3.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.3.0
+
+- Fixed: a QoS-Ex tab clicked after another tab did not draw its page again under a theme that swaps pages in place (Footstrap). The page was made once and kept, so a second visit showed nothing new. The page is now drawn on every visit.
+- Fixed: under **QoS-Ex Pro**, Setup showed every option, including the ones LuCI hides (the fq_codel and sfq values with Leaf tuning on Auto, the other queue type's options). Hidden options stay hidden.
+- Changed: under **QoS-Ex Pro**, the Devices list on Setup takes the whole row. Each device is its name over its address and MAC, in two columns on a wide screen, so nothing is cut short.
 
 ## LuCI app 1.5.2.9
 
