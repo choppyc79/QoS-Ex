@@ -1965,3 +1965,26 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .pro-mode { font-size: 22px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
 .pro-dhero > .qos-ex-card { margin: 0; }
 .pf2-ladder .pro-seg-s { margin-top: 6px; min-width: 70px; }
+/* Pro Map radar and Servers lobby. */
+.pro-radar { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pro-radar-svg { width: 100%; max-width: 560px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--qx-acc) 10%, transparent), transparent 70%); }
+.pro-radar-ring { fill: none; stroke: var(--qx-line); stroke-width: 1; }
+.pro-radar-rad { fill: color-mix(in srgb, var(--qx-acc) 6%, transparent); stroke: var(--qx-acc); stroke-width: 2; stroke-dasharray: 6 6; }
+.pro-radar-txt { font-size: 11px; letter-spacing: .12em; fill: var(--text-color-medium, #808080); font-weight: 600; }
+.pro-radar-txt.rad { fill: var(--qx-acc); }
+.pro-radar-txt.home { fill: var(--text-color-high, currentColor); }
+.pro-radar-txt.play { fill: var(--qx-good); }
+.pro-radar-home { fill: var(--text-color-high, currentColor); }
+.pro-radar-box { fill: var(--background-color-low, #000); stroke: var(--qx-good); stroke-width: 1; }
+.pro-radar-play { animation: pro-radar-p 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pro-radar-p { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pro-radar-play { animation: none; opacity: .6; } }
+.pro-radar-key { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; }
+.pro-radar-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.pro-k-ok { background: var(--qx-good); }
+.pro-k-held { border: 2px dashed var(--qx-ok); box-sizing: border-box; }
+.pro-lobby td:first-child::before { content: "\25CF"; margin-right: 8px; color: var(--qx-good); }
+.pro-lobby.st-blocked td:first-child::before, .pro-lobby.st-blacklist td:first-child::before { content: "\2715"; color: var(--qx-bad); }
+.pro-lobby.st-held td:first-child::before, .pro-lobby.st-would td:first-child::before { content: "\25CC"; color: var(--qx-ok); }
+.pro-lobby.st-cached td:first-child::before { content: "\25CB"; color: var(--text-color-medium, #808080); }
+.pro-lobby td .pro-seg-s { margin-top: 4px; min-width: 60px; }
