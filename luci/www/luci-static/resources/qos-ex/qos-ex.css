@@ -1991,3 +1991,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 /* Pro Live pages. */
 .qx-cc .pro-seg-s { margin: 4px 0; }
 tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transparent); }
+/* Pro glance strip (Setup, Ping Filter Settings). */
+.pro-glance { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.pro-glance .pro-stat { flex: 1 1 140px; }
+.pro-glance-v { font-family: var(--qx-mono); font-size: 20px; font-weight: 700; text-transform: uppercase; }
