@@ -557,17 +557,15 @@ return view.extend({
 			])
 		]);
 
-		return E('div', { 'class': 'qos-ex-scope' }, [
+		return E('div', { 'class': 'qos-ex-scope pro-maint' }, [
 			h.pageHead(_('Maintenance')),
 			glance([ [ _('Update branch'), String(uci.get('qos-ex', 'settings', 'update_branch') || 'main') ],
 				[ _('Shaper'), onoff(uci.get('qos-ex', 'settings', 'enabled')) ],
 				[ _('Ping Filter'), onoff(uci.get('qos-ex', 'pingfilter', 'enabled')) ],
 				[ _('Theme'), String(h.themeName()) ] ]),
 			verSection,
-			checkSection,
-			autoSection,
-			backupSection,
-			dangerSection
+			E('div', { 'class': 'pro-grid2' }, [ checkSection, autoSection ]),
+			E('div', { 'class': 'pro-grid2' }, [ backupSection, dangerSection ])
 		]);
 	},
 
