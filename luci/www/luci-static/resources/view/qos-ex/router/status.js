@@ -6,5 +6,5 @@
 // QoS-Ex (default) is status, unchanged. The QoS-Ex Pro page goes
 // in here, as its name under view/qos-ex/pro/, when it is built.
 return view.extend({
-	__init__: function() { return h.routeView('status', null); }
+	__init__: function() { return h.routeView('status', 'status'); }
 });
