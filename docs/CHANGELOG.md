@@ -5,7 +5,22 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.1**
+Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.2**
+
+## Shaper 3.3.1.2
+
+- Fixed: a line that dropped and came back just as QoS-Ex finished restarting could stay unshaped until the next reconnect. That reconnect is now always served.
+- Fixed: a reconnect during Auto Setup's speed test started the shaper in the middle of the test. It now waits for the test to end.
+- Fixed: a reconnect during the speed test could read as a speed of several gigabits. That part of the test now counts as not measured.
+- Fixed: a speed test that was killed left its downloads running and blocked the next test.
+- Fixed: the speed test takes a backup server from the LibreSpeed list only when its address is on the internet. A server set in `autosetup.fallback_url` can still be on your LAN.
+- Fixed: with a VPN that takes all traffic, the WAN could be found as the VPN instead of the line under it.
+- Fixed: with QoS-Ex built into a firmware image, Manual setup kept `eth0` as the WAN. It now takes the line in use.
+- Fixed: with shaping stopped, the counters could show another shaper's queue, so the Status page read "Shaping".
+- Fixed: `qos-ex.sh start` reported success when a start failed if shaping was switched on with `yes`, `on` or `true` instead of `1`.
+- Fixed: an update put `max_servers` 200, `persist_interval` 900, `tcp_new_cap_mbit` 250, `rules_low` adaptive and `rules_mid` simple back to the new defaults every time, even when you had chosen them. Old defaults now move once. A move from a 1.x install also takes the defaults that changed since.
+- Fixed: the debug report could show a LAN device's IPv6 address on lines whose prefix is written with `::`.
+- Changed: the status the pages ask for every few seconds takes less CPU.
 
 ## LuCI app 1.5.3.2
 
