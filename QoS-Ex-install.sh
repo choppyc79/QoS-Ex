@@ -536,6 +536,9 @@ main() {
 				die "could not remove the 1.x qos-ex package - nothing else changed"
 		fi
 		_move_rm
+		# The shaper being replaced: the package's setup step moves the
+		# defaults that changed since (pkg_setup, uci_migrate).
+		[ -z "$_os" ] || { mkdir -p /etc/qos-ex && echo "version $_os" > /etc/qos-ex/pkg-parts; } 2>/dev/null
 		if ! _pm_run "installed from the feed" "$ADD" qos-ex; then
 			# Put the script install back from the /root copies.
 			if [ -f "$DEST/QoS-Ex.sh" ] && ( cd "$DEST" && QOS_EX_FETCHED=1 sh QoS-Ex.sh install ) </dev/null >"$TMP/.back" 2>&1 8>&-; then
