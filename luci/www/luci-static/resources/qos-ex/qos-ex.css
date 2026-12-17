@@ -2071,3 +2071,23 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-row2 { display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; gap: 12px; align-items: start; }
 .pro-row2 > .qos-ex-card { margin: 0; min-width: 0; }
 @media (max-width: 900px) { .pro-row2 { grid-template-columns: 1fr; } }
+/* Pro Overview: the right column beside the radar fills its height. */
+.pro-row2 { align-items: stretch; }
+.pro-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pro-col > .qos-ex-card { margin: 0; }
+.pro-col > .pro-best { flex: 1 1 auto; }
+.pro-best-list { display: flex; flex-direction: column; gap: 10px; }
+.pro-best-row { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr auto; gap: 12px; align-items: center; }
+.pro-best-row.play { box-shadow: inset 3px 0 0 var(--qx-good); padding-left: 8px; }
+.pro-best-n code { margin-left: 4px; opacity: .7; font-size: 11px; }
+.pro-best-n .pf-pill { margin-left: 6px; }
+.pro-best-ms { font-family: var(--qx-mono); min-width: 56px; text-align: right; }
+.pro-best-row .pro-seg { margin: 0; }
+/* Pro Status: LED grid; Logs: console. */
+.pro-leds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.pro-leds .qos-ex-check { border: 1px solid var(--qx-line); border-radius: 4px; padding: 8px 10px; background: var(--qx-panel); }
+.pro-leds .qos-ex-check.ok { box-shadow: inset 3px 0 0 var(--qx-good); }
+.pro-leds .qos-ex-check.bad { box-shadow: inset 3px 0 0 var(--qx-bad); }
+.pro-health-t { font-size: 20px; letter-spacing: .08em; text-transform: uppercase; }
+.pro-console .pro-lvl { margin: 0 0 12px; }
+.pro-console pre.qos-ex-pre { background: #05080c; border: 1px solid var(--qx-line); font-size: 12px; line-height: 1.5; }
