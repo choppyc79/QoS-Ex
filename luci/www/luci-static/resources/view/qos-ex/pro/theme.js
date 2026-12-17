@@ -7,10 +7,11 @@
 
 // QoS-Ex Pro Theme (System > Theme > QoS-Ex Pro): the default picker under a glance strip of the theme in use.
 
-// A glance strip above the page: the values most often looked for, from UCI.
+// A glance strip above the page: the values most often looked for, from UCI
+// (as text: E() with a string is innerHTML).
 function glance(items) {
 	return E('div', { 'class': 'pro-glance' }, items.map(function(x) {
-		return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, x[0]), E('div', { 'class': 'pro-glance-v' }, x[1]) ]);
+		return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, [ x[0] ]), E('div', { 'class': 'pro-glance-v' }, [ x[1] ]) ]);
 	}));
 }
 function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
