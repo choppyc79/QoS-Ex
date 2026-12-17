@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.5 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.5
+
+- Added: **System → Theme**, a new tab for the look of the QoS-Ex pages. Pick **QoS-Ex** (the look the app has always had, and still the default) or **QoS-Ex Pro**. A pick is saved at once, with no Save & Apply, and the pages change without a reload. It applies to every browser on the router. **LuCI Theme** (the plain LuCI look) is listed as coming soon and cannot be picked yet. Only the QoS-Ex pages change: LuCI's own menu, header and other pages keep the theme you chose in LuCI.
+- Added: **QoS-Ex Pro**, a dark gaming look. Black base whatever LuCI's theme is, square corners, upper-case labels, fixed-width numbers, LED-segment meters, neon accents, status pills with an LED dot, and a banner that lights up while you are in a match. It uses system fonts only and fetches nothing.
 
 ## LuCI app 1.5.1.4
 
