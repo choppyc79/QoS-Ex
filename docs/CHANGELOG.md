@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.8**
+Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.9**
+
+## Shaper 3.3.0.9
+
+- Changed: the Adaptive call rule (`advanced.udp_call_avgpkt`, off by default) marks AF41 under every queue. Under HFSC / HTB 3.3.0.8 used CS4, which is class 1:11 with voice: a video call made a voice call about 2 ms slower in a test, for a gain of 0.4 ms for the video. AF41 is class 1:12 there, and voice keeps its delay. Under CAKE nothing changes.
 
 ## Shaper 3.3.0.8
 
