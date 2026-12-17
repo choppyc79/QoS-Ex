@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.10**
+Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.11**
+
+## Shaper 3.3.0.11
+
+- Changed: under HTB the Voice class (1:11) may borrow up to 25% of the shaped rate; the other classes still borrow up to all of it. HTB lends spare bandwidth by priority, so a flood of small UDP in Voice could take every spare bit ahead of the rest: in a test on a 20 Mbit line six 450 pps flows left bulk 4.8 of 17.3 Mbit. HFSC is unchanged (it shares by weight). The gaming class is not touched. A restart rebuilds the HTB classes.
 
 ## Shaper 3.3.0.10
 
