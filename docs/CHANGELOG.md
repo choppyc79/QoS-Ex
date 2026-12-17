@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.8 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.9 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.9
+
+- Added: **QoS-Ex Pro** Map and Servers pages, their own. The Map has a radar above the map: every located server at its distance and bearing from home, the home radius dashed, the server in play pulsing. A dot is allowed, a dashed ring held or would block, a cross blocked, so the state reads without colour. Servers is a server lobby: a state mark and a ping bar on every row. The map, filters, lists and actions are the default pages'.
 
 ## LuCI app 1.5.1.8
 
