@@ -5,7 +5,14 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.2**
+Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.3**
+
+## Shaper 3.3.1.3
+
+- Fixed: saving settings, switching shaping on, or a start or stop during Auto Setup's speed test started or stopped the shaper in the middle of the test. The test then measured the shaped speed and showed it as the line's. If shaping was off before the test, it could end with its rules loaded but nothing shaped. Now the test runs to its end first, then shaping follows your settings; a stop asked for during the test keeps shaping off.
+- Fixed: `qos-ex.sh install` on a router with the qos-ex package replaced the package's own files, so nothing was put back after the next sysupgrade. It now says to update with `sh /root/QoS-Ex-install.sh`.
+- Fixed: `udp_fast_pps`, `udp_fast_burst` and `slow_flow_pps` set over 100000 from the command line could make the rule set fail to load. Values over 100000 now fall back to the default, as the other rates do.
+- Fixed: the status page's advice named `sh QoS-Ex.sh` and `sh QoS-Ex-PF.sh`, which a package install does not have. It names `qos-ex.sh` and `sh /root/QoS-Ex-install.sh`.
 
 ## Shaper 3.3.1.2
 
