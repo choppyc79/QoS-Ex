@@ -940,7 +940,8 @@ reload, and the pick applies to every browser on the router.
   uses. Some pages are laid out differently from the default ones:
   - **Overview** — a big ping, a bufferbloat grade, segment meters for the
     rates, a radar of the servers around your home beside the Gaming flow, and
-    a Traffic by class card. A dot on the radar is allowed, a dashed ring is
+    a Best servers card (the lowest-ping servers let in), and a Traffic by
+    class card. A dot on the radar is allowed, a dashed ring is
     held or would block, a cross is blocked. It has no queue, glance or health
     cards: Stats, Setup and Status show those.
   - **Ping Filter → Dashboard** — a big ping for the server in play, the mode
@@ -951,8 +952,9 @@ reload, and the pick applies to every browser on the router.
     flow rows edged in their class colour.
   - **Setup** and **Ping Filter → Settings** — a strip of the main values above
     the forms.
-  - **System → Status** and **Logs** — a larger Health verdict, and error and
-    warning counts on each log.
+  - **System → Status** — Health first, the checks as a grid of LEDs.
+  - **System → Logs** — a filter for all lines, warnings and errors, or errors
+    only, and error and warning counts on each log.
 
   The other pages (Auto Setup, Maintenance, Theme) are the same pages as in
   the default theme, in the Pro look. Class colours are the same in both

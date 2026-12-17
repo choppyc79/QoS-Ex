@@ -5,7 +5,13 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.6 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.2.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.2.7
+
+- Changed: **QoS-Ex Pro** Overview. A Best servers card (the lowest-ping servers the Ping Filter lets in, with a ping bar, the one in play marked) sits under Gaming flow, so the column beside the radar is filled.
+- Changed: **QoS-Ex Pro** Status. Health comes first, with the checks as a grid of LEDs under a larger verdict.
+- Changed: **QoS-Ex Pro** Logs. A filter above the logs shows all lines, warnings and errors, or errors only, in a console look. The counts in each title stay those of the whole log.
 
 ## LuCI app 1.5.2.6
 
