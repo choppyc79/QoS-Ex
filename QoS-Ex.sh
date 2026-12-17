@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.7"
+VERSION="3.3.0.8"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -47,6 +47,10 @@ VOICE_RT_MIN=200
 #   udp_small_avgpkt 576 - voice ~200 B, games 100-400, video ~1100, bulk MTU
 #   slow_flow_pps 150  - a flow this slow cannot be what fills the link
 # Each floors at 1: nft rejects `burst 0`, and avgpkt 0 matches everything.
+# Adaptive only, off by default: udp_call_avgpkt (0 = off; 1256 is Advanced's
+# max_len) lifts steady unlisted UDP whose average packet is above
+# udp_small_avgpkt and at most that (video calls, screen share) to the call
+# class, while it stays under udp_call_kbps a second each way.
 # A bad value does not error - the rules load and simply stop matching.
 NFT_SIMPLE="qos_ex_simple"
 NFT_ADVANCED="qos_ex_advanced"
@@ -544,6 +548,8 @@ load_config() {
 	config_get UDP_FAST_PPS     advanced udp_fast_pps     "450"
 	config_get UDP_FAST_BURST   advanced udp_fast_burst   "225"
 	config_get UDP_SMALL_AVGPKT advanced udp_small_avgpkt "576"
+	config_get UDP_CALL_AVGPKT  advanced udp_call_avgpkt  "0"
+	config_get UDP_CALL_KBPS    advanced udp_call_kbps    "4000"
 	config_get SLOW_FLOW_PPS    advanced slow_flow_pps    "150"
 	config_get HEAVY_FLOW_PPS   advanced heavy_flow_pps   "1000"
 	config_get BULK_TIMEOUT     advanced bulk_timeout     "120"
@@ -619,7 +625,7 @@ load_config() {
 		GAME_PCT GAME_BURST GAME_FLOOR \
 		DEF_FQ_LIMIT DEF_FQ_FLOWS DEF_FQ_QUANTUM DEF_FQ_TARGET DEF_FQ_INTERVAL DEF_FQ_MEMORY_MB \
 		DEF_SFQ_LIMIT DEF_SFQ_DEPTH DEF_SFQ_DIVISOR DEF_SFQ_FLOWS DEF_SFQ_QUANTUM DEF_SFQ_PERTURB \
-		UDP_FAST_PPS UDP_FAST_BURST UDP_SMALL_AVGPKT SLOW_FLOW_PPS HEAVY_FLOW_PPS BULK_TIMEOUT \
+		UDP_FAST_PPS UDP_FAST_BURST UDP_SMALL_AVGPKT UDP_CALL_AVGPKT UDP_CALL_KBPS SLOW_FLOW_PPS HEAVY_FLOW_PPS BULK_TIMEOUT \
 		TCP_NEW_CAP TCP_BULK_CAP ADA_HEAVY_PCT ADA_HEAVY_SECS ADA_P2P_RATE \
 		ADV_WEB_PPS ADV_TCP_PPS ADV_UDP_PPS ADV_SMALL_LEN ADV_MAX_LEN ADV_RESET_PM
 
@@ -701,6 +707,10 @@ load_config() {
 	_isnum "${UDP_FAST_BURST:-}"   && [ "$UDP_FAST_BURST"   -ge 1 ] || UDP_FAST_BURST=225
 	_isnum "${UDP_SMALL_AVGPKT:-}" && [ "$UDP_SMALL_AVGPKT" -ge 1 ] || UDP_SMALL_AVGPKT=576
 	_isnum "${SLOW_FLOW_PPS:-}"    && [ "$SLOW_FLOW_PPS"    -ge 1 ] || SLOW_FLOW_PPS=150
+	# 0 = the call rule is off; a ceiling not above the small one never matches.
+	_isnum "${UDP_CALL_AVGPKT:-}"  && [ "$UDP_CALL_AVGPKT"  -le 9000 ] || { msg "udp_call_avgpkt '$UDP_CALL_AVGPKT' not 0-9000 - using 0 (off)"; UDP_CALL_AVGPKT=0; }
+	[ "$UDP_CALL_AVGPKT" -gt 0 ] && [ "$UDP_CALL_AVGPKT" -le "$UDP_SMALL_AVGPKT" ] && { msg "udp_call_avgpkt '$UDP_CALL_AVGPKT' is not above udp_small_avgpkt '$UDP_SMALL_AVGPKT' - the call rule is off"; UDP_CALL_AVGPKT=0; }
+	_isnum "${UDP_CALL_KBPS:-}"    && [ "$UDP_CALL_KBPS"    -ge 1 ] && [ "$UDP_CALL_KBPS" -le 1000000 ] || UDP_CALL_KBPS=4000
 	# A rate in nft, and doubled, its burst.
 	_isnum "${HEAVY_FLOW_PPS:-}"   && [ "$HEAVY_FLOW_PPS"   -ge 1 ] && [ "$HEAVY_FLOW_PPS" -le 100000 ] || HEAVY_FLOW_PPS=1000
 	_isnum "${ADV_WEB_PPS:-}" && [ "$ADV_WEB_PPS" -ge 1 ] && [ "$ADV_WEB_PPS" -le 100000 ] || { msg "web_pps '$ADV_WEB_PPS' out of range 1-100000 - using 200"; ADV_WEB_PPS=200; }
@@ -2730,7 +2740,7 @@ _nft_adaptive_body() {
 	# The connmark constants: the generation (1-15; 0 for the hash text) is
 	# the top nibble, the flags the next (1 STATIC, 2 GUARD, 4 VGUARD), the
 	# class the low byte (0x80 | DSCP). Text: no arithmetic past 2^31.
-	local g DEC EF CS5 CALL AF41 LOW BULK VPN TCPA VC=32 VCL=a0 GB GBB
+	local g DEC EF CS5 CALL AF41 LOW BULK VPN TCPA VC=32 VCL=a0 GB GBB CB CBB _CR="" _CS="" _CC=""
 	g=$(printf '%x' "$1")
 	# Call UDP: CS4, AF41 under CAKE (see nft_vidconf_rules).
 	[ "$QDISC" = cake ] && VC=34 VCL=a2
@@ -2747,6 +2757,20 @@ _nft_adaptive_body() {
 	# rate keeps EF about 1.5 s.
 	GB=$((UDP_FAST_PPS * HFSC_PKTSZ)); GBB=$((UDP_FAST_BURST * HFSC_PKTSZ))
 	[ "$GBB" -gt 4000000000 ] && GBB=4000000000
+	if [ "$UDP_CALL_AVGPKT" -gt 0 ]; then
+		# The call rule's byte cap each way: udp_call_kbps, and at most a
+		# quarter of a shaped line (a slow line cannot spare more for one call).
+		# Over it the flow stays Default for 5 s. Text only when the rule is on:
+		# off, the rule set is byte for byte the one without it.
+		CB=$((UDP_CALL_KBPS * 125))
+		[ "$SHAPE_UP" = 1 ] && [ $((UPLOAD_KBPS * 125 / 4)) -lt "$CB" ] && CB=$((UPLOAD_KBPS * 125 / 4))
+		[ "$SHAPE_DN" = 1 ] && [ $((DOWNLOAD_KBPS * 125 / 4)) -lt "$CB" ] && CB=$((DOWNLOAD_KBPS * 125 / 4))
+		[ "$CB" -lt 3000 ] && CB=3000
+		CBB=$((CB / 2)); [ "$CBB" -lt 3000 ] && CBB=3000
+		_CR=$(printf 'ct avgpkt <= %s goto a_call\n\t\t' "$UDP_CALL_AVGPKT")
+		_CS=$(printf '\n\tset call_bytes { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }\n\tset call_over  { typeof ct id; flags dynamic,timeout; timeout 5s; size 65535; }')
+		_CC=$(printf '\n\tchain a_call {\n\t\tupdate @call_bytes { ct id . ct direction limit rate over %s bytes/second burst %s bytes } update @call_over { ct id }\n\t\tct id @call_over goto a_cs0\n\t\tct mark set ct mark and 0xffffffc0 or %s\n\t}' "$CB" "$CBB" "$VC")
+	fi
 	cat <<EOF
 #!/usr/sbin/nft -f
 # Auto-generated by $SCRIPT_NAME v$VERSION — adaptive mode, generation $1
@@ -2771,7 +2795,7 @@ $([ "$WASH_DOWN" = yes ] || nft_dscp_mark_chains st_ "${g}1" 128)
 	set flow_meter { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }
 	set fast       { typeof ct id; flags dynamic,timeout; timeout 30s; size 65535; }
 	set udp_fast   { typeof ct id; flags dynamic,timeout; timeout 5s; size 65535; }
-	set guard_bytes { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }
+	set guard_bytes { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }${_CS}
 	set byte_meter { typeof ct id . ct direction; flags dynamic; timeout 20s; size 65535; }
 	set heavy      { typeof ct id; flags dynamic,timeout; timeout 30s; size 65535; }
 	set dev_up4    { type ipv4_addr; flags dynamic; timeout 20s; size 1024; }
@@ -2871,7 +2895,7 @@ $([ -n "$_ADA_P2P" ] && printf '\t\tct original ip saddr @p2p4 ct original proto
 		meta l4proto tcp goto a_af42
 		ct original proto-dst @web_ports goto a_af42
 		ct avgpkt <= ${UDP_SMALL_AVGPKT} goto a_cs5
-		goto a_cs0
+		${_CR}goto a_cs0
 	}
 $(_bulk_sticky_on yes && cat <<'STK'
 	chain mark_bulk {
@@ -2885,7 +2909,7 @@ STK
 	chain a_cs0  { ct mark set ct mark and 0xffffffc0; }
 	chain a_af11 { ct mark set ct mark and 0xffffffc0 or 10; }
 	chain a_af42 { ct mark set ct mark and 0xffffffc0 or 36; }
-	chain a_cs5  { ct mark set ct mark and 0xffffffc0 or 40; }
+	chain a_cs5  { ct mark set ct mark and 0xffffffc0 or 40; }${_CC}
 
 	# Gaming guard: EF while under udp_fast_pps packets and udp_fast_pps x
 	# packet_size bytes a second each way, AF11 while over (5 s hold), as
@@ -4110,7 +4134,7 @@ nft_filter_chains() {
 		show["web_size"]=1; show["web_tcp"]=1
 		show["process_tcp"]=1; show["process_udp"]=1; show["done"]=1
 		show["replay"]=1; show["down"]=1; show["decide"]=1; show["auto"]=1
-		show["mark_bulk"]=1; show["guard"]=1; show["vguard"]=1
+		show["mark_bulk"]=1; show["guard"]=1; show["vguard"]=1; show["a_call"]=1
 		skip=0; depth=0; inchain=0
 	}
 	/^table / { next }
