@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.1 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.2.2
+
+- Added: **QoS-Ex Pro** Status and Logs pages, their own. Logs: each log card counts its error and warning lines beside its title. Status: the Health verdict is larger. Auto Setup, Maintenance and Theme use the shared pages under Pro, in the Pro look.
 
 ## LuCI app 1.5.2.1
 
