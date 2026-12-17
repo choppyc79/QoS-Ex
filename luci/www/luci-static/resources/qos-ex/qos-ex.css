@@ -2067,3 +2067,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .luci-kv th, .luci-kv td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border-color-low, #e5e5e5); vertical-align: middle; }
 .luci-kv th { width: 22%; font-weight: normal; color: var(--text-color-medium, #666); }
 .luci-kv td.r, .luci-kv th.r { text-align: right; }
+/* Pro Overview: radar beside the gaming flow. */
+.pro-row2 { display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; gap: 12px; align-items: start; }
+.pro-row2 > .qos-ex-card { margin: 0; min-width: 0; }
+@media (max-width: 900px) { .pro-row2 { grid-template-columns: 1fr; } }
