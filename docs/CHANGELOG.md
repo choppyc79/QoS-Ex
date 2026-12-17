@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.7 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.8 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.8
+
+- Added: **QoS-Ex Pro** Ping Filter Dashboard, its own page. A big ping for the server in play with its grade, the Ping Filter's mode as the headline of its state card, LED-segment meters for Ping now and Allowed, and a quality ladder with a score bar under each grade. The switch, mode cards, controls and data are the default Dashboard's.
 
 ## LuCI app 1.5.1.7
 
