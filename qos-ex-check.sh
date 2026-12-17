@@ -338,6 +338,20 @@ ef_fixes() {
 	mk=$(nft list chain inet qos_ex_adaptive s_call 2>/dev/null | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
 	w=32 nm=CS4; [ "$QD" = cake ] && w=34 nm=AF41
 	[ -n "$mk" ] && [ $((0x${mk#"${mk%??}"} & 63)) = "$w" ] && pass "video-call UDP $nm under $QD" || fail "video-call UDP mark ${mk:-none} (want DSCP $w, $nm)"
+	# Shaper 3.3.0.8: the call rule (udp_call_avgpkt) is off by default, and then
+	# the rule set carries no a_call chain at all.
+	ca=$(uci -q get qos-ex.advanced.udp_call_avgpkt); ca=${ca:-0}
+	r=$(nft list chain inet qos_ex_adaptive a_call 2>/dev/null)
+	if [ "$ca" -gt 0 ] 2>/dev/null; then
+		if printf '%s\n' "$r" | grep -q '@call_bytes'; then
+			mk=$(printf '%s\n' "$r" | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+			[ -n "$mk" ] && [ $((0x${mk#"${mk%??}"} & 63)) = "$w" ] && pass "Adaptive call rule on (udp_call_avgpkt $ca): $nm under $QD, byte cap in a_call (shaper 3.3.0.8)" || fail "Adaptive a_call mark ${mk:-none} (want DSCP $w, $nm)"
+		else
+			fail "udp_call_avgpkt is $ca but Adaptive has no a_call chain with @call_bytes"
+		fi
+	else
+		[ -z "$r" ] && pass "Adaptive call rule off (udp_call_avgpkt 0): no a_call chain (shaper 3.3.0.8)" || fail "udp_call_avgpkt is 0 but Adaptive has an a_call chain"
+	fi
 }
 
 # Shaper 3.2.2.2: every conntrack-mark write keeps the bits QoS-Ex does not
