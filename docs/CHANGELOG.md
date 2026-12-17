@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.5 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.2.6 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.2.6
+
+- Fixed: under **QoS-Ex Pro**, Auto Setup, Maintenance and Theme showed "view.extend is not a function" (1.5.2.4 and 1.5.2.5). Their glance strip sat above the page's `require` lines, so LuCI never loaded the view class. The three pages open again.
 
 ## LuCI app 1.5.2.5
 
