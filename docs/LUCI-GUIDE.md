@@ -937,7 +937,26 @@ reload, and the pick applies to every browser on the router.
 - **QoS-Ex Pro** — a dark gaming look: black base, square corners, upper-case
   labels, fixed-width numbers, LED-segment meters, neon accents, and a banner
   that lights up while you are in a match. It is dark whichever theme LuCI
-  uses.
+  uses. Some pages are laid out differently from the default ones:
+  - **Overview** — a big ping, a bufferbloat grade, segment meters for the
+    rates and a Traffic by class card.
+  - **Ping Filter → Dashboard** — a big ping for the server in play, the mode
+    as the headline, segment meters, and a score bar in the ladder.
+  - **Ping Filter → Map** — a radar above the map showing each server at its
+    distance and bearing from home. A dot is allowed, a dashed ring is held or
+    would block, a cross is blocked.
+  - **Ping Filter → Servers** — a server lobby with a state mark and a ping bar
+    on every row.
+  - **Live → Stats** and **Flows** — class cards with a segment meter, and
+    flow rows edged in their class colour.
+  - **Setup** and **Ping Filter → Settings** — a strip of the main values above
+    the forms.
+  - **System → Status** and **Logs** — a larger Health verdict, and error and
+    warning counts on each log.
+
+  The other pages (Auto Setup, Maintenance, Theme) are the same pages as in
+  the default theme, in the Pro look. Class colours are the same in both
+  themes.
 - **LuCI Theme** — the plain LuCI look. Not built yet.
 
 A theme changes only the QoS-Ex pages. LuCI's menu, header and other pages keep
