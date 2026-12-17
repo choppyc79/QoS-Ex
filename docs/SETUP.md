@@ -526,7 +526,8 @@ pfifo or bfifo gaming queue is sized from the gaming rate; `def_fq_*` /
 in SimpleHFSCgamerscript: `game_pct` % of the rate plus `game_floor`, never
 more than 85% of it. HFSC gives it a real-time curve, which is served first;
 HTB gives it rate = ceil at the highest priority, and the other five classes
-share what is left. With the Adaptive rules a gaming flow keeps EF while it
+share what is left; Voice (1:11) may borrow up to a quarter of the shaped rate,
+the others up to all of it. With the Adaptive rules a gaming flow keeps EF while it
 stays under `udp_fast_pps` packets and `udp_fast_pps` × `packet_size` bytes a
 second each way (450 × 576 B ≈ 2 Mbit by default); over either it drops to Low
 until 5 s after. The gaming rate is at least that, capped at a fifth of the
