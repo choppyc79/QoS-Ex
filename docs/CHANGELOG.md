@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.2.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.2.4
+
+- Added: **QoS-Ex Pro** Auto Setup, Maintenance and Theme pages, their own. Each opens with a glance strip: Auto Setup shows the shaper, queue and rule set; Maintenance the update branch, shaper, Ping Filter and theme; Theme the one in use. The steps, updates and picker are the default pages'.
 
 ## LuCI app 1.5.2.3
 
