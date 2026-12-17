@@ -1,6 +1,7 @@
 'use strict';
-// QoS-Ex Pro Flows (System > Theme > QoS-Ex Pro): the default Flows page; every
-// flow row is edged in its class colour (class-flow, --qx-cc).
+// QoS-Ex Pro Flows (System > Theme > QoS-Ex Pro): the default Flows page with a
+// hero row (flows, download, upload, gaming share), and every flow row edged in
+// its class colour (class-flow, --qx-cc).
 'require view';
 'require uci';
 'require view.qos-ex._helpers as h';
@@ -265,6 +266,7 @@ return view.extend({
 		// figures go at the right of the class strip, its controls at the
 		// right of Live's tab row (beside Stats and Flows).
 		view.pills = E('span', { 'class': 'qos-ex-hdr-pills qos-ex-flow-pills' });
+		view.hero = E('div', { 'class': 'pro-stats-hero' });
 		var head = h.pageHead(_('Flows'), null, { tabctl: [ 'live', 'flows',
 			E('span', { 'class': 'qx-pfctl' }, [ view.search,
 				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
@@ -328,7 +330,7 @@ return view.extend({
 		view.paint();
 		view.schedule(view.pollSec * 1000);
 		view.pfLoad();
-		return E('div', {}, [ head, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+		return E('div', {}, [ head, view.hero, E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('div', { 'class': 'qos-ex-flowbar' }, [ view.chips, view.pills ]), sbt.node ]) ]);
 	},
 
@@ -468,6 +470,21 @@ return view.extend({
 			s.textContent = s.getAttribute('data-col') === col ? (desc ? ' ▼' : ' ▲') : '';
 		});
 
+		(function() {
+			var gn = 0, gb = 0, gp = 0;
+			pool.forEach(function(r) { if (isGame(r)) { gn++; gb += r.avgBps || 0; gp += (r.avgUpPps || 0) + (r.avgDnPps || 0); } });
+			var tb = up + dn;
+			function big(label, val, sub, col) {
+				return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, label),
+					E('div', { 'class': 'pro-ping-n pro-hn', 'style': col ? 'color:' + col : '' }, val),
+					sub ? E('div', { 'class': 'qx-sub' }, sub) : '' ]);
+			}
+			h.morphKids(view.hero, [
+				big(_('Flows'), String(pool.length), idle ? idle + _(' idle hidden') : ''),
+				big(_('Download'), fmtBits(dn), ''), big(_('Upload'), fmtBits(up), ''),
+				big(_('Gaming'), String(gn), gn ? fmtBits(gb) + ' \u00b7 ' + Math.round(gp) + ' pps' + (tb > 0 ? ' \u00b7 ' + Math.round(gb * 100 / tb) + '%' : '')
+					: _('no game flow now'), 'var(--qx-good)') ]);
+		})();
 		h.morphKids(view.pills, [
 			E('span', { 'class': 'label pf-pill', 'title': [ idle ? idle + _(' idle hidden') : '',
 					quiet ? quiet + _(' with ≤ ') + MIN_PKTS + _(' packets hidden') : '' ].filter(function(t) { return t; }).join(' · ') },
