@@ -948,8 +948,10 @@ reload, and the pick applies to every browser on the router.
     as the headline, segment meters, and a score bar in the ladder.
   - **Ping Filter → Servers** — a server lobby with a state mark and a ping bar
     on every row.
-  - **Live → Stats** and **Flows** — class cards with a segment meter, and
-    flow rows edged in their class colour.
+  - **Live → Stats** — a row of big figures per direction (rate in use, peak,
+    gaming delay, drops) and class cards with a segment meter.
+  - **Live → Flows** — a row of big figures (flows, download, upload, gaming
+    flows) and flow rows edged in their class colour.
   - **Setup** and **Ping Filter → Settings** — a strip of the main values above
     the forms.
   - **System → Status** — Health first, the checks as a grid of LEDs.

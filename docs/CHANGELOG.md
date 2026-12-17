@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.2.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.2.8
+
+- Changed: **QoS-Ex Pro** Stats. Each direction opens with a row of big figures: the rate in use against the shaped rate, the peak, the gaming class delay and the drops.
+- Changed: **QoS-Ex Pro** Flows. A row of big figures above the table: flows shown, download, upload, and the gaming flows with their rate, packets a second and share of traffic.
 
 ## LuCI app 1.5.2.7
 
