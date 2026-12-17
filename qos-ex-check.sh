@@ -327,6 +327,16 @@ ef_fixes() {
 			[ "$k" = "$v" ] && pass "$d 1:10 leaf $k" || fail "$d 1:10 leaf $k (want $v)"
 		done ;;
 	esac
+	# Shaper 3.3.0.11: under HTB, Voice (1:11) ceils at 25% of the shaped rate.
+	case "$QD" in htb)
+		for d in "$(sv WAN)" "$(sv IFB)"; do
+			p=$(tc class show dev "$d" 2>/dev/null | awk 'function b(s, n) { n = s + 0; if (s ~ /[Gg]/) n *= 1e9; else if (s ~ /[Mm]/) n *= 1e6; else if (s ~ /[Kk]/) n *= 1e3; return n }
+				$1 == "class" { for (i = 1; i <= NF; i++) if ($i == "ceil") x[$3] = b($(i + 1)) }
+				END { if (x["1:1"] > 0 && x["1:11"] > 0) printf "%d", x["1:11"] * 100 / x["1:1"] }')
+			[ -n "$p" ] || continue
+			[ "$p" -le 25 ] && pass "$d HTB 1:11 ceil is $p% of the shaped rate (shaper 3.3.0.11)" || fail "$d HTB 1:11 ceil is $p% of the shaped rate (want 25%)"
+		done ;;
+	esac
 	if ! nft list table inet qos_ex_adaptive >/dev/null 2>&1; then
 		info "rule set $(st nft_mode): the guard and video-call checks need Adaptive (test 'rules')"; return
 	fi
