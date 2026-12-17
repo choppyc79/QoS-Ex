@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.1"
+VERSION="3.3.1.2"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -164,6 +164,8 @@ _LOGTS=""
 # Set by the polled verbs (status, stats): their config warnings go to
 # stdout only, so they do not flood the 200-line log.
 _LOG_QUIET=0
+# Set by state and counters: load_config leaves the port lists unchecked.
+_CFG_LIGHT=0
 _logline() {
 	local _chk=0 _n _t
 	[ -n "$RUN_LOG" ] || return 0
@@ -259,6 +261,14 @@ _yn() {
 		esac
 	done
 	return 0
+}
+
+# settings.enabled as load_config reads it, without loading the config.
+_cfg_enabled() {
+	local _ce
+	_ce=$(uci -q get "$UCI_CFG.settings.enabled")
+	_yn _ce
+	[ "$_ce" = yes ]
 }
 
 # Lower-case enum values ("Manual", "CAKE"). A fork only when there is an
@@ -757,11 +767,14 @@ load_config() {
 		''|*[!0-9.]*|*.*.*|.*|*.) msg "rtt '$RTT' is not a tc time value - using 100ms"; RTT=100ms ;;
 	esac
 	_isnum "$MPU" && [ "$MPU" -le 256 ] || { msg "mpu '$MPU' not 0-256 - using 84"; MPU=84; }
-	_port_filter "http_ports"    "$HTTP_PORTS";    HTTP_PORTS="$_PORTS"
-	_port_filter "tcp_bulk"      "$TCP_BULK";      TCP_BULK="$_PORTS"
-	_port_filter "udp_bulk"      "$UDP_BULK";      UDP_BULK="$_PORTS"
-	_port_filter "vidconf_ports" "$VIDCONF_PORTS"; VIDCONF_PORTS="$_PORTS"
-	_port_filter "vpn_ports"     "$ADA_VPN_PORTS"; ADA_VPN_PORTS="$_PORTS"
+	# Three forks a list: state and counters (polled) use none of them.
+	if [ "$_CFG_LIGHT" = 0 ]; then
+		_port_filter "http_ports"    "$HTTP_PORTS";    HTTP_PORTS="$_PORTS"
+		_port_filter "tcp_bulk"      "$TCP_BULK";      TCP_BULK="$_PORTS"
+		_port_filter "udp_bulk"      "$UDP_BULK";      UDP_BULK="$_PORTS"
+		_port_filter "vidconf_ports" "$VIDCONF_PORTS"; VIDCONF_PORTS="$_PORTS"
+		_port_filter "vpn_ports"     "$ADA_VPN_PORTS"; ADA_VPN_PORTS="$_PORTS"
+	fi
 	# http_ports has no off switch (Simple define, Advanced web_ports).
 	[ -n "$HTTP_PORTS" ] || { msg "http_ports emptied by validation - using 80,443"; HTTP_PORTS="80,443"; }
 	# WAN is an interface name, an nft define and part of the IFB name: only
@@ -3223,7 +3236,7 @@ start() {
 	if _init_owns; then
 		"/etc/init.d/$SVC_NAME" start || return 1
 		# rc.common drops start_service's status; the start stamp is the result.
-		[ "$(uci -q get "$UCI_CFG.settings.enabled")" = "1" ] || return 0
+		_cfg_enabled || return 0
 		[ -f /var/run/qos-ex-started ]
 		return $?
 	fi
@@ -3406,12 +3419,9 @@ reload() {
 	# script. A direct start here left procd without the service, its Ping
 	# Filter instance and the reload trigger, and the ifup hook then saw the
 	# stamp and never repaired it.
-	if _init_owns && [ ! -f /var/run/qos-ex-started ]; then
-		case "$(uci -q get "$UCI_CFG.settings.enabled")" in
-			1|yes|on|true|enabled)
-				msg "not running - starting through /etc/init.d/$SVC_NAME"
-				start; return $? ;;
-		esac
+	if _init_owns && [ ! -f /var/run/qos-ex-started ] && _cfg_enabled; then
+		msg "not running - starting through /etc/init.d/$SVC_NAME"
+		start; return $?
 	fi
 	if ! _lock; then
 		# Queued for the holder. A few more seconds cover a holder that let
@@ -3550,7 +3560,9 @@ _lan_dev() {
 
 # The device of the line in use: of netifd's interfaces with a main-table
 # IPv4 default route, the one with the lowest metric (the metric in its
-# status: netifd gives its routes that metric), the first by name on a tie.
+# status: netifd gives its routes that metric); on a tie a tunnel (a VPN
+# taking all traffic, its metric 0 as the line's) comes after the line it
+# runs over, then the first by name.
 # network_find_wan alone is the first by name, so a backup line keeping its
 # own default route at a higher metric (failover, mwan3) won when its name
 # sorted first (4g, lte, usb before wan). Without netifd, the lowest-metric
@@ -3563,13 +3575,15 @@ _wan_live() {
 		_wl_dev=$(
 			. /lib/functions/network.sh 2>/dev/null
 			command -v network_get_device >/dev/null 2>&1 || exit 0
-			_b="" _bm=0 _l=""
+			_b="" _bm=0 _bt=0 _l=""
 			_wan_ifs _l
 			for _i in $_l; do
 				_m=""; __network_ifstatus _m "$_i" ".metric" 2>/dev/null
 				_isnum "$_m" || _m=0
-				[ -n "$_b" ] && [ "$_m" -ge "$_bm" ] && continue
-				_b=$_i; _bm=$_m
+				_t=0; _p=""; network_get_protocol _p "$_i" 2>/dev/null
+				case "$_p" in wireguard|amneziawg|openvpn|vpnc|openconnect|gre*|ipip*|vti*|xfrm|l2tp|pptp|sstp|dslite|map|464xlat) _t=1 ;; esac
+				[ -n "$_b" ] && { [ "$_m" -gt "$_bm" ] || { [ "$_m" -eq "$_bm" ] && [ "$_t" -ge "$_bt" ]; }; } && continue
+				_b=$_i; _bm=$_m; _bt=$_t
 			done
 			[ -n "$_b" ] || exit 0
 			network_get_device _wl_dev "$_b" 2>/dev/null
@@ -3705,7 +3719,7 @@ _gaming_online() {
 # from tc, one `nft list tables` and file tests. status() is the full report,
 # fetched again only when cfg_sum or the state changes.
 state() {
-	_LOG_QUIET=1
+	_LOG_QUIET=1; _CFG_LIGHT=1
 	load_config || return 1
 	calc_bandwidth
 	local _qd _tbl st_root=0 st_ingress=0 st_ifb=0 st_ctinfo=0 st_nft=0
@@ -4640,10 +4654,18 @@ stats_counters() {
 # Counters only, for the Stats graphs: stats() adds a report that costs ~30
 # forks per device on HFSC/HTB.
 counters() {
-	_LOG_QUIET=1
+	_LOG_QUIET=1; _CFG_LIGHT=1
 	load_config
 	calc_bandwidth
-	if _pf_only_run; then _counters_pf_only; else stats_counters; fi
+	_counters_now
+}
+
+# The block for how QoS-Ex runs now. No start stamp = not shaping: no queue
+# on the WAN or the IFB name is QoS-Ex's (another shaper's was counted).
+_counters_now() {
+	if _pf_only_run; then _counters_pf_only
+	elif [ -f /var/run/qos-ex-started ]; then stats_counters
+	else printf '@@COUNTERS@@\nts=%s\nul_kbps=0\ndl_kbps=0\n@@COUNTERS_END@@\n' "$(date +%s)"; fi
 }
 
 # The Ping Filter only: nothing shaped, so no queue to read (the IFB name may
@@ -4656,12 +4678,14 @@ stats() {
 	_LOG_QUIET=1
 	load_config
 	calc_bandwidth   # derive GAME_UP/GAME_DN from the loaded rates
-	if _pf_only_run; then _counters_pf_only; else stats_counters; fi
+	_counters_now
 	echo "=== $SCRIPT_NAME v$VERSION — stats (qdisc=$QDISC) ==="
 	echo ""
 	local active=0
-	tc qdisc show dev "$WAN" 2>/dev/null | grep -qE 'cake|hfsc|htb' && active=1
-	[ "$SHAPE_UP" = 0 ] && tc qdisc show dev "$IFB" 2>/dev/null | grep -qE 'cake|hfsc|htb' && active=1
+	if [ -f /var/run/qos-ex-started ]; then
+		tc qdisc show dev "$WAN" 2>/dev/null | grep -qE 'cake|hfsc|htb' && active=1
+		[ "$SHAPE_UP" = 0 ] && tc qdisc show dev "$IFB" 2>/dev/null | grep -qE 'cake|hfsc|htb' && active=1
+	fi
 	if _pf_only_run; then
 		echo "QoS-Ex runs the Ping Filter only (both rates 0): nothing is shaped. Set the line's speeds on Setup -> Line, or run Auto Setup, to shape it."
 		return 0
@@ -5064,18 +5088,20 @@ qos_ex_debug() {
 		   _rx="s/(^|[^A-Za-z0-9_-])$_x([^A-Za-z0-9_-]|\$)/\\1<hostname>\\2/g"
 		   set -- "$@" -e "$_rx" -e "$_rx" ;;
 	esac
-	# Global IPv6: each held address's /48 (first three groups when written
-	# out, else the address), so LAN devices in any of the delegated /64s are
-	# covered, plus the configured device addresses.
+	# Global IPv6: each held address's /48 (its first three groups, fewer when
+	# a "::" comes sooner: wider, never narrower), so LAN devices in any of the
+	# delegated /64s are covered, plus the configured device addresses. The
+	# kernel's conntrack file writes groups in full (0c7c): leading zeros match.
 	local _p6
 	for _p6 in $(ip -6 addr show scope global 2>/dev/null | awk '
-			$1 == "inet6" { sub(/\/.*/, "", $2); n = split($2, g, ":")
+			$1 == "inet6" { sub(/\/.*/, "", $2); split($2, g, ":")
 				if ($2 ~ /^[fF][cCdD]/) next
-				if (n >= 4 && g[1] != "" && g[2] != "" && g[3] != "")
-					print g[1] ":" g[2] ":" g[3] ":"
-				else print $2 }' | sort -u) $GAMING_IP6 $LOWPRIO_IP6; do
+				p = ""
+				for (i = 1; i <= 3 && g[i] != ""; i++) p = p g[i] ":"
+				print (p == "" ? $2 : p) }' | sort -u) $GAMING_IP6 $LOWPRIO_IP6; do
 		_p6=${_p6%%/*}
 		case "$_p6" in ''|*[!0-9A-Fa-f:]*) continue ;; esac
+		_p6=$(echo "$_p6" | sed -E 's/(^|:)([0-9A-Fa-f])/\10*\2/g')
 		set -- "$@" -e "s/${_p6}[0-9a-fA-F:]*/<ip6>/g"
 	done
 	{
@@ -5206,8 +5232,9 @@ Commands:
   migrate    Add any config key added since your install, without touching
              values you set (run after upgrading the script)
   uninstall  Removes QoS-Ex: files, config, caches, logs, firewall rules;
-             installed packages stay, flow offloading goes back as it was,
-             and a copy of the config stays in /tmp/$UCI_CFG.bak until reboot
+             apk also removes the packages only QoS-Ex needed, opkg keeps
+             them; flow offloading goes back as it was, and a copy of the
+             config stays in /tmp/$UCI_CFG.bak until reboot
              (uninstall keep: leave the settings and server history in place)
   start      Apply QoS-Ex shaping using current UCI config (only if enabled=1)
   stop       Tear down all qdiscs, filters, and nft tables
