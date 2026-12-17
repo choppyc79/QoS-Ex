@@ -2094,3 +2094,20 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* Pro Stats hero row. */
 .pro-stats-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 12px; }
 .pro-stats-hero .pro-hn { font-size: 26px; font-weight: 700; font-family: var(--qx-mono); line-height: 1.1; margin: 4px 0; }
+/* Pro form pages: Setup and Ping Filter Settings lay each section out as tiles. */
+.pro-form .cbi-section-node { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pro-form .cbi-section-node > .cbi-value { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 12px 14px; border: 1px solid var(--qx-line); border-left: 3px solid var(--qx-acc); border-radius: 4px; background: var(--qx-panel); min-width: 0; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-title { width: auto; float: none; padding: 0; text-align: left; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-field { margin: 0; width: 100%; }
+.pro-form .cbi-section-node > :not(.cbi-value) { grid-column: 1 / -1; }
+/* Pro Maintenance: two columns under the versions card. */
+.pro-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
+.pro-grid2 > .qos-ex-card { margin: 0; min-width: 0; }
+.pro-maint .qos-ex-card-err { border-color: var(--qx-bad); }
+/* Pro Auto Setup: steps as numbered panels. */
+.pro-steps .qx-as-n { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border: 1px solid var(--qx-acc); border-radius: 4px; font-family: var(--qx-mono); color: var(--qx-acc); }
+.pro-steps .qx-as-step.done { box-shadow: inset 3px 0 0 var(--qx-good); }
+.pro-steps .qx-as-step.done .qx-as-n { border-color: var(--qx-good); color: var(--qx-good); }
+.pro-steps .qx-as-step.cur { box-shadow: inset 3px 0 0 var(--qx-acc), 0 0 18px -8px var(--qx-acc); }
+.pro-steps .qx-as-title { text-transform: uppercase; letter-spacing: .08em; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-title, .pro-form .cbi-section-node > .cbi-value > .cbi-value-field { flex: 0 0 auto; }
