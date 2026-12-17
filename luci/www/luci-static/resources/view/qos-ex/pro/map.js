@@ -1,6 +1,6 @@
 'use strict';
 // QoS-Ex Pro Map (the page for System > Theme > QoS-Ex Pro): the default map
-// and its controls, with a radar of the servers around your home above it.
+// and its controls. The radar of the servers is on the Pro Overview.
 'require view';
 'require uci';
 'require ui';
@@ -605,14 +605,7 @@ return view.extend({
 			bottomBar
 		]);
 
-		// The radar: the servers by distance and bearing from home, drawn from
-		// the same rows as the map and redrawn with it.
-		view.radarBox = E('div', { 'class': 'pro-radar' });
-		var radarCard = E('div', { 'class': 'cbi-section qos-ex-card' }, [
-			E('h3', { 'class': 'qos-ex-card-title' }, _('Radar')), view.radarBox ]);
-		view.drawRadar();
-
-		return E([], [ hdr, view.setupMode ? view.setup : E([]), radarCard, mapCard ]);
+		return E([], [ hdr, view.setupMode ? view.setup : E([]), mapCard ]);
 	},
 
 	// Setup mode reads home, mode, radius and catch from UCI: the setup
@@ -1393,98 +1386,6 @@ return view.extend({
 		if (view.legendChips.would) view.legendChips.would.chip.hidden = !lc.would;
 	},
 
-	// Radar: rings at a quarter, a half and the whole of the scale, the home
-	// radius dashed, every located server at its distance and bearing from
-	// home (a server beyond the scale sits on the rim). Allowed = a filled
-	// dot, would block / held = a dashed ring, blocked = a cross, so the
-	// state reads without colour; the server in play pulses. Rebuilt only
-	// when what it shows changed.
-	drawRadar: function() {
-		var view = this, box = view.radarBox;
-		if (!box) return;
-		var home = (view.homeLat != null && view.homeLon != null) ? [ view.homeLat, view.homeLon ] : null;
-		var rad = view.homeRadiusKm || 1000;
-		var rows = (!view.setupMode && home) ? h.pfVisible(view.data || [], view.playStart).filter(function(r) {
-			return h.pfLocated(r) && view.stateVisible(r.state);
-		}) : [];
-		var playIp = view.setupMode ? null : h.liveIp(view, view.data || [], view.actPps);
-		var sig = JSON.stringify([ home, rad, view.blockMode, view.setupMode, playIp, rows.map(function(r) {
-			return [ r.ip, r.state, r.lat, r.lon, r.ping ];
-		}) ]);
-		if (box.__sig === sig) return;
-		box.__sig = sig;
-		if (!home) {
-			dom.content(box, E('div', { 'class': 'qx-sub' }, _('Pin your home on the map below, and the servers around it show here.')));
-			return;
-		}
-		var ns = 'http://www.w3.org/2000/svg', C = 260, RR = 240;
-		var scale = Math.max(rad * 1.5, 300);
-		function el(tag, a, parent) {
-			var n = document.createElementNS(ns, tag);
-			Object.keys(a || {}).forEach(function(k) { n.setAttribute(k, a[k]); });
-			if (parent) parent.appendChild(n);
-			return n;
-		}
-		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg', 'role': 'img',
-			'aria-label': _('Radar of the servers around your home') });
-		[ 0.25, 0.5, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
-		el('line', { 'x1': C, 'y1': C - RR, 'x2': C, 'y2': C + RR, 'class': 'pro-radar-ring' }, svg);
-		el('line', { 'x1': C - RR, 'y1': C, 'x2': C + RR, 'y2': C, 'class': 'pro-radar-ring' }, svg);
-		if (view.blockMode === 'distance' || rad) {
-			var rr = Math.min(1, rad / scale) * RR;
-			el('circle', { 'cx': C, 'cy': C, 'r': rr, 'class': 'pro-radar-rad' }, svg);
-			var t = el('text', { 'x': C + 6, 'y': C - rr + 14, 'class': 'pro-radar-txt rad' }, svg);
-			t.textContent = rad + ' KM';
-		}
-		[ 0.25, 0.5 ].forEach(function(f) {
-			var t = el('text', { 'x': C + 6, 'y': C - RR * f + 14, 'class': 'pro-radar-txt' }, svg);
-			t.textContent = Math.round(scale * f) + ' KM';
-		});
-		function pos(r) {
-			var p1 = home[0] * Math.PI / 180, p2 = parseFloat(r.lat) * Math.PI / 180, dl = (parseFloat(r.lon) - home[1]) * Math.PI / 180;
-			var th = Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
-			var d = h.haversineKm(home[0], home[1], parseFloat(r.lat), parseFloat(r.lon));
-			var q = Math.min(1, d / scale) * (d > scale ? 0.97 : 1) * RR;
-			return [ C + q * Math.sin(th), C - q * Math.cos(th) ];
-		}
-		var near = null;
-		rows.forEach(function(r) {
-			var p = pos(r), st = String(r.state || ''), col = colorFor(st), g = el('g', { 'class': 'pro-radar-pt' }, svg);
-			var tt = el('title', {}, g);
-			tt.textContent = r.ip + ' ' + [ r.city, r.country ].filter(Boolean).join(', ') + (r.ping > 0 ? ' ' + r.ping + ' ms' : '') + ' ' + st;
-			if (/^(blocked|blacklist)$/.test(st)) {
-				el('path', { 'd': 'M' + (p[0] - 4) + ' ' + (p[1] - 4) + 'l8 8m0-8l-8 8', 'stroke': col, 'stroke-width': 2.4, 'fill': 'none' }, g);
-			} else if (/^(held|would|matchmaking)$/.test(st)) {
-				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 6, 'fill': 'none', 'stroke': col, 'stroke-width': 2, 'stroke-dasharray': '3 3' }, g);
-			} else {
-				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 5, 'fill': col }, g);
-			}
-			if (r.ip === playIp) {
-				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 11, 'fill': 'none', 'stroke': col, 'stroke-width': 2, 'class': 'pro-radar-play' }, g);
-				near = { p: p, r: r };
-			}
-		});
-		el('circle', { 'cx': C, 'cy': C, 'r': 6, 'class': 'pro-radar-home' }, svg);
-		var ht = el('text', { 'x': C + 12, 'y': C + 18, 'class': 'pro-radar-txt home' }, svg);
-		ht.textContent = _('HOME');
-		var out = [ svg ];
-		if (near) {
-			var tx = near.p[0] > C ? near.p[0] - 150 : near.p[0] + 14, ty = near.p[1] > C ? near.p[1] - 40 : near.p[1] + 8;
-			var lb = el('g', { 'class': 'pro-radar-lbl' }, svg);
-			el('rect', { 'x': tx, 'y': ty, 'width': 140, 'height': 34, 'class': 'pro-radar-box' }, lb);
-			var a = el('text', { 'x': tx + 8, 'y': ty + 14, 'class': 'pro-radar-txt play' }, lb);
-			a.textContent = _('IN PLAY') + ' \u00b7 ' + (near.r.city || near.r.ip);
-			var b = el('text', { 'x': tx + 8, 'y': ty + 28, 'class': 'pro-radar-txt' }, lb);
-			b.textContent = near.r.ping > 0 ? near.r.ping + ' ms' : '\u2014';
-		}
-		out.push(E('div', { 'class': 'pro-radar-key qx-sub' }, [
-			E('span', {}, [ E('i', { 'class': 'pro-k-ok' }), _('allowed') ]),
-			E('span', {}, [ E('i', { 'class': 'pro-k-held' }), _('held or would block') ]),
-			E('span', {}, [ '\u2715 ', _('blocked') ]),
-			E('span', {}, [ '- - ', _('home radius') ]) ]));
-		dom.content(box, out);
-	},
-
 	refetch: function() {
 		var view = this;
 		return h.callPfServers().then(function(j) {
@@ -1531,7 +1432,6 @@ return view.extend({
 
 			view.renderStats();
 			view.drawMarkers();
-			view.drawRadar();
 			if (changed) view.drawHome();
 		}).catch(function() {});
 	},
