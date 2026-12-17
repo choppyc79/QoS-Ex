@@ -5,7 +5,13 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.2.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+
+## LuCI app 1.5.2.9
+
+- Changed: **QoS-Ex Pro** Setup and Ping Filter Settings lay each section out as tiles, one option to a tile with its label above it. The options, saving and applying are the default pages'.
+- Changed: **QoS-Ex Pro** Maintenance. The versions card is full width, and the checks and updates, backup and reset cards sit two to a row.
+- Changed: **QoS-Ex Pro** Auto Setup. The steps are numbered panels: a finished step has a green edge, the current one is lit.
 
 ## LuCI app 1.5.2.8
 

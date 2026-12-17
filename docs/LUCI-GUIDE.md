@@ -952,15 +952,18 @@ reload, and the pick applies to every browser on the router.
     gaming delay, drops) and class cards with a segment meter.
   - **Live → Flows** — a row of big figures (flows, download, upload, gaming
     flows) and flow rows edged in their class colour.
-  - **Setup** and **Ping Filter → Settings** — a strip of the main values above
-    the forms.
+  - **Setup** and **Ping Filter → Settings** — a strip of the main values
+    above the forms, and each section laid out as tiles, one option to a tile.
+  - **System → Maintenance** — the checks and updates, backup and reset cards
+    two to a row.
+  - **Auto Setup** — the steps as numbered panels, green when done and lit when
+    current.
   - **System → Status** — Health first, the checks as a grid of LEDs.
   - **System → Logs** — a filter for all lines, warnings and errors, or errors
     only, and error and warning counts on each log.
 
-  The other pages (Auto Setup, Maintenance, Theme) are the same pages as in
-  the default theme, in the Pro look. Class colours are the same in both
-  themes.
+  The Theme page is the same as in the default theme, in the Pro look. Class
+  colours are the same in both themes.
 - **LuCI Theme** — the plain LuCI look, as a stock package would have it:
   flat boxes with a thin border, no glow, gauges or accent colours, and state
   colours from LuCI's own theme. The **Overview** and **Ping Filter →
