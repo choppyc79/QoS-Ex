@@ -1960,3 +1960,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .pro-cls-n { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
 .pro-cls-v { text-align: right; font-size: 12px; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .pro-seg > i { transition: none; } }
+/* Pro Ping Filter Dashboard. */
+.pro-ping .qx-grade { margin-left: auto; align-self: center; width: 54px; height: 54px; font-size: 24px; font-family: inherit; }
+.pro-mode { font-size: 22px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.pro-dhero > .qos-ex-card { margin: 0; }
+.pf2-ladder .pro-seg-s { margin-top: 6px; min-width: 70px; }
