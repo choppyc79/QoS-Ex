@@ -956,8 +956,9 @@ reload, and the pick applies to every browser on the router.
     Rules) with each one's value now; click one to open its tab. Each section
     is a panel, one option to a row: the name on the left, the control and its
     help on the right.
-  - **Ping Filter → Settings** — a strip of the main values above the forms,
-    and each section laid out as tiles, one option to a tile.
+  - **Ping Filter → Settings** — the same layout as Setup: a row of four
+    stops (Devices, Mode, Home, Tools) with each one's value now, which jump to
+    their section, and a panel of rows for each section.
   - **System → Maintenance** — the checks and updates, backup and reset cards
     two to a row.
   - **Auto Setup** — the steps as numbered panels, green when done and lit when
