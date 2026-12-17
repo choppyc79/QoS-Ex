@@ -1,4 +1,4 @@
-#v release=2.0.7 luci=1.5.2.3 pf=2.2.0.2 shaper=3.3.1.0
+#v release=2.0.8 luci=1.5.2.3 pf=2.2.0.2 shaper=3.3.1.0
 f12e2d7aaa8a50fe31a41524bbac39278080acbaa5f441a3993743f959047cf2  QoS-Ex.sh
 4c02d3e72d2b6522f2617cbfaf992ecce0047e6d9ba04703de3a0b51bc426000  lib/install.sh
 aa612c622a1803bb5a30023596c2fc9e7441071d694f46ca9b22ef92e9aeb27a  QoS-Ex-PF.sh
