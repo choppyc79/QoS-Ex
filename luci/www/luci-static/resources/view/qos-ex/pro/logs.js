@@ -92,7 +92,23 @@ return view.extend({
 						}).catch(function(e) { h.notifyErr(_('Clear logs failed') + ' (' + ((e && e.message) || e) + ')'); });
 					}) }, _('Clear logs')) ]) ] });
 
-		var page = E('div', { 'class': 'qos-ex-scope' }, [ head, errBox,
+		// Level filter, for all three logs: everything, only errors, or errors
+		// and warnings. The counts in each title stay those of the whole log.
+		view.lvl = view.lvl || 'all';
+		var chips = E('div', { 'class': 'qos-ex-chips pro-lvl' }, [ [ 'all', _('All lines') ], [ 'warn', _('Warnings and errors') ], [ 'err', _('Errors only') ] ].map(function(c) {
+			return E('span', { 'class': 'qos-ex-chip qos-ex-chip-btn' + (view.lvl === c[0] ? ' on' : ' dim'), 'data-lv': c[0],
+				'click': function() {
+					view.lvl = c[0];
+					Array.prototype.forEach.call(chips.children, function(x) {
+						x.className = 'qos-ex-chip qos-ex-chip-btn' + (x.getAttribute('data-lv') === view.lvl ? ' on' : ' dim');
+					});
+					[ 'shaper', 'pf', 'update' ].forEach(function(k) {
+						var pre = view.el['qos-ex-log-' + k]; if (pre) pre.__qxTxt = null;
+						if (view.last && view.last[k]) view.put(k, view.last[k]);
+					});
+				} }, c[1]);
+		}));
+		var page = E('div', { 'class': 'qos-ex-scope pro-console' }, [ head, chips, errBox,
 			logCard('shaper', _('QoS-Ex log'), '/var/log/qos-ex.log · ' + _('shaper')),
 			logCard('pf', _('Ping Filter log'), '/var/log/qos-ex-pf-daemon.log · ' + _('daemon + actions')),
 			logCard('update', _('Update log'), '/var/log/qos-ex-update.log · ' + _('the last update'))
@@ -111,13 +127,17 @@ return view.extend({
 		var pre = document.getElementById('qos-ex-log-' + src) || this.el['qos-ex-log-' + src];
 		if (!pre || !r || r._err) return;
 		var atEnd = !pre.scrollTop || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+		(this.last = this.last || {})[src] = r;
 		var t = r.output || _('(log empty)');
+		var lv = this.lvl || 'all', isE = function(l) { return /\[ERR|\bERROR\b|\bFAILED\b/.test(l); }, isW = function(l) { return /\[WARN|\bwarn(ing)?\b/i.test(l); };
+		var whole = t;
+		if (lv !== 'all') t = t.split('\n').filter(function(l) { return isE(l) || (lv === 'warn' && isW(l)); }).join('\n') || _('(no matching lines)');
 		if (pre.__qxTxt === t) return;
 		pre.__qxTxt = t;
 		var cn = document.getElementById('qos-ex-logcount-' + src) || this.el['qos-ex-logcount-' + src];
 		if (cn) {
 			var ne = 0, nw = 0;
-			t.split('\n').forEach(function(l) { if (/\[ERR|\bERROR\b|\bFAILED\b/.test(l)) ne++; else if (/\[WARN|\bwarn(ing)?\b/i.test(l)) nw++; });
+			whole.split('\n').forEach(function(l) { if (/\[ERR|\bERROR\b|\bFAILED\b/.test(l)) ne++; else if (/\[WARN|\bwarn(ing)?\b/i.test(l)) nw++; });
 			dom.content(cn, [ E('span', { 'class': 'label pf-pill ' + (ne ? 'off' : 'on') }, ne + ' ' + _('errors')),
 				' ', E('span', { 'class': 'label pf-pill' + (nw ? ' off' : '') }, nw + ' ' + _('warnings')) ]);
 		}
