@@ -1,8 +1,8 @@
-#v release=2.0.8 luci=1.5.3.1 pf=2.2.0.2 shaper=3.3.1.1
+#v release=2.0.8 luci=1.5.3.2 pf=2.2.0.2 shaper=3.3.1.1
 710a69cff8e67ecf8f3abf176910d64b2d0cd750f855ec069b6dc480e9666c6b  QoS-Ex.sh
 f2f372f85b6101dc07b591f334f7f303d8656df2043c329e0cc48f017762ef51  lib/install.sh
 aa612c622a1803bb5a30023596c2fc9e7441071d694f46ca9b22ef92e9aeb27a  QoS-Ex-PF.sh
-9ebd7dddb689ede7428d479ed4edf73cb0b00748b5aad428b75e327a6ad53ef4  QoS-Ex-luci-app.sh
+3b645f68ff2681c06c945c9cd6e8c7235bb7e845564bafb391bac53d1d9effb0  QoS-Ex-luci-app.sh
 fab637503d9cea1feb696082ac388e63bd1658bed56825b28266dc9a6b017d74  QoS-Ex-install.sh
 7f5f20cb75fdcf72a696e8bc7ff4278cb45f0eae8c12fd7e9ca21c4e6c49a33d  qos-ex-check.sh
-0ec074f27c251f10ebf440ccb48117d90a32c2de3fc55994a1f86374e242e38e  qos-ex-luci.tar.gz
+52e69a57b58dd3afb2220fcb2327904c4f8000ce5dfdb756b5181c2fb4213cba  qos-ex-luci.tar.gz
