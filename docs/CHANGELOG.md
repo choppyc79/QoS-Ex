@@ -5,7 +5,17 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.4**
+Current: **LuCI app 1.5.3.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+
+## LuCI app 1.5.3.3
+
+- Fixed: the QoS-Ex Pro pages showed settings at the top (update branch, queue, rule set, theme) as page markup, so a crafted value in the config could run script in the LuCI session. They are shown as plain text now.
+
+## Shaper 3.3.1.5
+
+- Fixed: routing rules left by a speed test that was stopped hard on shaper 3.3.1.3 or older made every later speed test skip routing through the WAN. They are now removed at the next test.
+- Fixed: removing QoS-Ex during a speed test (System -> Software, or `qos-ex.sh uninstall`) was refused and could leave files behind. It now goes ahead, and the test ends without starting shaping.
+- Fixed: a LibreSpeed server from the public list is checked again before each part of the speed test, so a name that now answers with a local address gets no requests. Two more special-use address ranges (198.18.0.0/15, 192.0.0.0/24) are refused.
 
 ## Shaper 3.3.1.4
 
