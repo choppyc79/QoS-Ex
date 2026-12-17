@@ -379,6 +379,7 @@ return view.extend({
 		if (ph && ph !== 'done' && ph !== 'error') { view.open(); view.follow(); }
 		else if (fresh(view.res)) view.open();
 		view.paintLine();
+		view.steps.classList.add('pro-steps');
 		return E([], [ head, glance([ [ _('Shaper'), onoff(uci.get('qos-ex', 'settings', 'enabled')) ],
 			[ _('Queue'), String(uci.get('qos-ex', 'settings', 'qdisc') || 'cake').toUpperCase() ],
 			[ _('Rule set'), String(uci.get('qos-ex', 'settings', 'nft_mode') || 'adaptive') ] ]), view.intro, router, view.steps ]);
