@@ -251,7 +251,8 @@ return view.extend({
 			bloat: E('div', { 'class': 'cbi-section qos-ex-card pro-bloat' }),
 			cls:   E('div', { 'class': 'cbi-section qos-ex-card pro-cls' }),
 			flows: E('div', { 'class': 'cbi-section qos-ex-card qx-gflow' }),
-			radar: E('div', { 'class': 'cbi-section qos-ex-card pro-radar-card' })
+			radar: E('div', { 'class': 'cbi-section qos-ex-card pro-radar-card' }),
+			servers: E('div', { 'class': 'cbi-section qos-ex-card pro-best' })
 		};
 
 		// ---- Controls: one switch each, restart / reload under the shaper.
@@ -403,7 +404,7 @@ return view.extend({
 		var b = view.boxes;
 		return E([], [ head, b.alert, b.setup,
 			E('div', { 'class': 'qx-hero pro-hero' }, [ b.now, b.bloat, ctl ]),
-			tiles, E('div', { 'class': 'pro-row2' }, [ b.radar, b.flows ]), b.cls ]);
+			tiles, E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, [ b.flows, b.servers ]) ]), b.cls ]);
 	},
 
 	// One live sample. Counters are cumulative: the first sample, or a
@@ -832,6 +833,30 @@ return view.extend({
 		fill(b.radar, 'r', function() { return [ E('h3', { 'class': 'qos-ex-card-title' }, [ _('Radar'),
 			E('span', { 'class': 'qos-ex-tools' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]), rbox ]; });
 		drawRadar(rbox, j, view);
+
+		// ---- Best servers: the lowest-ping servers the Ping Filter lets in. ----
+		var best = (pfOn ? h.pfVisible(j.servers || [], parseInt(j.play_start, 10) || 0) : []).filter(function(r) {
+			return r.ping > 0 && /^(allowed|whitelist)$/.test(r.state);
+		}).sort(function(a, c) { return a.ping - c.ping; }).slice(0, 6);
+		var lim = String(j.block_mode || 'ping') === 'distance' ? (parseInt(j.ping_catch, 10) || 0) : (parseInt(j.threshold, 10) || 0);
+		var bplay = pfOn ? h.liveIp(view, j.servers || [], parseInt(j.active_pps, 10) || 20) : null;
+		fill(b.servers, JSON.stringify([ pfOn, lim, bplay, best.map(function(r) { return [ r.ip, r.ping, r.city, r.country ]; }) ]), function() {
+			var title = E('h3', { 'class': 'qos-ex-card-title' }, [ _('Best servers'),
+				E('span', { 'class': 'qos-ex-tools' }, h.go([ 'pingfilter', 'servers' ], _('Servers'))) ]);
+			if (!best.length) return [ title, E('div', { 'class': 'qx-sub' },
+				pfOn ? _('No measured server yet: they appear as the Ping Filter times them.') : _('Turn the Ping Filter on to list the best game servers here.')) ];
+			var full = Math.max(lim * 1.25, best[best.length - 1].ping * 1.2, 60);
+			return [ title, E('div', { 'class': 'pro-best-list' }, best.map(function(r) {
+				var i = E('i');
+				i.style.width = Math.max(3, Math.min(100, r.ping * 100 / full)).toFixed(0) + '%';
+				i.style.background = 'var(--qx-' + (lim > 0 && r.ping > lim ? 'bad' : r.ping <= 40 ? 'good' : 'ok') + ')';
+				return E('div', { 'class': 'pro-best-row' + (r.ip === bplay ? ' play' : '') }, [
+					E('span', { 'class': 'pro-best-n' }, [ [ r.city, r.country ].filter(Boolean).join(', ') || r.ip, ' ', E('code', {}, [ r.ip ]),
+						r.ip === bplay ? E('span', { 'class': 'label pf-pill on' }, _('in play')) : '' ]),
+					E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]),
+					E('b', { 'class': 'pro-best-ms' }, r.ping + ' ms') ]);
+			})) ];
+		});
 	},
 
 	handleSave:      null,
