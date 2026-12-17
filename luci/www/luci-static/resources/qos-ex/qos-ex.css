@@ -1928,3 +1928,35 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 }
 :root[data-qx-theme="pro"] body.qx-app .qx-switch { border-radius: 4px; }
 :root[data-qx-theme="pro"] body.qx-app .qx-switch > .qx-knob { border-radius: 2px; }
+
+/* QoS-Ex Pro pages (view/qos-ex/pro/*.js). The page layouts are the Pro
+ * pages' own; these are their parts. Class colours are the app's own
+ * (h.classColor), the same as in the default theme. */
+.pro-hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .7fr) minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
+@media (max-width: 1000px) { .pro-hero { grid-template-columns: minmax(0, 1fr); } }
+.pro-hero > .qos-ex-card { margin: 0; }
+.pro-now { display: flex; flex-direction: column; gap: 6px; }
+.pro-ping { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; line-height: .95; font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pro-ping-n { font-size: 84px; color: var(--qx-good); }
+.pro-ping-u { font-size: 20px; color: var(--text-color-medium, #808080); }
+.pro-ping.idle .pro-ping-n { color: var(--text-color-high, inherit); }
+.pro-ping.ok .pro-ping-n { color: var(--qx-ok); }
+.pro-ping.poor .pro-ping-n { color: var(--qx-bad); }
+.pro-ping.none .pro-ping-n { color: var(--text-color-medium, #808080); }
+.pro-stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 8px; }
+.pro-stat { min-width: 0; }
+.pro-stat .qx-big { margin-top: 6px; }
+.pro-bloat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.pro-ring { display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 7px solid var(--qx-good); font-size: 40px; font-weight: 700; font-family: ui-monospace, "SF Mono", Consolas, monospace; color: var(--qx-good); }
+.pro-ring.ok { border-color: var(--qx-ok); color: var(--qx-ok); }
+.pro-ring.poor { border-color: var(--qx-bad); color: var(--qx-bad); }
+.pro-ring.none { border-color: var(--qx-line); color: var(--text-color-medium, #808080); }
+.pro-tile { display: flex; flex-direction: column; gap: 10px; }
+.pro-seg { position: relative; height: 18px; overflow: hidden; background: repeating-linear-gradient(90deg, var(--qx-line) 0 6px, transparent 6px 8px); }
+.pro-seg > i { display: block; width: 0; height: 100%; background: var(--qx-acc); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); transition: width .6s; }
+.pro-seg-s { height: 12px; }
+.pro-cls-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.pro-cls-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 17em); gap: 14px; align-items: center; }
+.pro-cls-n { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
+.pro-cls-v { text-align: right; font-size: 12px; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .pro-seg > i { transition: none; } }
