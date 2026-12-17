@@ -96,6 +96,7 @@
 // a reverse proxy prefix. Hardcoding it made every view render unstyled
 // behind a 404 nobody would see on such a box.
 var CSS_HREF = L.resource('qos-ex/qos-ex.css') + '?v=__CACHEBUST__';
+var ROUTED = {};
 var VTOK = '__VTOK__';
 if (/^__/.test(VTOK)) VTOK = '';
 (function() {
@@ -1636,12 +1637,23 @@ return baseclass.extend({
 	// The install token ('__VTOK__' is filled in on the router; empty when
 	// the files are not tokenised) is part of every module name.
 	routeView: function(page, pro, stock) {
-		var self = this;
+		var self = this, seen = ROUTED;
 		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
 			var t = self.themeName(), name = 'view.qos-ex.' + page;
 			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
 			else if (t === 'luci' && stock) name = 'view.qos-ex.stock.' + stock;
-			return L.require(VTOK ? name + '_' + VTOK : name);
+			var mod = VTOK ? name + '_' + VTOK : name;
+			// L.require makes a view page once and keeps it: the first visit draws
+			// the page as it loads, a later visit (a tab clicked after another,
+			// under a theme that swaps pages in place) would get the kept one and
+			// draw nothing. So the page is drawn again.
+			return L.require(mod).then(function(page) {
+				var again = !!seen[mod];
+				seen[mod] = true;
+				if (again && page && typeof page.__init__ === 'function' && typeof page.render === 'function')
+					return page.__init__();
+				return page;
+			});
 		}).catch(function(e) { L.error(e); });
 	},
 	appBar: function() {
