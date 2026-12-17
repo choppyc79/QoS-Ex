@@ -952,8 +952,12 @@ reload, and the pick applies to every browser on the router.
     gaming delay, drops) and class cards with a segment meter.
   - **Live → Flows** — a row of big figures (flows, download, upload, gaming
     flows) and flow rows edged in their class colour.
-  - **Setup** and **Ping Filter → Settings** — a strip of the main values
-    above the forms, and each section laid out as tiles, one option to a tile.
+  - **Setup** — a row of four stops across the top (Line, Devices, Queue,
+    Rules) with each one's value now; click one to open its tab. Each section
+    is a panel, one option to a row: the name on the left, the control and its
+    help on the right.
+  - **Ping Filter → Settings** — a strip of the main values above the forms,
+    and each section laid out as tiles, one option to a tile.
   - **System → Maintenance** — the checks and updates, backup and reset cards
     two to a row.
   - **Auto Setup** — the steps as numbered panels, green when done and lit when
