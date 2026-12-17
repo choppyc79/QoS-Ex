@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.9**
+Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.10**
+
+## Shaper 3.3.0.10
+
+- Changed: Adaptive marks DNS over TLS (TCP 853) AF41, not CS5. It was the one TCP port in the Voice class (1:11) and, under CAKE, in the Voice tin the game uses. TCP is now Video (1:12) everywhere; only UDP, and ICMP echo, reach the Voice class.
 
 ## Shaper 3.3.0.9
 
