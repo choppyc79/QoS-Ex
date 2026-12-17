@@ -338,6 +338,9 @@ ef_fixes() {
 	mk=$(nft list chain inet qos_ex_adaptive s_call 2>/dev/null | sed -n 's/.*ct mark set .*\(0x[0-9a-f]*\).*/\1/p' | head -n 1)
 	w=32 nm=CS4; [ "$QD" = cake ] && w=34 nm=AF41
 	[ -n "$mk" ] && [ $((0x${mk#"${mk%??}"} & 63)) = "$w" ] && pass "video-call UDP $nm under $QD" || fail "video-call UDP mark ${mk:-none} (want DSCP $w, $nm)"
+	# Shaper 3.3.0.10: no TCP port is CS5 / CS4 (1:11 is UDP only; TCP is 1:12).
+	n=$(nft list map inet qos_ex_adaptive svc 2>/dev/null | grep -oE 'tcp \. [0-9-]+ : goto s_(cs5|call)' | wc -l)
+	[ "$n" = 0 ] && pass "Adaptive: no TCP port in CS5 / CS4 (1:11 is UDP only, shaper 3.3.0.10)" || fail "Adaptive: $n TCP port(s) in the service map go to CS5 / CS4"
 	# Shaper 3.3.0.8: the call rule (udp_call_avgpkt) is off by default, and then
 	# the rule set carries no a_call chain at all. On, it is AF41 under every
 	# queue (shaper 3.3.0.9; CS4 would be 1:11, the Voice class, with voice).
