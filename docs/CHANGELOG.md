@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.8**
+
+## Shaper 3.3.0.8
+
+- Added: Adaptive can lift video calls and screen share from a device that is not a gaming device. Set `advanced.udp_call_avgpkt` (try `1256`; 0 = off, the default) and steady UDP whose average packet is above `udp_small_avgpkt` and no bigger than that goes to the call class: Video under CAKE, Voice (CS4) under HFSC / HTB. It stays under `advanced.udp_call_kbps` (4000) each way and never more than a quarter of the shaped line; a flow that stays over it for a second or two is held in Default for 5 s. With the option off the rule set is unchanged.
 
 ## LuCI app 1.5.2.2
 
