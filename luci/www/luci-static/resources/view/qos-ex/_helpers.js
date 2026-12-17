@@ -96,6 +96,8 @@
 // a reverse proxy prefix. Hardcoding it made every view render unstyled
 // behind a 404 nobody would see on such a box.
 var CSS_HREF = L.resource('qos-ex/qos-ex.css') + '?v=__CACHEBUST__';
+var VTOK = '__VTOK__';
+if (/^__/.test(VTOK)) VTOK = '';
 (function() {
 	if (typeof document === 'undefined' || !document.head) return;
 	if (document.querySelector('link[href="' + CSS_HREF + '"]')) return;
@@ -1621,6 +1623,23 @@ return baseclass.extend({
 		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
 		if (t === 'default') root.removeAttribute('data-qx-theme');
 		else root.setAttribute('data-qx-theme', t);
+	},
+	// One page, two looks (System > Theme). Every menu entry opens a router
+	// (view/qos-ex/router/<page>.js), which opens the page of the saved
+	// theme: QoS-Ex (default) is the page of that name, QoS-Ex Pro the page
+	// under view/qos-ex/pro/ once it is built (a page with none shows the
+	// default page under Pro, styled by qos-ex.css). LuCI wants a view for a
+	// menu entry, and a view starts itself when it is loaded: the router is
+	// one whose start is this call, and the page it loads starts as it
+	// would on its own, with its own load, render, footer and handlers.
+	// The install token ('__VTOK__' is filled in on the router; empty when
+	// the files are not tokenised) is part of every module name.
+	routeView: function(page, pro) {
+		var self = this;
+		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
+			var name = (pro && self.themeName() === 'pro') ? 'view.qos-ex.pro.' + pro : 'view.qos-ex.' + page;
+			return L.require(VTOK ? name + '_' + VTOK : name);
+		}).catch(function(e) { L.error(e); });
 	},
 	appBar: function() {
 		var self = this, bar = document.getElementById('qos-ex-appbar');
