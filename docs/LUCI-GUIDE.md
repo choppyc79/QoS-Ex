@@ -939,12 +939,12 @@ reload, and the pick applies to every browser on the router.
   that lights up while you are in a match. It is dark whichever theme LuCI
   uses. Some pages are laid out differently from the default ones:
   - **Overview** — a big ping, a bufferbloat grade, segment meters for the
-    rates and a Traffic by class card.
+    rates, a radar of the servers around your home beside the Gaming flow, and
+    a Traffic by class card. A dot on the radar is allowed, a dashed ring is
+    held or would block, a cross is blocked. It has no queue, glance or health
+    cards: Stats, Setup and Status show those.
   - **Ping Filter → Dashboard** — a big ping for the server in play, the mode
     as the headline, segment meters, and a score bar in the ladder.
-  - **Ping Filter → Map** — a radar above the map showing each server at its
-    distance and bearing from home. A dot is allowed, a dashed ring is held or
-    would block, a cross is blocked.
   - **Ping Filter → Servers** — a server lobby with a state mark and a ping bar
     on every row.
   - **Live → Stats** and **Flows** — class cards with a segment meter, and
