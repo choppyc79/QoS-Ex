@@ -1374,7 +1374,13 @@ $n $v
 	[ "$1" = pkg ] || return 0
 	case "$chg" in *luci*)
 		rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* 2>/dev/null
-		[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 ;;
+		if [ -x /etc/init.d/rpcd ]; then
+			/etc/init.d/rpcd reload >/dev/null 2>&1
+			# A reload can leave the qos-ex object unregistered (seen after an apk
+			# upgrade: LuCI answered "Object not found"): restart rpcd then.
+			sleep 2
+			ubus list qos-ex >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1
+		fi ;;
 	esac
 	if [ "$new" = 1 ]; then
 		"$init" start >/dev/null 2>&1 </dev/null
