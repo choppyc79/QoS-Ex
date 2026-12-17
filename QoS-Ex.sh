@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.2"
+VERSION="3.3.1.3"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -714,10 +714,10 @@ load_config() {
 	# A target at or above the interval leaves CoDel nothing to do.
 	[ "$HFSC_FQ_TARGET" -lt "$HFSC_FQ_INTERVAL" ] || HFSC_FQ_TARGET=$((HFSC_FQ_INTERVAL / 2))
 	# Floor 1 (see the header): bare numbers in nft rule text.
-	_isnum "${UDP_FAST_PPS:-}"     && [ "$UDP_FAST_PPS"     -ge 1 ] || UDP_FAST_PPS=450
-	_isnum "${UDP_FAST_BURST:-}"   && [ "$UDP_FAST_BURST"   -ge 1 ] || UDP_FAST_BURST=225
+	_isnum "${UDP_FAST_PPS:-}"     && [ "$UDP_FAST_PPS"     -ge 1 ] && [ "$UDP_FAST_PPS"   -le 100000 ] || { msg "udp_fast_pps '$UDP_FAST_PPS' out of range 1-100000 - using 450"; UDP_FAST_PPS=450; }
+	_isnum "${UDP_FAST_BURST:-}"   && [ "$UDP_FAST_BURST"   -ge 1 ] && [ "$UDP_FAST_BURST" -le 100000 ] || { msg "udp_fast_burst '$UDP_FAST_BURST' out of range 1-100000 - using 225"; UDP_FAST_BURST=225; }
 	_isnum "${UDP_SMALL_AVGPKT:-}" && [ "$UDP_SMALL_AVGPKT" -ge 1 ] || UDP_SMALL_AVGPKT=576
-	_isnum "${SLOW_FLOW_PPS:-}"    && [ "$SLOW_FLOW_PPS"    -ge 1 ] || SLOW_FLOW_PPS=150
+	_isnum "${SLOW_FLOW_PPS:-}"    && [ "$SLOW_FLOW_PPS"    -ge 1 ] && [ "$SLOW_FLOW_PPS"  -le 100000 ] || { msg "slow_flow_pps '$SLOW_FLOW_PPS' out of range 1-100000 - using 150"; SLOW_FLOW_PPS=150; }
 	# 0 = the call rule is off; a ceiling not above the small one never matches.
 	_isnum "${UDP_CALL_AVGPKT:-}"  && [ "$UDP_CALL_AVGPKT"  -le 9000 ] || { msg "udp_call_avgpkt '$UDP_CALL_AVGPKT' not 0-9000 - using 0 (off)"; UDP_CALL_AVGPKT=0; }
 	[ "$UDP_CALL_AVGPKT" -gt 0 ] && [ "$UDP_CALL_AVGPKT" -le "$UDP_SMALL_AVGPKT" ] && { msg "udp_call_avgpkt '$UDP_CALL_AVGPKT' is not above udp_small_avgpkt '$UDP_SMALL_AVGPKT' - the call rule is off"; UDP_CALL_AVGPKT=0; }
@@ -3167,6 +3167,12 @@ LOCK_WAIT=30
 # A reload that could not get the lock is queued here; the start or reload
 # holding it runs it before letting go. A stop drops it.
 RELOAD_PEND="/var/run/qos-ex-reload.pending"
+# Auto Setup's speed test: its lock, an ifup the hook left for its end, and
+# the last start / stop asked for while it ran (_as_defer).
+AS_LOCK="/var/run/qos-ex-autosetup.lock"
+# shellcheck disable=SC2034  # read by lib/install.sh (the ifup hook, _as_end)
+AS_IFUP="/var/run/qos-ex-autosetup.ifup"
+AS_DEFER="/var/run/qos-ex-autosetup.defer"
 _lock() {   # $1 = seconds to wait (default LOCK_WAIT)
 	local _max="${1:-$LOCK_WAIT}" _w=0
 	# A BusyBox built without flock: unserialised, as before there was a lock.
@@ -3230,7 +3236,23 @@ _start_pf_only() {
 # The running start is the Ping Filter only (its stamp says so).
 _pf_only_run() { grep -qx 'MODE=pf' /var/run/qos-ex-started 2>/dev/null; }
 
+# A speed test is on (its lock is held, not by this process): it stopped
+# shaping to measure the line and puts it back at its end. A start, stop or
+# reload now would be measured, or torn down by its queue check, so the
+# last one is left for its end (_as_end), which follows the config then.
+# Written before the test of the lock, so a test that ends in between sees
+# it. The test's own calls carry QOS_EX_ASTEST=1.
+_as_defer() {
+	[ "${QOS_EX_ASTEST:-0}" = 1 ] && return 1
+	[ -e "$AS_LOCK" ] && command -v flock >/dev/null 2>&1 || return 1
+	{ echo "$1" > "$AS_DEFER"; } 2>/dev/null
+	if flock -n "$AS_LOCK" true 2>/dev/null; then rm -f "$AS_DEFER"; return 1; fi
+	msg "an Auto Setup speed test is running - $2"
+	return 0
+}
+
 start() {
+	_as_defer start "shaping starts when it ends (if switched on)" && return 0
 	# When procd owns the service, start through the init script so the
 	# Ping Filter instance is registered.
 	if _init_owns; then
@@ -3347,6 +3369,7 @@ _start_locked() {
 }
 
 stop() {
+	_as_defer stop "shaping stays off when it ends" && return 0
 	# When procd owns the service, stop through the init script, or procd
 	# respawns the Ping Filter; it calls back with QOS_EX_SUPERVISED=1.
 	if _init_owns; then
@@ -3415,6 +3438,7 @@ _stop_locked() {
 
 reload() {
 	local _rc
+	_as_defer start "the settings are applied when it ends" && return 0
 	# Not running while procd owns the service: start through the init
 	# script. A direct start here left procd without the service, its Ping
 	# Filter instance and the reload trigger, and the ifup hook then saw the
@@ -4118,7 +4142,7 @@ status() {
 		echo "  [!!] WAN mismatch: $UCI_CFG.settings.wan is '$WAN', which carries no interface that is up;"
 		echo "       the default route is via '$wan_live'. The ifup hook never fires for '$WAN' and"
 		echo "       forwarded traffic never names it. If '$wan_live' is the line, run:"
-		echo "       uci set $UCI_CFG.settings.wan='$wan_live'; uci commit $UCI_CFG; sh QoS-Ex.sh restart"
+		echo "       uci set $UCI_CFG.settings.wan='$wan_live'; uci commit $UCI_CFG; qos-ex.sh restart"
 	elif [ "$wan_match" = 1 ]; then
 		echo "  [ok] WAN '$WAN' carries an interface that is up"
 		[ -n "$wan_live" ] && [ "$wan_live" != "$WAN" ] && \
@@ -4129,11 +4153,11 @@ status() {
 	if [ "$st_off_sw" = 1 ] || [ "$st_off_hw" = 1 ]; then
 		echo "  [!!] Flow offloading is ON (sw=$st_off_sw hw=$st_off_hw) - established"
 		echo "       flows bypass nftables, so DSCP classification and every ct rule"
-		echo "       stop working. Run: sh QoS-Ex.sh disable_offload"
+		echo "       stop working. Run: qos-ex.sh disable_offload"
 	fi
 	if [ "$_ct_acct_v" = "0" ]; then
 		echo "  [!!] nf_conntrack_acct is off - ct bytes cannot be read, so the bulk"
-		echo "       thresholds never match. Run: sh QoS-Ex.sh restart"
+		echo "       thresholds never match. Run: qos-ex.sh restart"
 	fi
 	if [ "$MSS_MODE" = "off" ]; then
 		# Rate 0 = unshaped, not slow.
@@ -5198,7 +5222,7 @@ case "${1:-help}" in
 	pingfilter|pf)
 		shift
 		[ -x "$PF_BIN" ] && exec "$PF_BIN" "$@"
-		err "PingFilter backend not installed — run: sh QoS-Ex-PF.sh install"
+		err "PingFilter backend not installed — run: sh /root/QoS-Ex-install.sh"
 		exit 1
 		;;
 	install)   _lib_install fetch && install_all ;;
@@ -5227,8 +5251,9 @@ Configuration lives in UCI: /etc/config/$UCI_CFG
 Edit directly, via 'uci set', or via the LuCI web app.
 
 Commands:
-  install    Install/refresh everything: deps (apk/opkg), config, procd init,
-             hotplug, PingFilter and the LuCI app. Safe to re-run to upgrade.
+  install    Script installs (1.x) only: deps (apk/opkg), config, procd init,
+             hotplug, PingFilter and the LuCI app. The package updates with
+             sh /root/QoS-Ex-install.sh
   migrate    Add any config key added since your install, without touching
              values you set (run after upgrading the script)
   uninstall  Removes QoS-Ex: files, config, caches, logs, firewall rules;
