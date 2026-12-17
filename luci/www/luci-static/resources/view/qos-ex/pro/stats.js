@@ -1,6 +1,7 @@
 'use strict';
-// QoS-Ex Pro Stats (System > Theme > QoS-Ex Pro): the default Stats page; each
-// class card also carries a segment meter of its rate against its own peak.
+// QoS-Ex Pro Stats (System > Theme > QoS-Ex Pro): the default Stats page with a
+// hero row of big figures per direction (rate in use, peak, gaming delay, drops),
+// and a segment meter of its rate against its own peak on each class card.
 'require view';
 'require uci';
 'require poll';
@@ -577,6 +578,23 @@ return view.extend({
 							_('%d drops / ECN marks').format(s.ev)) ] : []);
 				} });
 			h.morphKids(P.cards, clsCards(d));
+			(function() {
+				var last = S.length ? S[S.length - 1] : null, cur = tot.length ? tot[tot.length - 1] : 0;
+				var pk = Math.max.apply(null, [ 0 ].concat(tot)), dr = 0;
+				view.rowsNow[d].forEach(function(row) { dr += row.drops; });
+				var gname = ord.indexOf('Gaming') >= 0 ? 'Gaming' : (ord.length ? ord[0] : ''), gd = (last && gname) ? delayOf(last, gname) : null;
+				var pct = shaped > 0 ? Math.min(100, cur * 100 / shaped) : 0;
+				function big(label, val, sub, col) {
+					return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, label),
+						E('div', { 'class': 'pro-ping-n pro-hn', 'style': col ? 'color:' + col : '' }, val),
+						sub ? E('div', { 'class': 'qx-sub' }, sub) : '' ]);
+				}
+				h.morphKids(P.hero, [
+					big(_('In use'), h.fmtRate(cur), shaped > 0 ? pct.toFixed(0) + '% ' + _('of') + ' ' + h.fmtRate(shaped) : ''),
+					big(_('Peak'), h.fmtRate(pk), _('last %d min').format(WIN / 60)),
+					big(gname ? gname + ' ' + _('delay') : _('Delay'), gd != null ? fmtMs(gd) : '\u2014', '', gname ? h.classColor(gname) : ''),
+					big(_('Drops'), String(dr), '', dr > 0 ? 'var(--qx-bad)' : '') ]);
+			})();
 			h.morphKids(P.chips, chips(d));
 			var tr = tableRows(d);
 			h.morphKids(P.tbody, tr.body);
@@ -604,6 +622,7 @@ return view.extend({
 			var P = {
 				thr: makeChart(_('Throughput'), 200),
 				dly: makeChart(_('Queue delay'), 140),
+				hero: E('div', { 'class': 'pro-stats-hero' }),
 				cards: E('div', { 'class': 'qx-cls-cards' }),
 				chips: E('div', { 'class': 'qos-ex-chips' }),
 				tbody: E('tbody', {}), tfoot: E('tfoot', {}),
@@ -627,6 +646,7 @@ return view.extend({
 				E('th', { 'class': 'r' }, _('Packets'))
 			]);
 			P.node = E('div', {}, [
+				P.hero,
 				P.cards,
 				E('div', { 'class': 'cbi-section qos-ex-card' }, [
 					E('h3', { 'class': 'qos-ex-card-title' }, [ label, ' — ',
