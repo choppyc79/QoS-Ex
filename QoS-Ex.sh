@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.9"
+VERSION="3.3.0.10"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -2959,7 +2959,7 @@ $(nft_adv_mac_set lowprio_mac "$_PF_LM")"
 			*)         _ADA_SVC="$_sl" ;;
 		esac
 	done <<EOF
-$(printf 'tcp\t%s\ts_bulk\nudp\t%s\ts_bulk\nudp\t%s\ts_call\ntcp\t%s\ts_af41\nudp\t%s\ts_vpn\ntcp\t%s\ts_vpn\nudp\t53,123\t~s_cs5\ntcp\t53,853\t~s_cs5\n' \
+$(printf 'tcp\t%s\ts_bulk\nudp\t%s\ts_bulk\nudp\t%s\ts_call\ntcp\t%s\ts_af41\nudp\t%s\ts_vpn\ntcp\t%s\ts_vpn\nudp\t53,123\t~s_cs5\ntcp\t53,853\t~s_af41\n' \
 	"$TCP_BULK" "$UDP_BULK" "$VIDCONF_PORTS" "$VIDCONF_PORTS" "$ADA_VPN_PORTS" "$ADA_VPN_PORTS" | _svc_awk)
 EOF
 	# The bulk lists as a LAN SOURCE port too, as Simple matches them and the
