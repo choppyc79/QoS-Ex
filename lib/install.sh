@@ -971,6 +971,15 @@ _svc_old_drop() {
 }
 
 install_all() {
+	# The package (2.x) is updated from its feed; this would write the 1.x
+	# files over it (the after-sysupgrade hook among them). Not the 1.x
+	# own-firmware package (3.x), and not a router with no package.
+	local _pv
+	_pv=$(_pkg_qx_ver)
+	case "$_pv" in
+		''|3.*.*.*) ;;
+		*) err "QoS-Ex is installed as the qos-ex package ($_pv): update it with sh /root/QoS-Ex-install.sh"; return 1 ;;
+	esac
 	: > "$RUN_LOG" 2>/dev/null
 	rm -f "$NFT_ERR" 2>/dev/null
 	local self pf_sh luci_sh _st="" _hk=0 _sw _hw _lbl _osh _opf _olu _app=0 _s _hp=0 _ren=0
@@ -1220,7 +1229,7 @@ uninstall_all() {
 	rm -f  "$NFT_ERR" "$PF_NFT_ERR" "$RUN_LOG" "$RUN_LOG".* /var/run/qos-ex-state.cache \
 		/var/run/qos-ex-update.json /var/run/qos-ex-update.pid /var/run/qos-ex-act.* \
 		/var/run/qos-ex-update.lock /var/run/qos-ex-update-run.lock /var/run/qos-ex-luci.lock \
-		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" "$AS_IFUP" \
+		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" "$AS_IFUP" "$AS_DEFER" \
 		/var/log/qos-ex-update.log /var/log/qos-ex-pkg-install.log /tmp/qos-ex-check.txt 2>/dev/null
 	ui_ok "init, hotplug, config, caches and logs removed"
 
@@ -1503,8 +1512,7 @@ stage_files() {
 # which keeps a copy of the config for undo. Thresholds: autosetup section.
 AS_RUN="/var/run/qos-ex-autosetup"         # speed test progress and result
 AS_SUGG="/var/run/qos-ex-autosetup.sugg"   # the last suggestions, for apply
-AS_LOCK="/var/run/qos-ex-autosetup.lock"
-AS_IFUP="/var/run/qos-ex-autosetup.ifup"   # an ifup during the test ("interface device"), from the hook
+# AS_LOCK, AS_IFUP and AS_DEFER: QoS-Ex.sh (its start / stop / reload read them).
 # The speed test's routing (_as_bind): its rules' priority and its table,
 # before mwan3's rules (1001 up), pbr's and the main table.
 AS_RT=900
@@ -2422,11 +2430,16 @@ _as_end() {
 		done|error) ;;
 		*) AS_PHASE=error; AS_MSG="${AS_MSG:-stopped before the end}"; _as_save ;;
 	esac
-	if [ "${_AS_WAS:-0}" = 1 ]; then
-		_AS_WAS=0
-		start 6>&- >/dev/null 2>&1 || err "speed test: shaping did not start again - run: qos-ex.sh start"
-	fi
 	exec 6>&-
+	# Shaping back as the config says now: when it was on before the test,
+	# or a start was asked for during it (_as_defer); not after a stop asked
+	# for during it. After the lock: a start through procd runs in another
+	# process, which would see the test still on.
+	_e=""; [ -r "$AS_DEFER" ] && read -r _e < "$AS_DEFER"; rm -f "$AS_DEFER"
+	if [ "$_e" != stop ] && { [ "${_AS_WAS:-0}" = 1 ] || [ -n "$_e" ]; } && _cfg_enabled; then
+		start >/dev/null 2>&1 || err "speed test: shaping did not start again - run: qos-ex.sh start"
+	fi
+	_AS_WAS=0
 	# An ifup the hook left for now (a redial during the test).
 	if [ -r "$AS_IFUP" ]; then
 		_e=""; read -r _e < "$AS_IFUP"; rm -f "$AS_IFUP"
@@ -2494,7 +2507,11 @@ autosetup_speedtest() {
 	if [ -f /var/run/qos-ex-started ]; then
 		msg "speed test: shaping stopped for the test, started again after"
 		_AS_WAS=1
+		# QOS_EX_ASTEST: this stop is the test's own (_as_defer); exported,
+		# as procd's stop runs the backend in another process.
+		export QOS_EX_ASTEST=1
 		stop 6>&- >/dev/null 2>&1 || { _AS_NOFIT=1; AS_MSG="shaping did not stop - the result may be the shaped rate"; }
+		unset QOS_EX_ASTEST
 	fi
 	ping -q -c 5 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1
 	AS_P0=$(_as_ping "$AS_TMP/ping")
