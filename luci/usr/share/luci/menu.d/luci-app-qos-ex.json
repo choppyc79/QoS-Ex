@@ -8,13 +8,13 @@
 	"admin/network/qos-ex/autosetup": {
 		"title": "Auto Setup",
 		"order": 5,
-		"action": { "type": "view", "path": "qos-ex/autosetup" },
+		"action": { "type": "view", "path": "qos-ex/router/autosetup" },
 		"depends": { "uci": { "qos-ex": { "autosetup": { "done": "0" } } } }
 	},
 	"admin/network/qos-ex/overview": {
 		"title": "Overview",
 		"order": 10,
-		"action": { "type": "view", "path": "qos-ex/overview" }
+		"action": { "type": "view", "path": "qos-ex/router/overview" }
 	},
 	"admin/network/qos-ex/pingfilter": {
 		"title": "Ping Filter",
@@ -24,22 +24,22 @@
 	"admin/network/qos-ex/pingfilter/dashboard": {
 		"title": "Dashboard",
 		"order": 0,
-		"action": { "type": "view", "path": "qos-ex/pingfilter/dashboard" }
+		"action": { "type": "view", "path": "qos-ex/router/dashboard" }
 	},
 	"admin/network/qos-ex/pingfilter/settings": {
 		"title": "Settings",
 		"order": 4,
-		"action": { "type": "view", "path": "qos-ex/pingfilter/settings" }
+		"action": { "type": "view", "path": "qos-ex/router/settings" }
 	},
 	"admin/network/qos-ex/pingfilter/map": {
 		"title": "Map",
 		"order": 2,
-		"action": { "type": "view", "path": "qos-ex/pingfilter/map" }
+		"action": { "type": "view", "path": "qos-ex/router/map" }
 	},
 	"admin/network/qos-ex/pingfilter/servers": {
 		"title": "Servers",
 		"order": 3,
-		"action": { "type": "view", "path": "qos-ex/pingfilter/servers" }
+		"action": { "type": "view", "path": "qos-ex/router/servers" }
 	},
 	"admin/network/qos-ex/pingfilter/serverlist": {
 		"action": { "type": "alias", "path": "admin/network/qos-ex/pingfilter/servers" }
@@ -58,17 +58,17 @@
 	"admin/network/qos-ex/live/stats": {
 		"title": "Stats",
 		"order": 1,
-		"action": { "type": "view", "path": "qos-ex/stats" }
+		"action": { "type": "view", "path": "qos-ex/router/stats" }
 	},
 	"admin/network/qos-ex/live/flows": {
 		"title": "Flows",
 		"order": 2,
-		"action": { "type": "view", "path": "qos-ex/flows" }
+		"action": { "type": "view", "path": "qos-ex/router/flows" }
 	},
 	"admin/network/qos-ex/setup": {
 		"title": "Setup",
 		"order": 40,
-		"action": { "type": "view", "path": "qos-ex/setup" }
+		"action": { "type": "view", "path": "qos-ex/router/setup" }
 	},
 	"admin/network/qos-ex/setup/shaper": {
 		"action": { "type": "alias", "path": "admin/network/qos-ex/setup" }
@@ -84,22 +84,22 @@
 	"admin/network/qos-ex/system/status": {
 		"title": "Status",
 		"order": 1,
-		"action": { "type": "view", "path": "qos-ex/status" }
+		"action": { "type": "view", "path": "qos-ex/router/status" }
 	},
 	"admin/network/qos-ex/system/logs": {
 		"title": "Logs",
 		"order": 2,
-		"action": { "type": "view", "path": "qos-ex/logs" }
+		"action": { "type": "view", "path": "qos-ex/router/logs" }
 	},
 	"admin/network/qos-ex/system/maintenance": {
 		"title": "Maintenance",
 		"order": 3,
-		"action": { "type": "view", "path": "qos-ex/maintenance" }
+		"action": { "type": "view", "path": "qos-ex/router/maintenance" }
 	},
 	"admin/network/qos-ex/system/theme": {
 		"title": "Theme",
 		"order": 4,
-		"action": { "type": "view", "path": "qos-ex/theme" }
+		"action": { "type": "view", "path": "qos-ex/router/theme" }
 	},
 	"admin/network/qos-ex/system/autosetup": {
 		"action": { "type": "alias", "path": "admin/network/qos-ex/overview" }
