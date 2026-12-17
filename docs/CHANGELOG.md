@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.2 · Ping Filter 2.2.0.2 · shaper 3.3.0.11**
+Current: **LuCI app 1.5.2.3 · Ping Filter 2.2.0.2 · shaper 3.3.0.11**
+
+## LuCI app 1.5.2.3
+
+- Added: the **LuCI Theme** on System → Theme, the plain LuCI look. Flat boxes with a thin border, no glow, gauges or accent colours, state colours from LuCI's own theme. The Overview and the Ping Filter Dashboard are laid out as stock cards, tables and progress bars; the other pages are the shared pages in the plain look. The pick is saved at once, as for the other themes.
 
 ## Shaper 3.3.0.11
 

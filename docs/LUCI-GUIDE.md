@@ -957,7 +957,11 @@ reload, and the pick applies to every browser on the router.
   The other pages (Auto Setup, Maintenance, Theme) are the same pages as in
   the default theme, in the Pro look. Class colours are the same in both
   themes.
-- **LuCI Theme** — the plain LuCI look. Not built yet.
+- **LuCI Theme** — the plain LuCI look, as a stock package would have it:
+  flat boxes with a thin border, no glow, gauges or accent colours, and state
+  colours from LuCI's own theme. The **Overview** and **Ping Filter →
+  Dashboard** are laid out as plain cards, tables and progress bars; the other
+  pages are the same pages as in the default theme, in the plain look.
 
 A theme changes only the QoS-Ex pages. LuCI's menu, header and other pages keep
 the theme chosen in **System → System → Language and Style**.
