@@ -97,14 +97,36 @@ function rows(list) {
 }
 
 // QoS-Ex Pro Ping Filter Settings (System > Theme > QoS-Ex Pro): the default
-// Settings forms under a glance strip of the mode, limit and radius.
+// Settings forms under a chain of the devices, mode, home and tools.
 
-// A glance strip above the forms: the values most often looked for, from UCI.
-function glance(items) {
-	return E('div', { 'class': 'pro-glance' }, items.map(function(x) {
-		return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, x[0]), E('div', { 'class': 'pro-glance-v' }, x[1]) ]);
-	}));
+// The chain above the forms: four stops that jump to a section (or the Tools
+// tab) and show its value now. get() returns [ main text, small text ].
+function proChain(tabs, defs, open) {
+	var el = E('nav', { 'class': 'pro-chain', 'aria-label': _('Ping Filter Settings') }), nodes = {};
+	defs.forEach(function(d, i) {
+		var b = E('button', { 'type': 'button', 'class': 'pro-node' }, [
+			E('span', { 'class': 'pro-node-k' }, d[1]), E('span', { 'class': 'pro-node-v' }), E('span', { 'class': 'pro-node-s' }) ]);
+		b.addEventListener('click', function(ev) { ev.preventDefault(); open(d[0]); mark(d[0]); });
+		nodes[d[0]] = b;
+		if (i) el.appendChild(E('span', { 'class': 'pro-wire', 'aria-hidden': 'true' }));
+		el.appendChild(b);
+	});
+	function mark(k) {
+		defs.forEach(function(d) {
+			var r = d[2](), b = nodes[d[0]];
+			b.querySelector('.pro-node-v').textContent = r[0];
+			b.querySelector('.pro-node-s').textContent = r[1];
+			b.classList.toggle('cur', d[0] === k);
+		});
+	}
+	mark('');
+	Array.prototype.forEach.call(tabs.childNodes, function(p) {
+		p.addEventListener('cbi-tab-active', function() { setTimeout(function() { if (p.getAttribute('data-tab') === 'tools') mark('tools'); }, 0); });
+	});
+	el.qxMark = mark;
+	return el;
 }
+
 
 return view.extend({
 	load: function() {
@@ -410,11 +432,25 @@ return view.extend({
 			Array.prototype.forEach.call(tabs.childNodes, function(p) {
 				if (p.getAttribute('data-tab') === (to ? 'settings' : want)) p.setAttribute('data-tab-active', 'true');
 			});
-			var scope = E('div', { 'class': 'qos-ex-scope pro-form' }, [ h.pageHead(_('Ping Filter Settings'), 'pf'), (function() {
-				var g = function(k) { return uci.get('qos-ex', 'pingfilter', k); }, bm = String(g('block_mode') || 'ping'), th = parseInt(g('threshold_ms'), 10) || 0;
-				return glance([ [ _('Mode'), bm === 'distance' ? _('Distance') : (th > 0 ? _('Ping') : _('Watch only')) ],
-					[ _('Limit'), bm === 'distance' ? (parseInt(g('home_radius_km'), 10) || 1000) + ' km' : (th > 0 ? th + ' ms' : '\u2014') ],
-					[ _('Ping Catch'), (parseInt(g('ping_catch_ms'), 10) || 0) > 0 ? g('ping_catch_ms') + ' ms' : _('off') ] ]);
+			var scope = E('div', { 'class': 'qos-ex-scope pro-form pro-setup' }, [ h.pageHead(_('Ping Filter Settings'), 'pf'), (function() {
+				var g = function(k) { return uci.get('qos-ex', 'pingfilter', k); };
+				function pos(k) { var v = g(k); return v != null && v !== '' && parseFloat(v) !== 0; }
+				return proChain(tabs, [
+					[ 'devices', _('Devices'), function() {
+						var n = L.toArray(g('pf_devices')).filter(function(v) { return String(v).trim() !== ''; }).length;
+						return [ n + ' ' + _('watched'), '' ]; } ],
+					[ 'mode', _('Mode'), function() {
+						var bm = String(g('block_mode') || 'ping'), th = parseInt(g('threshold_ms'), 10) || 0, pc = parseInt(g('ping_catch_ms'), 10) || 0;
+						return [ bm === 'distance' ? (parseInt(g('home_radius_km'), 10) || 1000) + ' km' : (th > 0 ? th + ' ms' : _('Watch only')),
+							(bm === 'distance' ? _('Distance') : (th > 0 ? _('Ping') : '')) + (pc > 0 ? (bm === 'distance' || th > 0 ? ', ' : '') + _('catch') + ' ' + pc + ' ms' : '') ]; } ],
+					[ 'home', _('Home'), function() { return [ (pos('home_lat') || pos('home_lon')) ? _('Set') : _('Not set'), '' ]; } ],
+					[ 'tools', _('Tools'), function() { return [ _('Actions'), _('restart, clear, scan') ]; } ]
+				], function(k) {
+					var tab = scope.querySelector(':scope > .cbi-tabmenu > li[data-tab="' + (k === 'tools' ? 'tools' : 'settings') + '"] > a');
+					if (tab) tab.click();
+					var sec = k === 'tools' ? null : mapNode.querySelector('[data-qx-sec="' + k + '"]');
+					if (sec) sec.scrollIntoView({ block: 'start' });
+				});
 			})(), tabs ]);
 			ui.tabs.initTabGroup(tabs.childNodes);
 			if (to) (function scroll(n) {
