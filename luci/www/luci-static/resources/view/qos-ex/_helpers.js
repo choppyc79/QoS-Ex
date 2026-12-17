@@ -1601,11 +1601,11 @@ return baseclass.extend({
 		}
 	},
 	// The look of the QoS-Ex pages (System > Theme): qos-ex.settings.theme,
-	// default or pro, as data-qx-theme on <html>; qos-ex.css restyles from
+	// default, pro or luci, as data-qx-theme on <html>; qos-ex.css restyles from
 	// it. A page's first paint has no config yet, so the last name seen in
 	// this browser is used until the config answers (pageHead runs this
 	// again once it has). Default sets no attribute.
-	THEMES: [ 'default', 'pro' ],
+	THEMES: [ 'default', 'pro', 'luci' ],
 	themeName: function() {
 		var t = null, s = null;
 		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
@@ -1624,20 +1624,23 @@ return baseclass.extend({
 		if (t === 'default') root.removeAttribute('data-qx-theme');
 		else root.setAttribute('data-qx-theme', t);
 	},
-	// One page, two looks (System > Theme). Every menu entry opens a router
+	// One page, three looks (System > Theme). Every menu entry opens a router
 	// (view/qos-ex/router/<page>.js), which opens the page of the saved
 	// theme: QoS-Ex (default) is the page of that name, QoS-Ex Pro the page
-	// under view/qos-ex/pro/ once it is built (a page with none shows the
-	// default page under Pro, styled by qos-ex.css). LuCI wants a view for a
-	// menu entry, and a view starts itself when it is loaded: the router is
-	// one whose start is this call, and the page it loads starts as it
-	// would on its own, with its own load, render, footer and handlers.
+	// under view/qos-ex/pro/ and LuCI Theme the page under view/qos-ex/stock/
+	// once built (a page with none shows the default page, styled by
+	// qos-ex.css for the theme). LuCI wants a view for a menu entry, and a
+	// view starts itself when it is loaded: the router is one whose start is
+	// this call, and the page it loads starts as it would on its own, with
+	// its own load, render, footer and handlers.
 	// The install token ('__VTOK__' is filled in on the router; empty when
 	// the files are not tokenised) is part of every module name.
-	routeView: function(page, pro) {
+	routeView: function(page, pro, stock) {
 		var self = this;
 		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
-			var name = (pro && self.themeName() === 'pro') ? 'view.qos-ex.pro.' + pro : 'view.qos-ex.' + page;
+			var t = self.themeName(), name = 'view.qos-ex.' + page;
+			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
+			else if (t === 'luci' && stock) name = 'view.qos-ex.stock.' + stock;
 			return L.require(VTOK ? name + '_' + VTOK : name);
 		}).catch(function(e) { L.error(e); });
 	},
