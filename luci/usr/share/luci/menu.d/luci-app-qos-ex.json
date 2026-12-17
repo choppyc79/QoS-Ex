@@ -96,6 +96,11 @@
 		"order": 3,
 		"action": { "type": "view", "path": "qos-ex/maintenance" }
 	},
+	"admin/network/qos-ex/system/theme": {
+		"title": "Theme",
+		"order": 4,
+		"action": { "type": "view", "path": "qos-ex/theme" }
+	},
 	"admin/network/qos-ex/system/autosetup": {
 		"action": { "type": "alias", "path": "admin/network/qos-ex/overview" }
 	},
