@@ -6,5 +6,5 @@
 // QoS-Ex (default) is logs, unchanged. The QoS-Ex Pro page goes
 // in here, as its name under view/qos-ex/pro/, when it is built.
 return view.extend({
-	__init__: function() { return h.routeView('logs', null); }
+	__init__: function() { return h.routeView('logs', 'logs'); }
 });
