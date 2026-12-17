@@ -1998,3 +1998,72 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* Pro Logs and Status. */
 .pro-logcount { margin-left: 10px; }
 .pro-health-t .pf-pill { font-size: 14px; padding: 4px 12px; }
+
+/* ============================================================================
+ * LUCI THEME (System > Theme > LuCI Theme): the plain LuCI look. data-qx-theme
+ * is "luci" on <html>. Nothing is drawn that a stock LuCI package would not:
+ * flat boxes with a thin border and 3px corners, no sheen, glow, gauges,
+ * accent gradient or monospace numerals, and state colours from LuCI's own
+ * theme variables. The pages under view/qos-ex/stock/ are laid out as plain
+ * cards, tables and progress bars; the other pages are the shared ones.
+ * ==========================================================================*/
+:root[data-qx-theme="luci"] {
+	--qx-acc: var(--primary-color-high, #3b9fd0);
+	--qx-acc-2: var(--primary-color-high, #3b9fd0);
+	--qx-good: var(--success-color-medium, #5cb85c);
+	--qx-ok: var(--warn-color-medium, #f0ad4e);
+	--qx-bad: var(--error-color-medium, #d9534f);
+	--qx-line: var(--border-color-medium, #ccc);
+	--qx-soft: transparent;
+	--qx-panel: transparent;
+	--qx-sheen: transparent;
+	--qx-mono: inherit;
+}
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-card,
+:root[data-qx-theme="luci"] body.qx-app .qx-tile,
+:root[data-qx-theme="luci"] body.qx-app .qx-mode,
+:root[data-qx-theme="luci"] body.qx-app .qx-qp,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-tile,
+:root[data-qx-theme="luci"] body.qx-app .qx-cc,
+:root[data-qx-theme="luci"] body.qx-app .pf2-learn,
+:root[data-qx-theme="luci"] body.qx-app .qx-th,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-scope .cbi-map > .cbi-section {
+	background: none;
+	border: 1px solid var(--border-color-medium, #ccc);
+	border-radius: 3px;
+	box-shadow: none;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-now.playing,
+:root[data-qx-theme="luci"] body.qx-app .qx-th.on { box-shadow: none; border-color: var(--primary-color-high, #3b9fd0); }
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-appbar {
+	background: none;
+	border: 1px solid var(--border-color-medium, #ccc);
+	border-radius: 3px;
+	box-shadow: none;
+	padding: 8px 12px;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-big,
+:root[data-qx-theme="luci"] body.qx-app .qx-cc-rate,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-tile-v,
+:root[data-qx-theme="luci"] body.qx-app .qx-now-ping { font-family: inherit; text-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-big { font-size: 20px; }
+:root[data-qx-theme="luci"] body.qx-app .qx-grade {
+	background: none; border: 0; box-shadow: none; width: auto; height: auto; border-radius: 0; font-size: 18px;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-meter { background: var(--background-color-low, #eee); border: 1px solid var(--border-color-medium, #ccc); border-radius: 3px; height: 18px; }
+:root[data-qx-theme="luci"] body.qx-app .qx-meter > i { background: var(--primary-color-high, #3b9fd0); border-radius: 0; box-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .label.pf-pill,
+:root[data-qx-theme="luci"] body.qx-app .label.pf-badge,
+:root[data-qx-theme="luci"] body.qx-app .label.pf-score { border-radius: 3px; box-shadow: none; text-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-appbar .label.pf-pill::before { display: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-switch { border-radius: 3px; box-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-label { text-transform: none; letter-spacing: 0; font-weight: bold; }
+
+/* The stock pages' bars and tables: LuCI's own progress bar and key / value
+ * tables, nothing more. */
+.luci-bar { height: 16px; min-width: 80px; border: 1px solid var(--border-color-medium, #ccc); border-radius: 3px; background: var(--background-color-low, #eee); overflow: hidden; }
+.luci-bar > i { display: block; height: 100%; width: 0; background: var(--primary-color-high, #3b9fd0); }
+.luci-kv { width: 100%; border-collapse: collapse; }
+.luci-kv th, .luci-kv td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border-color-low, #e5e5e5); vertical-align: middle; }
+.luci-kv th { width: 22%; font-weight: normal; color: var(--text-color-medium, #666); }
+.luci-kv td.r, .luci-kv th.r { text-align: right; }
