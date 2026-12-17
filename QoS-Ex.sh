@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.8"
+VERSION="3.3.0.9"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -49,8 +49,9 @@ VOICE_RT_MIN=200
 # Each floors at 1: nft rejects `burst 0`, and avgpkt 0 matches everything.
 # Adaptive only, off by default: udp_call_avgpkt (0 = off; 1256 is Advanced's
 # max_len) lifts steady unlisted UDP whose average packet is above
-# udp_small_avgpkt and at most that (video calls, screen share) to the call
-# class, while it stays under udp_call_kbps a second each way.
+# udp_small_avgpkt and at most that (video calls, screen share) to AF41 (the
+# Video tin under CAKE, 1:12 under HFSC / HTB: CS4 would put it in 1:11 with
+# voice), while it stays under udp_call_kbps a second each way.
 # A bad value does not error - the rules load and simply stop matching.
 NFT_SIMPLE="qos_ex_simple"
 NFT_ADVANCED="qos_ex_advanced"
@@ -2769,7 +2770,7 @@ _nft_adaptive_body() {
 		CBB=$((CB / 2)); [ "$CBB" -lt 3000 ] && CBB=3000
 		_CR=$(printf 'ct avgpkt <= %s goto a_call\n\t\t' "$UDP_CALL_AVGPKT")
 		_CS=$(printf '\n\tset call_bytes { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }\n\tset call_over  { typeof ct id; flags dynamic,timeout; timeout 5s; size 65535; }')
-		_CC=$(printf '\n\tchain a_call {\n\t\tupdate @call_bytes { ct id . ct direction limit rate over %s bytes/second burst %s bytes } update @call_over { ct id }\n\t\tct id @call_over goto a_cs0\n\t\tct mark set ct mark and 0xffffffc0 or %s\n\t}' "$CB" "$CBB" "$VC")
+		_CC=$(printf '\n\tchain a_call {\n\t\tupdate @call_bytes { ct id . ct direction limit rate over %s bytes/second burst %s bytes } update @call_over { ct id }\n\t\tct id @call_over goto a_cs0\n\t\tct mark set ct mark and 0xffffffc0 or 34\n\t}' "$CB" "$CBB")
 	fi
 	cat <<EOF
 #!/usr/sbin/nft -f
