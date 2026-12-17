@@ -1988,3 +1988,6 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .pro-lobby.st-held td:first-child::before, .pro-lobby.st-would td:first-child::before { content: "\25CC"; color: var(--qx-ok); }
 .pro-lobby.st-cached td:first-child::before { content: "\25CB"; color: var(--text-color-medium, #808080); }
 .pro-lobby td .pro-seg-s { margin-top: 4px; min-width: 60px; }
+/* Pro Live pages. */
+.qx-cc .pro-seg-s { margin: 4px 0; }
+tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transparent); }
