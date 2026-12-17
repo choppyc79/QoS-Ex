@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.6 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.7 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.7
+
+- Added: **QoS-Ex Pro** Overview, its own page (not a restyle). A big ping (your game server's in a match, else the idle ping from the last speed test), a bufferbloat grade ring from that test, LED-segment Download and Upload meters, and a **Traffic by class** card in the same class colours as the default theme. The shaper and Ping Filter switches, the game stream, the gaming queue and the health card are as on the default Overview. The other Pro pages are still the default pages in the Pro styling until each is built.
 
 ## LuCI app 1.5.1.6
 
