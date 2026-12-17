@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.10"
+VERSION="3.3.0.11"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -1530,15 +1530,17 @@ _kbit_pct() { _KV=$(( $1 * $2 / 100 )); [ "$_KV" -lt 1 ] && _KV=1; return 0; }
 # Link-share curves, classid:m1%:m2%.
 HFSC_LS_SPEC="11:10:5 12:35:20 13:45:55 14:7:10 15:3:10"
 
-# HTB 1:11-1:15 as cid:share%:prio. Shares = HFSC m2 shares, summing to 100
-# of what 1:10 leaves (rate - gaming), so guarantees sum to 1:1. All may
-# borrow up to the shaped rate.
-HTB_CLS_SPEC="11:5:1 12:20:2 13:55:3 14:10:4 15:10:5"
+# HTB 1:11-1:15 as cid:share%:prio[:ceil%]. Shares = HFSC m2 shares, summing to
+# 100 of what 1:10 leaves (rate - gaming), so guarantees sum to 1:1. All may
+# borrow up to the shaped rate (ceil 100%), except Voice (1:11): HTB lends by
+# prio, so a flood of small UDP there would take every spare bit ahead of the
+# others (measured: bulk 17.3 -> 4.8 Mbit on 20 Mbit); it ceils at 25%.
+HTB_CLS_SPEC="11:5:1:25 12:20:2 13:55:3 14:10:4 15:10:5"
 
 # The class tree as `cid|name|up_kbps|dn_kbps|detail`, read by the text report
 # and @@STATE@@. Silent under CAKE.
 _class_scheme() {
-	_cs_spec="" _cs_s="" _cs_cid="" _cs_rest="" _cs_a="" _cs_b="" _cs_c="" _cs_nm=""
+	_cs_spec="" _cs_s="" _cs_cid="" _cs_rest="" _cs_a="" _cs_b="" _cs_c="" _cs_ce="" _cs_nm=""
 	case "$QDISC" in
 		hfsc)
 			echo "10|Gaming|${GAME_UP}|${GAME_DN}|rt only, inside 1:1"
@@ -1554,9 +1556,10 @@ _class_scheme() {
 			echo "10|Gaming|${GAME_UP}|${GAME_DN}|rate = ceil, inside 1:1, prio 0"
 			for _cs_spec in $HTB_CLS_SPEC; do
 				_cs_cid=${_cs_spec%%:*}; _cs_rest=${_cs_spec#*:}
-				_cs_a=${_cs_rest%%:*}; _cs_c=${_cs_rest#*:}
+				_cs_a=${_cs_rest%%:*}; _cs_c=${_cs_rest#*:}; _cs_ce=100
+				case "$_cs_c" in *:*) _cs_ce=${_cs_c#*:}; _cs_c=${_cs_c%%:*} ;; esac
 				_class_name "$_cs_cid"; _cs_nm="$_CN"
-				echo "${_cs_cid}|${_cs_nm}|$(((UPLOAD_KBPS-GAME_UP)*_cs_a/100))|$(((DOWNLOAD_KBPS-GAME_DN)*_cs_a/100))|rate ${_cs_a}%, ceil 100%, prio ${_cs_c}"
+				echo "${_cs_cid}|${_cs_nm}|$(((UPLOAD_KBPS-GAME_UP)*_cs_a/100))|$(((DOWNLOAD_KBPS-GAME_DN)*_cs_a/100))|rate ${_cs_a}%, ceil ${_cs_ce}%, prio ${_cs_c}"
 			done
 			;;
 	esac
@@ -1682,7 +1685,8 @@ setup_htb() {
 
 	# 1:10 inside 1:1, rate = ceil = $gr: borrows nothing. The five shares
 	# split rate - $gr, so the rates sum to 1:1. Every other class may borrow
-	# up to the shaped rate, lent by prio, and always keeps its own rate.
+	# up to the shaped rate, lent by prio, and always keeps its own rate; Voice
+	# (1:11) borrows up to 25% of it (HTB_CLS_SPEC).
 	local spec
 	{
 		printf 'qdisc replace dev %s handle 1: root %s htb default 13\n' "$dev" "$_STAB"
@@ -1691,11 +1695,13 @@ setup_htb() {
 		# shellcheck disable=SC2086  # $HTB_CLS_SPEC is a deliberate word list
 		for spec in "10:0:0" $HTB_CLS_SPEC; do
 			local cid=${spec%%:*} rest=${spec#*:}
-			local r=${rest%%:*} p=${rest#*:}
+			local r=${rest%%:*} p=${rest#*:} ce=100
+			case "$p" in *:*) ce=${p#*:}; p=${p%%:*} ;; esac
 			local c=$rate cq cb cc bd=2000 cbd=1000 par="1:1"
 			r=$(((rate - gr) * r / 100))
 			[ "$r" -lt 1 ] && r=1
 			[ "$cid" = 10 ] && { r=$gr; [ "$r" -lt 1 ] && r=1; c=$r; }
+			[ "$ce" -lt 100 ] && c=$((rate * ce / 100))
 			[ "$c" -lt "$r" ] && c=$r
 			htb_q "$r";        cq=$_HV
 			# burst / cburst in microseconds of the class rate: a bucket is a burst
