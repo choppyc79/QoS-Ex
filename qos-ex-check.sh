@@ -435,7 +435,9 @@ hook() {
 	sec "ifup hook (shaper 3.2.0.8)"
 	[ -f "$HOOK" ] || { fail "$HOOK missing"; return; }
 	n=$(grep -c hp_again "$HOOK")
-	[ "$n" = 3 ] && pass "the 3.2.0.8 hook (replays an ifup that comes during a restart)" || fail "hook without the 3.2.0.8 replay (hp_again x$n)"
+	[ "$n" = 4 ] && pass "the ifup hook replays an ifup that comes during a restart (shaper 3.3.1.2)" || fail "hook without the 3.3.1.2 replay (hp_again x$n)"
+	grep -q 'a speed test is running, left for its end' "$HOOK" && pass "the hook waits for a speed test to end (shaper 3.3.1.2)" ||
+		fail "hook without the speed test wait (shaper 3.3.1.2)"
 	grep -q 'Ping Filter only, nothing to do' "$HOOK" && pass "the hook leaves the Ping Filter only alone on an ifup (shaper 3.2.2.9)" ||
 		fail "hook without the Ping Filter only answer (shaper 3.2.2.9)"
 	if [ -d "$LOCK" ]; then info "hotplug lock held ($(($(now) - $(cat "$LOCK/ts" 2>/dev/null || echo 0))) s old)"
