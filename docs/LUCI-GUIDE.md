@@ -17,7 +17,7 @@ setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 | [Ping Filter](#ping-filter) | Dashboard · Map · Servers · Settings | Watch and filter the game servers your devices connect to |
 | [Live](#live) | Stats · Flows | See what the shaper is doing right now |
 | [Setup](#setup) | Line · Devices & Ports · Queue · Rules | Change how your line is shaped |
-| [System](#system) | Status · Logs · Maintenance | Check health, read logs, update, back up and reset |
+| [System](#system) | Status · Logs · Maintenance · Theme | Check health, read logs, update, back up and reset, change the look |
 
 Changes take effect in one of two ways:
 
@@ -925,3 +925,20 @@ Server history is not in the file.
   needed stay, and flow offloading goes back to how it was before QoS-Ex.
   LuCI then logs you out; when you log back in, QoS-Ex is gone from the
   menu.
+
+### Theme
+
+The look of the QoS-Ex pages. Pick one and it is saved at once: no
+**Save & Apply**, and the shaper is not touched. The pages change without a
+reload, and the pick applies to every browser on the router.
+
+- **QoS-Ex** (default) — the look the app has always had. Soft cards and a
+  teal accent, light or dark with your LuCI theme.
+- **QoS-Ex Pro** — a dark gaming look: black base, square corners, upper-case
+  labels, fixed-width numbers, LED-segment meters, neon accents, and a banner
+  that lights up while you are in a match. It is dark whichever theme LuCI
+  uses.
+- **LuCI Theme** — the plain LuCI look. Not built yet.
+
+A theme changes only the QoS-Ex pages. LuCI's menu, header and other pages keep
+the theme chosen in **System → System → Language and Style**.
