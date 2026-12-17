@@ -11,15 +11,15 @@
 // stylesheet reads it from data-qx-theme on <html> (h.qxLook).
 //   default  QoS-Ex     the look the app has always had; follows LuCI's theme
 //   pro      QoS-Ex Pro a dark gaming look (qos-ex.css, THEMES)
-//   luci     LuCI Theme the plain LuCI look: a placeholder, not built yet
+//   luci     LuCI Theme the plain LuCI look: stock cards, tables and bars
 
 var THEMES = [
 	{ id: 'default', name: _('QoS-Ex'), tag: _('Default'),
 	  text: _('The look QoS-Ex has always had. Soft cards and a teal accent, light or dark with the LuCI theme.') },
 	{ id: 'pro', name: _('QoS-Ex Pro'), tag: '',
 	  text: _('A dark gaming look. Neon accents, square corners, a glowing ping and a lit banner in a match.') },
-	{ id: 'luci', name: _('LuCI Theme'), tag: _('Soon'), soon: true,
-	  text: _('The plain LuCI look, as a stock package would have it. Not built yet.') }
+	{ id: 'luci', name: _('LuCI Theme'), tag: '',
+	  text: _('The plain LuCI look, as a stock package would have it. Flat cards, plain tables and bars, no accent colours.') }
 ];
 
 return view.extend({
