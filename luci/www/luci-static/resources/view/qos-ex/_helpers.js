@@ -533,6 +533,7 @@ return baseclass.extend({
 	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'force', 'inst' ] }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
+	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
 	callUninstallRun: rpc.declare({ object: 'qos-ex', method: 'uninstall_run' }),
@@ -1590,11 +1591,36 @@ return baseclass.extend({
 		}
 		document.body.classList.add('qx-app');
 		set();
+		this.qxLook();
 		if (window.matchMedia && !this.qxWatch) {
 			this.qxWatch = true;
 			var mq = window.matchMedia('(prefers-color-scheme: dark)');
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
+	},
+	// The look of the QoS-Ex pages (System > Theme): qos-ex.settings.theme,
+	// default or pro, as data-qx-theme on <html>; qos-ex.css restyles from
+	// it. A page's first paint has no config yet, so the last name seen in
+	// this browser is used until the config answers (pageHead runs this
+	// again once it has). Default sets no attribute.
+	THEMES: [ 'default', 'pro' ],
+	themeName: function() {
+		var t = null, s = null;
+		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
+		if (s && typeof s === 'object') {
+			// The config is loaded: an unset option is the default.
+			t = this.THEMES.indexOf(s.theme) < 0 ? 'default' : s.theme;
+			try { window.localStorage.setItem('qosex:theme', t); } catch (e) {}
+		} else {
+			try { t = window.localStorage.getItem('qosex:theme'); } catch (e) { t = null; }
+		}
+		return this.THEMES.indexOf(t) < 0 ? 'default' : t;
+	},
+	qxLook: function(name) {
+		var root = document.documentElement, t = name || this.themeName();
+		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
+		if (t === 'default') root.removeAttribute('data-qx-theme');
+		else root.setAttribute('data-qx-theme', t);
 	},
 	appBar: function() {
 		var self = this, bar = document.getElementById('qos-ex-appbar');
