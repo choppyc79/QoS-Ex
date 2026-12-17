@@ -5,11 +5,21 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.2.3 · Ping Filter 2.2.0.2 · shaper 3.3.0.11**
+Current: **LuCI app 1.5.2.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
 
 ## LuCI app 1.5.2.3
 
 - Added: the **LuCI Theme** on System → Theme, the plain LuCI look. Flat boxes with a thin border, no glow, gauges or accent colours, state colours from LuCI's own theme. The Overview and the Ping Filter Dashboard are laid out as stock cards, tables and progress bars; the other pages are the shared pages in the plain look. The pick is saved at once, as for the other themes.
+
+## Shaper 3.3.1.0
+
+- Fixed (Adaptive, Simple): a connection from source port 51413 to a web port is no longer Bulk. 51413 is also an ordinary client port; a source port now counts as torrent traffic only when the destination is not 80 / 443 (the web ports list).
+- Fixed (Simple): the video-call rule is UDP only. A heavy transfer on a call port (TeamViewer, an SSL VPN) stayed Video for its whole life; a short TCP connection there is still lifted by the slow-TCP rule.
+- Added (Simple): a gaming device's UDP keeps EF while the connection stays under `udp_fast_pps` packets and `udp_fast_pps` x `packet_size` bytes a second, and is AF11 while over it (5 s hold), as in Adaptive. A stream on a gaming device (Remote Play, screen share) no longer fills the gaming class. Upload only: Simple lets WAN ingress through before its rules. With Wash DSCP Down off, a LAN device's own EF is judged by the fast-UDP rule too.
+- Added (Adaptive, Wash DSCP Down off): a device's own EF that Adaptive keeps runs the same guard as a gaming device and drops to AF11 over the rate; it no longer fills the gaming class unguarded.
+- Changed (Adaptive): a pure ACK of a Bulk connection (a heavy download's) leaves Default, not Bulk: only that packet is lifted, the connection stays Bulk. Under a busy uplink the download's ACK clock no longer queues behind the bulk upload.
+- Changed (Simple, Adaptive, HFSC / HTB): ACK thinning checks the slow rate first and the faster rates only for what is over it, so an ACK under the slow rate costs one set operation, not three. The fast and extra-fast rates now count only the ACKs over the slow rate, so between the slow and the extra-fast rate a connection keeps somewhat more ACKs (6-40% more in a test on a 2 Mbit line, one run); well above the extra-fast rate there is no difference.
+- Not changed: Advanced, the Adaptive call rule (`udp_call_avgpkt`) and everything it sets, and the HTB Voice ceiling.
 
 ## Shaper 3.3.0.11
 
