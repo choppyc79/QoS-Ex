@@ -1144,11 +1144,17 @@ _qx_feed_del() {
 }
 
 uninstall_all() {
-	local luci_sh self _keep=0 _st=0
+	local luci_sh self _keep=0 _st=0 _tst=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
 	# A speed test puts shaping back at its end, from the functions it has
-	# in memory: after an uninstall nothing would remove it.
-	_as_testing && { err "an Auto Setup speed test is running - uninstall once it has ended"; return 1; }
+	# in memory: told to stop instead (_as_end reads AS_DEFER), and its lock,
+	# that marker and its routing stamp stay for its end. Not refused: the
+	# package's removal (prerm) cannot wait for it.
+	if _as_testing; then
+		_tst=1
+		{ echo stop > "$AS_DEFER"; } 2>/dev/null
+		ui_info "an Auto Setup speed test is running - it ends without starting shaping"
+	fi
 	ui_head "uninstall"
 
 	pf_stop >/dev/null 2>&1
@@ -1245,8 +1251,9 @@ uninstall_all() {
 	rm -f  "$NFT_ERR" "$PF_NFT_ERR" "$RUN_LOG" "$RUN_LOG".* /var/run/qos-ex-state.cache \
 		/var/run/qos-ex-update.json /var/run/qos-ex-update.pid /var/run/qos-ex-act.* \
 		/var/run/qos-ex-update.lock /var/run/qos-ex-update-run.lock /var/run/qos-ex-luci.lock \
-		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" "$AS_IFUP" "$AS_DEFER" "$AS_BINDF" \
+		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_IFUP" \
 		/var/log/qos-ex-update.log /var/log/qos-ex-pkg-install.log /tmp/qos-ex-check.txt 2>/dev/null
+	[ "$_tst" = 1 ] || rm -f "$AS_LOCK" "$AS_DEFER" "$AS_BINDF" 2>/dev/null
 	ui_ok "init, hotplug, config, caches and logs removed"
 
 	self="$(resolve_self_path)"
@@ -1998,7 +2005,7 @@ _as_ifx() { _IFX=""; { read -r _IFX < "/sys/class/net/$AS_WAN/ifindex"; } 2>/dev
 # was made again meanwhile (a PPPoE redial: its counters start at 0) ends
 # the part with nothing measured.
 _as_dir() {
-	local _ctr _i=0 _n=0 _bs=0 _b0="" _now _prev _u0 _u1 _cap _pp="" _c _ix _gone=0
+	local _ctr _i=0 _n=0 _bs=0 _b0="" _now _prev _u0 _u1 _cap _pp="" _c _ix _gone=0 _dd="$1"
 	# IPv4 only: _as_bind routes the test out through AS_WAN, and IPv6 can
 	# run on another line. The test server's URLs, or a LibreSpeed server's
 	# once _as_ls_use has moved that direction.
@@ -2011,6 +2018,21 @@ _as_dir() {
 	fi
 	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/fail"
 	AS_PIDS=""
+	# A LibreSpeed server from the list is looked up again by every fetch:
+	# checked again before each part, so a name that now answers with a LAN
+	# address gets no requests (one checked once could, a DNS rebind).
+	# ($_dd: the direction, $1 before the set above.)
+	if [ -n "$AS_LSH" ] && [ "${AS_LSOWN:-0}" = 0 ]; then
+		case "$_dd:$AS_DLU:$AS_ULU" in
+			"down:$AS_LSDL:"*|"up:"*":$AS_LSUL")
+				if ! _as_pub "$AS_LSH"; then
+					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_NOW=0
+					AS_FAIL="the LibreSpeed server $AS_LSH no longer has only internet addresses"
+					AS_FCNT=$((AS_STREAMS * 3))
+					return 0
+				fi ;;
+		esac
+	fi
 	while [ "$_n" -lt "$AS_STREAMS" ]; do
 		# Without the lock's fd: a stream left by a killed test must not hold it
 		# (exec, as ash keeps a copy of it for a redirection on the function).
@@ -2107,18 +2129,28 @@ _as_ip4() {
 # default route, the server's name does not resolve, another tool's rule
 # uses the table, or a rule is refused.
 _as_bind() {
-	local _l _gw _a _s _h
+	local _l _gw _a _s _h _all _n=0 _k
 	_as_unbind
-	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" && return 1
 	_s=$(_as_ip4 "$1")
 	[ -n "$_s" ] || return 1
 	shift
+	_all=$({ printf '%s\n' "$_s"; for _h in "$@"; do _as_ip4 "$_h"; done; } | sort -u)
+	# Rules a test stopped hard before shaper 3.3.1.4 left (no bind file
+	# then): only rules exactly as a test adds them, to these addresses.
+	for _a in $_all; do
+		_k=0
+		while [ "$_k" -lt 8 ] && ip -4 rule del pref "$AS_RT" to "$_a" iif lo lookup "$AS_RT" 2>/dev/null; do
+			_k=$((_k + 1)); _n=$((_n + 1))
+		done
+	done
+	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" && return 1
+	[ "$_n" = 0 ] || ip -4 route flush table "$AS_RT" >/dev/null 2>&1
 	_l=$(ip -4 route show table all default dev "$AS_WAN" 2>/dev/null | head -n 1)
 	[ -n "$_l" ] || return 1
 	_gw=$(printf '%s\n' "$_l" | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
 	: > "$AS_BINDF" 2>/dev/null
 	ip -4 route add default ${_gw:+via "$_gw"} dev "$AS_WAN" table "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
-	for _a in $({ printf '%s\n' "$_s"; for _h in "$@"; do _as_ip4 "$_h"; done; } | sort -u); do
+	for _a in $_all; do
 		ip -4 rule add pref "$AS_RT" to "$_a" iif lo lookup "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
 	done
 }
@@ -2217,7 +2249,8 @@ _as_pub() {
 	for _a in $(_as_ip4 "$1"); do
 		case "$_a" in
 			0.*|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|\
-			100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|22[4-9].*|2[3-5][0-9].*) return 1 ;;
+			100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|22[4-9].*|2[3-5][0-9].*|\
+			192.0.0.*|198.1[89].*) return 1 ;;
 		esac
 		_n=1
 	done
@@ -2271,7 +2304,7 @@ _as_ls_pick() {
 		[ "$_own" = 1 ] || _as_pub "$_h" || continue
 		uclient-fetch -4 -T 5 -O /dev/null "${_d%\?*}?ckSize=1" </dev/null >"$_f/x" 2>&1 6>&- || continue
 		grep -q 'Redirected' "$_f/x" && continue
-		AS_LSH=$_h; AS_LSDL=$_d; AS_LSUL=$_p; AS_LSN=$_m
+		AS_LSH=$_h; AS_LSDL=$_d; AS_LSUL=$_p; AS_LSN=$_m; AS_LSOWN=$_own
 		return 0
 	done < "$_f/n"
 	return 1
@@ -2518,7 +2551,7 @@ autosetup_speedtest() {
 	AS_MD=""; AS_RD=""; AS_MU=""; AS_RU=""; AS_FD=""; AS_FU=""; AS_FCD=0; AS_FCU=0; AS_FCNT=0
 	AS_FR=""; AS_FN=""; AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FITB=0
 	AS_FUR=""; AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""
-	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; _AS_LSTRY=""
+	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; AS_LSOWN=0; _AS_LSTRY=""
 	_AS_WAS=0; _AS_NOFIT=0
 	trap '_as_end' EXIT
 	trap 'exit 1' INT TERM
