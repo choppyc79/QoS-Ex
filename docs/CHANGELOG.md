@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.5 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+Current: **LuCI app 1.5.1.6 · Ping Filter 2.2.0.2 · shaper 3.3.0.7**
+
+## LuCI app 1.5.1.6
+
+- Changed: every QoS-Ex page now opens through a small router that picks the page of the theme saved on **System → Theme**. **QoS-Ex** (default) opens the same pages as before, unchanged. This is the base for building a full page set for **QoS-Ex Pro**: until a Pro page exists, Pro shows the default page with the Pro styling.
 
 ## LuCI app 1.5.1.5
 
