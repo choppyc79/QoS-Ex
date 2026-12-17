@@ -535,11 +535,11 @@ return view.extend({
 		function panel(title, sub, rows, m) {
 			return E('div', { 'class': 'qx-qp' }, [
 				E('div', { 'class': 'qx-label' }, label),
-				E('div', { 'class': 'qx-qp-title' }, title),
-				sub ? E('div', { 'class': 'qx-sub' }, sub) : '',
+				E('div', { 'class': 'qx-qp-title' }, [ title ]),
+				sub ? E('div', { 'class': 'qx-sub' }, [ sub ]) : '',
 				m || '',
 				E('div', { 'class': 'qx-qp-rows' }, [].concat.apply([], rows.map(function(x) {
-					return [ E('div', {}, x[0]), E('div', {}, x[1]) ];
+					return [ E('div', {}, [ x[0] ]), E('div', {}, [ x[1] ]) ];
 				})))
 			]);
 		}
