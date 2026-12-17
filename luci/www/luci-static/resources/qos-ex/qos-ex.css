@@ -1995,3 +1995,6 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-glance { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
 .pro-glance .pro-stat { flex: 1 1 140px; }
 .pro-glance-v { font-family: var(--qx-mono); font-size: 20px; font-weight: 700; text-transform: uppercase; }
+/* Pro Logs and Status. */
+.pro-logcount { margin-left: 10px; }
+.pro-health-t .pf-pill { font-size: 14px; padding: 4px 12px; }
