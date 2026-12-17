@@ -591,7 +591,7 @@ Thresholds, all in the `advanced` section:
 | `udp_fast_pps` | `450` | Simple and Adaptive: a UDP connection above this packet rate is moved to Low, and stays there 5 s after it drops below (30 s for Adaptive's unlisted UDP; Simple: all UDP except gaming EF and what is already LE / CS1 / AF11). Adaptive moves a gaming flow the same way above this × `packet_size` bytes a second |
 | `udp_fast_burst` | `225` | Burst allowed before that rate applies |
 | `udp_small_avgpkt` | `576` | Adaptive: steady UDP with packets this small is lifted to Voice |
-| `udp_call_avgpkt` | `0` | Adaptive: steady unlisted UDP whose packets are bigger than `udp_small_avgpkt` and no bigger than this (video calls, screen share) goes to the call class: Video under CAKE, Voice (CS4) under HFSC / HTB. 0 = off; 1256 is a good value to try (0–9000) |
+| `udp_call_avgpkt` | `0` | Adaptive: steady unlisted UDP whose packets are bigger than `udp_small_avgpkt` and no bigger than this (video calls, screen share) goes to AF41: CAKE's Video tin, class 1:12 under HFSC / HTB (not the Voice class, so voice calls keep their delay). 0 = off; 1256 is a good value to try (0–9000) |
 | `udp_call_kbps` | `4000` | Adaptive: the most one such call may use each way, in kbit/s, and never more than a quarter of the shaped line; a flow that stays over it for a second or two is held in Default for 5 s (1–1000000) |
 | `slow_flow_pps` | `150` | A TCP connection slower than this is lifted to Video (Advanced: web TCP); once over it, it stays where it is for 30 s |
 | `heavy_flow_pps` | `1000` | Advanced: web TCP faster than this counts as heavy (1–100000) |
