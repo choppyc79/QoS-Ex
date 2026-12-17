@@ -5,7 +5,19 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.3**
+Current: **LuCI app 1.5.3.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.4**
+
+## Shaper 3.3.1.4
+
+- Fixed: saving settings or restarting QoS-Ex during Auto Setup's speed test started the Ping Filter in the middle of the test. It now starts with shaping when the test ends.
+- Fixed: after the Ping Filter was started that way, enabling or disabling QoS-Ex, or an update, could wait up to half a minute.
+- Fixed: a start that was already waiting when a speed test began could still run during the test.
+- Fixed: with only the upload shaped, another shaper's download device (`ifb-<wan>`) was shown on the Stats page as QoS-Ex's.
+- Fixed: uninstalling during a speed test let the test start shaping again after the uninstall. Uninstall now waits until the test has ended.
+- Fixed: a test server that answers at once with almost nothing (a captive portal, a wrong `test_url`) made the speed test restart its downloads with no pause, loading the router for the whole test.
+- Fixed: the speed test could remove another tool's routing rule that used the same number (900). It now removes only the rules it added.
+- Changed: a failed HFSC or HTB start names a missing kernel module (`sch_hfsc`, `sch_htb`, `cls_fw`, `ifb`), as it already did for CAKE.
+- Fixed: a script install whose library could not be written (a full overlay) left the new main script beside the old library. Both are now written, or neither.
 
 ## Shaper 3.3.1.3
 
