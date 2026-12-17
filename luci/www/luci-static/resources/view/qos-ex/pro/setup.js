@@ -1102,7 +1102,7 @@ return view.extend({
 	},
 
 	render: function(loaded) {
-		var scope = E('div', { 'class': 'qos-ex-scope' });
+		var scope = E('div', { 'class': 'qos-ex-scope pro-form' });
 		var sm = buildShaper(this, scope, [ null, loaded[1], loaded[2] ]);
 		var rr = buildRules(this, scope, [ null, loaded[3], loaded[4] ]);
 		h.quietFlags(form, sm.concat(rr.maps));

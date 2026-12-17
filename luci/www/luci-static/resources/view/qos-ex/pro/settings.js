@@ -410,7 +410,7 @@ return view.extend({
 			Array.prototype.forEach.call(tabs.childNodes, function(p) {
 				if (p.getAttribute('data-tab') === (to ? 'settings' : want)) p.setAttribute('data-tab-active', 'true');
 			});
-			var scope = E('div', { 'class': 'qos-ex-scope' }, [ h.pageHead(_('Ping Filter Settings'), 'pf'), (function() {
+			var scope = E('div', { 'class': 'qos-ex-scope pro-form' }, [ h.pageHead(_('Ping Filter Settings'), 'pf'), (function() {
 				var g = function(k) { return uci.get('qos-ex', 'pingfilter', k); }, bm = String(g('block_mode') || 'ping'), th = parseInt(g('threshold_ms'), 10) || 0;
 				return glance([ [ _('Mode'), bm === 'distance' ? _('Distance') : (th > 0 ? _('Ping') : _('Watch only')) ],
 					[ _('Limit'), bm === 'distance' ? (parseInt(g('home_radius_km'), 10) || 1000) + ' km' : (th > 0 ? th + ' ms' : '\u2014') ],
