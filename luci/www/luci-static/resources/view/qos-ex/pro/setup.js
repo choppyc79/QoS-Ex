@@ -11,11 +11,43 @@
 // QoS-Ex Pro Setup (System > Theme > QoS-Ex Pro): the default Setup forms under
 // a glance strip of the line, queue and rule set.
 
-// A glance strip above the forms: the values most often looked for, from UCI.
-function glance(items) {
-	return E('div', { 'class': 'pro-glance' }, items.map(function(x) {
-		return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, x[0]), E('div', { 'class': 'pro-glance-v' }, x[1]) ]);
-	}));
+// The signal chain above the forms: the four parts of the setup as a row of
+// stops, each with its value now; it is also the tab bar (the stock tab menu
+// is hidden by qos-ex.css). get() returns [ main text, small text ].
+function proChain(tabs, defs) {
+	var el = E('nav', { 'class': 'pro-chain', 'aria-label': _('Setup') });
+	var nodes = {};
+	defs.forEach(function(d, i) {
+		var b = E('button', { 'type': 'button', 'class': 'pro-node', 'data-go': d[0] }, [
+			E('span', { 'class': 'pro-node-k' }, d[1]), E('span', { 'class': 'pro-node-v' }), E('span', { 'class': 'pro-node-s' })
+		]);
+		b.addEventListener('click', function(ev) {
+			ev.preventDefault();
+			var a = el.parentNode && el.parentNode.querySelector(':scope > .cbi-tabmenu > li[data-tab="' + d[0] + '"] > a');
+			if (a) a.click();
+		});
+		nodes[d[0]] = b;
+		if (i) el.appendChild(E('span', { 'class': 'pro-wire', 'aria-hidden': 'true' }));
+		el.appendChild(b);
+	});
+	function fill() {
+		defs.forEach(function(d) {
+			var r = d[2](), b = nodes[d[0]];
+			b.querySelector('.pro-node-v').textContent = r[0];
+			b.querySelector('.pro-node-s').textContent = r[1];
+		});
+	}
+	function mark() {
+		Array.prototype.forEach.call(tabs.childNodes, function(p) {
+			if (p.getAttribute && nodes[p.getAttribute('data-tab')])
+				nodes[p.getAttribute('data-tab')].classList.toggle('cur', p.getAttribute('data-tab-active') === 'true');
+		});
+		fill();
+	}
+	Array.prototype.forEach.call(tabs.childNodes, function(p) { if (p.addEventListener) p.addEventListener('cbi-tab-active', function() { setTimeout(mark, 0); }); });
+	setTimeout(mark, 0);
+	el.qxFill = fill;
+	return el;
 }
 
 // Setup: everything that is set once and saved -- the line, the devices
@@ -1102,7 +1134,7 @@ return view.extend({
 	},
 
 	render: function(loaded) {
-		var scope = E('div', { 'class': 'qos-ex-scope pro-form' });
+		var scope = E('div', { 'class': 'qos-ex-scope pro-form pro-setup' });
 		var sm = buildShaper(this, scope, [ null, loaded[1], loaded[2] ]);
 		var rr = buildRules(this, scope, [ null, loaded[3], loaded[4] ]);
 		h.quietFlags(form, sm.concat(rr.maps));
@@ -1127,10 +1159,31 @@ return view.extend({
 				if (want && p.getAttribute('data-tab') === want) p.setAttribute('data-tab-active', 'true');
 			});
 			scope.appendChild(h.pageHead(_('Setup')));
-			function kb(k) { var v = parseInt(uci.get('qos-ex', 'settings', k), 10) || 0; return v > 0 ? (v / 1000) + ' Mbps' : _('unshaped'); }
-			scope.appendChild(glance([ [ _('Download'), kb('download_kbps') ], [ _('Upload'), kb('upload_kbps') ],
-				[ _('Queue'), String(uci.get('qos-ex', 'settings', 'qdisc') || 'cake').toUpperCase() ],
-				[ _('Rule set'), String(uci.get('qos-ex', 'settings', 'nft_mode') || 'adaptive') ] ]));
+			var chain = proChain(tabs, [
+				[ 'line',  _('Line'),    function() {
+					function kb(k) { var v = parseInt(uci.get('qos-ex', 'settings', k), 10) || 0; return v > 0 ? (v / 1000) + '' : '0'; }
+					var d = kb('download_kbps'), u = kb('upload_kbps');
+					return (d === '0' && u === '0') ? [ _('Not shaped'), '' ] : [ d + ' \u2193  ' + u + ' \u2191', _('Mbit/s') ];
+				} ],
+				[ 'dev',   _('Devices'), function() {
+					var g = L.toArray(uci.get('qos-ex', 'ips', 'gaming_mac')).length + L.toArray(uci.get('qos-ex', 'ips', 'gaming_ipv4')).length,
+					    l = L.toArray(uci.get('qos-ex', 'ips', 'lowprio_mac')).length + L.toArray(uci.get('qos-ex', 'ips', 'lowprio_ipv4')).length;
+					return [ g + ' ' + _('gaming'), l + ' ' + _('low priority') ];
+				} ],
+				[ 'queue', _('Queue'),   function() {
+					var q = String(uci.get('qos-ex', 'settings', 'qdisc') || 'cake');
+					return [ q.toUpperCase(), q === 'cake' ? '' : 'classes' ];
+				} ],
+				[ 'rules', _('Rules'),   function() {
+					var m = String(uci.get('qos-ex', 'settings', 'nft_mode') || 'adaptive');
+					return [ m.charAt(0).toUpperCase() + m.slice(1), _('rule set') ];
+				} ]
+			]);
+			scope.appendChild(chain);
+			// A section named for the gaming class wears the gaming colour.
+			Array.prototype.forEach.call(scope.querySelectorAll('.cbi-section > h3'), function(t) {
+				if (/^Gaming class/.test(t.textContent)) t.parentNode.style.setProperty('--qx-sec', h.classColor('Gaming'));
+			});
 			scope.appendChild(tabs);
 			ui.tabs.initTabGroup(tabs.childNodes);
 			return scope;
