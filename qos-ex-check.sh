@@ -438,6 +438,9 @@ hook() {
 	[ "$n" = 4 ] && pass "the ifup hook replays an ifup that comes during a restart (shaper 3.3.1.2)" || fail "hook without the 3.3.1.2 replay (hp_again x$n)"
 	grep -q 'a speed test is running, left for its end' "$HOOK" && pass "the hook waits for a speed test to end (shaper 3.3.1.2)" ||
 		fail "hook without the speed test wait (shaper 3.3.1.2)"
+	grep -q '_as_defer start "shaping starts' /usr/sbin/qos-ex.sh 2>/dev/null &&
+		pass "start, stop and reload wait for a speed test to end (shaper 3.3.1.3)" || fail "start / stop / reload do not wait for a speed test (shaper 3.3.1.3)"
+	[ -e /var/run/qos-ex-autosetup.defer ] && ! flock -n /var/run/qos-ex-autosetup.lock true 2>/dev/null && info "a start / stop is waiting for the speed test: $(cat /var/run/qos-ex-autosetup.defer)"
 	grep -q 'Ping Filter only, nothing to do' "$HOOK" && pass "the hook leaves the Ping Filter only alone on an ifup (shaper 3.2.2.9)" ||
 		fail "hook without the Ping Filter only answer (shaper 3.2.2.9)"
 	if [ -d "$LOCK" ]; then info "hotplug lock held ($(($(now) - $(cat "$LOCK/ts" 2>/dev/null || echo 0))) s old)"
