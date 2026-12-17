@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.0.11"
+VERSION="3.3.1.0"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -1877,6 +1877,22 @@ EOF
 }
 nft_ack_chain_inv() {
 	_ack_nft_active || return 0
+	# $1 = nest (Simple, Adaptive): an ACK under the slow rate costs one set
+	# operation; the fast and xfast buckets then count only what is over it.
+	if [ "${1:-}" = nest ]; then
+		cat <<EOF
+	chain ack_rules {
+		add @slow4ack { ct id . ct direction limit rate over ${SLOW_ACK}/second } jump ack_over
+		return
+	}
+	chain ack_over {
+		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
+		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } jump drop95
+		jump drop75
+	}
+EOF
+		return 0
+	fi
 	cat <<EOF
 	chain ack_rules {
 		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
@@ -1953,14 +1969,16 @@ EOF
 }
 
 # $1 = TCP_BULK, $2 = UDP_BULK. Each half only when its list has entries: no
-# rule may use a define that was not emitted, and nft rejects `{ }`.
+# rule may use a define that was not emitted, and nft rejects `{ }`. A source
+# port counts only when the destination is not a web port: 51413 is also an
+# ephemeral port, and a web connection from it is not a torrent.
 nft_bulk_port_rules() {
 	[ -n "$2" ] && cat <<'EOF'
-		meta l4proto udp th sport $udpbulkpt jump set_le
+		meta l4proto udp th sport $udpbulkpt th dport != $http_ports jump set_le
 		meta l4proto udp th dport $udpbulkpt jump set_le
 EOF
 	[ -n "$1" ] && cat <<'EOF'
-		meta l4proto tcp th sport $tcpbulkpt jump set_le
+		meta l4proto tcp th sport $tcpbulkpt th dport != $http_ports jump set_le
 		meta l4proto tcp th dport $tcpbulkpt jump set_le
 EOF
 	return 0
@@ -1968,13 +1986,15 @@ EOF
 
 # $1 = VIDCONF_PORTS; empty = off. Call UDP is CS4 (Voice, 1:11), but AF41
 # under CAKE: there CS4 shares the Voice tin with the game, and a call over
-# the tin's quarter of the rate makes the game wait for the tin's turn.
+# the tin's quarter of the rate makes the game wait for the tin's turn. UDP
+# only: calls are UDP, and a TCP rule here held a heavy transfer on one of
+# these ports (TeamViewer, an SSL VPN) in AF41 for its whole life; the slow
+# TCP lift (tcp_upgrade) still lifts a short TCP connection to them.
 nft_vidconf_rules() {
 	[ -n "$1" ] || return 0
 	local v=cs4
 	[ "$QDISC" = cake ] && v=af41
 	printf '\t\tmeta l4proto udp th dport $vidconfports jump set_%s\n' "$v"
-	printf '\t\tmeta l4proto tcp th dport $vidconfports jump set_af41\n'
 }
 
 # SIMPLE ONLY. WAN ingress and LAN-to-LAN leave earlier, so saddr is the
@@ -2013,11 +2033,14 @@ EOF
 # already. Burst UDP_FAST_BURST: nft's default of 5 split a flow near the
 # rate between two classes.
 nft_udp_rate_rules() {
-	local pfx="$1"
+	local pfx="$1" ex="ef, 0x01, cs1, af11"
+	# With Wash DSCP Down off a LAN device's own EF reaches here (a gaming
+	# device's leaves at to_ef, guarded there): it is judged like any UDP.
+	[ "$WASH_DOWN" = yes ] || ex="0x01, cs1, af11"
 	cat <<EOF
 		${pfx}meta l4proto udp update @udp_meter { ct id . ct direction limit rate over ${UDP_FAST_PPS}/second burst ${UDP_FAST_BURST} packets } update @udp_fast { ct id }
-		${pfx}ip  dscp != { ef, 0x01, cs1, af11 } meta l4proto udp ct id @udp_fast jump set_af11
-		${pfx}ip6 dscp != { ef, 0x01, cs1, af11 } meta l4proto udp ct id @udp_fast jump set_af11
+		${pfx}ip  dscp != { $ex } meta l4proto udp ct id @udp_fast jump set_af11
+		${pfx}ip6 dscp != { $ex } meta l4proto udp ct id @udp_fast jump set_af11
 EOF
 }
 
@@ -2035,10 +2058,13 @@ EOF
 # (ath79, lantiq) the DSCP landed in the top byte and ctinfo restored CS0
 # for every download. Text, so no shell arithmetic past 2^31 (32-bit ash).
 nft_dscp_mark_chains() {
-	local s i
+	local s i tb
 	for s in $DSCP_SPEC; do
 		i=${s#*:}; i=${i%%:*}
-		printf '\tchain %s%d { ct mark set ct mark and %s or 0x%s0000%02x; }\n' "$1" "$i" "$CTM_KEEP" "$2" $((i | $3))
+		tb=$2
+		# $4 = the top byte for EF alone (Adaptive: STATIC + GUARD).
+		[ "$i" = 46 ] && [ -n "${4:-}" ] && tb=$4
+		printf '\tchain %s%d { ct mark set ct mark and %s or 0x%s0000%02x; }\n' "$1" "$i" "$CTM_KEEP" "$tb" $((i | $3))
 	done
 }
 
@@ -2519,6 +2545,10 @@ setup_nft_simple() {
 	# One bulk trigger: past first10s -> LE. No sticky pairs (Advanced only).
 	local r_tcp_10s
 	r_tcp_10s=$(nft_tcp_10s     "$SIM_TCP_10S")
+	# The gaming guard's byte rate, as Adaptive's: udp_fast_pps x packet_size.
+	local GB GBB
+	GB=$((UDP_FAST_PPS * HFSC_PKTSZ)); GBB=$((UDP_FAST_BURST * HFSC_PKTSZ))
+	[ "$GBB" -gt 4000000000 ] && GBB=4000000000
 
 	# No delete first: the ruleset replaces the table in one transaction.
 	mkdir -p "$NFT_DIR"; chmod 700 "$NFT_DIR" 2>/dev/null
@@ -2550,6 +2580,12 @@ $(nft_dscp_mark_chains cm_ 00 128)
 	# ----- dynamic sets -----
 $(nft_proto_sets "$SIM_UDP_RATE" "$SIM_TCP_UPGRADE")
 $(nft_ack_sets_inv)
+$([ -n "$r_gip" ] && cat <<GSETS
+	set ef_pkts    { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }
+	set ef_bytes   { typeof ct id . ct direction; flags dynamic; timeout 10s; size 65535; }
+	set ef_fast    { typeof ct id; flags dynamic,timeout; timeout 5s; size 65535; }
+GSETS
+)
 
 	# ----- forward chain (order per spec) -----
 	# priority -1: run just before fw4's filter forward (0) so classification
@@ -2580,8 +2616,18 @@ $(nft_wash_up_rule)
 
 $([ -n "$r_gip" ] && cat <<DONE
 	# A gaming device's UDP leaves the walk here: the same classify and exit
-	# wash as the end of forward; the policy accepts.
-	chain to_ef { jump set_ef; goto done; }
+	# wash as the end of forward; the policy accepts. EF while the connection
+	# stays under udp_fast_pps packets and udp_fast_pps x packet_size bytes a
+	# second each way, AF11 while over (5 s hold), as Adaptive's guard: a
+	# stream on a gaming device (Remote Play, screen share) would fill 1:10
+	# and crowd out the game. Upload only: WAN ingress leaves at the edge.
+	chain to_ef {
+		update @ef_pkts { ct id . ct direction limit rate over ${UDP_FAST_PPS}/second burst ${UDP_FAST_BURST} packets } update @ef_fast { ct id }
+		update @ef_bytes { ct id . ct direction limit rate over $GB bytes/second burst $GBB bytes } update @ef_fast { ct id }
+		ct id @ef_fast jump set_af11
+		ct id != @ef_fast jump set_ef
+		goto done
+	}
 	chain done {
 		jump classify
 $(nft_wash_up_rule)
@@ -2592,7 +2638,7 @@ DONE
 
 $(nft_classify_chains)
 
-$(nft_ack_chain_inv)
+$(nft_ack_chain_inv nest)
 
 	# ----- TCP flow action chains (only when toggle is on) -----
 $(nft_tcp_mark_500ms "$SIM_TCP_500MS")
@@ -2792,7 +2838,7 @@ $(nft_adv_port_set "$HTTP_PORTS" web_ports)
 $(nft_adv_svc_map "$_ADA_SVC")
 $([ -n "$_ADA_SVC_SRC" ] && printf '\tmap svc_src { type inet_proto . inet_service : verdict; flags interval; elements = { %s } }\n' "$_ADA_SVC_SRC")
 $(echo "$_ADA_SETS" | grep -v '^[[:space:]]*$')
-$([ "$WASH_DOWN" = yes ] || nft_dscp_mark_chains st_ "${g}1" 128)
+$([ "$WASH_DOWN" = yes ] || nft_dscp_mark_chains st_ "${g}1" 128 "${g}3")
 
 	# ----- replay: connmark DSCP bits -> packet DSCP / HFSC-HTB leaf -----
 	map dscp_of { type mark : verdict; elements = { $_ADA_DSCP } }
@@ -2834,7 +2880,14 @@ $(nft_ack_jump)
 		ct mark and 0x01000000 == 0 jump auto
 		ct mark and 0x02000000 != 0 jump guard
 		ct mark and 0x04000000 != 0 jump vguard
+		# A pure ACK of a Bulk connection (a heavy download's) leaves Default:
+		# the class stays in the connmark, only this packet is lifted.
+		ct mark and 0x3f == 1 meta l4proto tcp tcp flags & (fin|syn|rst|psh|ack) == ack meta length <= 84 goto ack_cs0
 		goto replay
+	}
+	chain ack_cs0 {
+$(case "$QDISC$SHAPE_UP" in hfsc1|htb1) printf '\t\tmeta priority set 1:13\n' ;; esac)
+		jump set_cs0
 	}
 
 	# Every upload packet: the connmark's DSCP into the packet (and leaf).
@@ -2866,7 +2919,7 @@ $([ -n "$_PF_L4" ] && printf '\t\tip saddr @lowprio4 goto s_low\n')
 $([ -n "$_PF_L6" ] && printf '\t\tip6 saddr @lowprio6 goto s_low\n')
 $([ "$WASH_DOWN" = yes ] || { _dscp_vmap st_; printf '\t\tip dscp != cs0 ip dscp vmap %s\n\t\tip6 dscp != cs0 ip6 dscp vmap %s\n' "$_VM" "$_VM"; })
 $(nft_adv_service "$_ADA_SVC")
-$([ -n "$_ADA_SVC_SRC" ] && printf '\t\tmeta l4proto . th sport vmap @svc_src\n')
+$([ -n "$_ADA_SVC_SRC" ] && printf '\t\tct original proto-dst != @web_ports meta l4proto . th sport vmap @svc_src\n')
 		icmp type echo-request goto s_cs5
 		icmpv6 type echo-request goto s_cs5
 $([ -n "$_ADA_P2P" ] && printf '\t\tct state new ct original proto-dst != @web_ports update @new_conn4 { ct original ip saddr limit rate over %s/minute burst %s packets } update @p2p4 { ct original ip saddr }\n\t\tct state new ct original proto-dst != @web_ports update @new_conn6 { ct original ip6 saddr limit rate over %s/minute burst %s packets } update @p2p6 { ct original ip6 saddr }\n' "$_ADA_P2P" "$_ADA_P2P" "$_ADA_P2P" "$_ADA_P2P")
@@ -2938,7 +2991,7 @@ STK
 		ct mark set ct mark and 0xffffffc0 or $VC
 	}
 
-$(nft_ack_chain_inv)
+$(nft_ack_chain_inv nest)
 
 	# ----- DSCP setters + ACK drop chains -----
 $(nft_dscp_setters)
@@ -4142,6 +4195,7 @@ nft_filter_chains() {
 		show["process_tcp"]=1; show["process_udp"]=1; show["done"]=1
 		show["replay"]=1; show["down"]=1; show["decide"]=1; show["auto"]=1
 		show["mark_bulk"]=1; show["guard"]=1; show["vguard"]=1; show["a_call"]=1
+		show["to_ef"]=1; show["ack_over"]=1
 		skip=0; depth=0; inchain=0
 	}
 	/^table / { next }
