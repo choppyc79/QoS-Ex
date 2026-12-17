@@ -1,4 +1,10 @@
 'use strict';
+'require view';
+'require uci';
+'require ui';
+'require dom';
+'require view.qos-ex._helpers as h';
+
 // QoS-Ex Pro Theme (System > Theme > QoS-Ex Pro): the default picker under a glance strip of the theme in use.
 
 // A glance strip above the page: the values most often looked for, from UCI.
@@ -8,11 +14,6 @@ function glance(items) {
 	}));
 }
 function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
-'require view';
-'require uci';
-'require ui';
-'require dom';
-'require view.qos-ex._helpers as h';
 
 // Theme (Network > QoS-Ex > System > Theme): the look of the QoS-Ex pages.
 // A pick is saved at once (ui_theme: qos-ex.settings.theme, no Save & Apply,

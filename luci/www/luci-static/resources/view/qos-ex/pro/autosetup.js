@@ -1,4 +1,10 @@
 'use strict';
+'require view';
+'require uci';
+'require ui';
+'require dom';
+'require view.qos-ex._helpers as h';
+
 // QoS-Ex Pro Auto Setup (System > Theme > QoS-Ex Pro): the default page under a glance strip of what is set now.
 
 // A glance strip above the page: the values most often looked for, from UCI.
@@ -8,11 +14,6 @@ function glance(items) {
 	}));
 }
 function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
-'require view';
-'require uci';
-'require ui';
-'require dom';
-'require view.qos-ex._helpers as h';
 
 // Auto Setup, its own tab while autosetup.done is 0: a fresh install, Reset
 // to defaults, or System -> Maintenance -> Run Auto Setup. The menu shows

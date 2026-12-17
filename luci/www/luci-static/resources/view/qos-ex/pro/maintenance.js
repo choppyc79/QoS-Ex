@@ -1,4 +1,10 @@
 'use strict';
+'require view';
+'require uci';
+'require ui';
+'require dom';
+'require view.qos-ex._helpers as h';
+
 // QoS-Ex Pro Maintenance (System > Theme > QoS-Ex Pro): the default page under a glance strip of the update branch and what is on.
 
 // A glance strip above the page: the values most often looked for, from UCI.
@@ -8,11 +14,6 @@ function glance(items) {
 	}));
 }
 function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
-'require view';
-'require uci';
-'require ui';
-'require dom';
-'require view.qos-ex._helpers as h';
 
 // Maintenance (Network > QoS-Ex > System > Maintenance): versions and
 // updates from GitHub, diagnostics (the debug report for a problem report,
