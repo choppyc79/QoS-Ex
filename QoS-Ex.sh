@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.3"
+VERSION="3.3.1.4"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -1158,7 +1158,7 @@ setup_ingress() {
 	# Loaded as OpenWrt loads kmod-ifb, with no ifb0 / ifb1 of its own
 	# (OpenWrt's modprobe passes no module options; insmod does).
 	_mod_loaded ifb || insmod ifb numifbs=0 2>/dev/null
-	ip link add "$IFB" type ifb          || { err "IFB add failed ($IFB)"; return 1; }
+	ip link add "$IFB" type ifb          || { _mod_loaded ifb || err "ifb is not loaded (package kmod-ifb)"; err "IFB add failed ($IFB)"; return 1; }
 	# The alias marks it as ours for stop and the next start (see _dev_ours).
 	ip link set dev "$IFB" alias "$IFB_ALIAS" 2>/dev/null
 	ip link set "$IFB" up                || { err "could not bring $IFB up"; return 1; }
@@ -3200,6 +3200,16 @@ _reload_pending() {
 	_reload_locked
 }
 
+# An HFSC / HTB tree that failed: name a module that is not loaded (all in
+# kmod-sched-core), as CAKE, ctinfo and mirred are named.
+_mods_missing() {
+	local _m
+	for _m in "sch_$QDISC" cls_fw; do
+		_mod_loaded "$_m" || err "$_m is not loaded (package kmod-sched-core)"
+	done
+	return 0
+}
+
 # A start that fails after replacing qdiscs removes what it built: an HFSC
 # root without its default class drops every unclaimed packet. A device the
 # coexistence guards refused is not touched.
@@ -3271,6 +3281,9 @@ start() {
 }
 
 _start_locked() {
+	# Again under the lock: a start that waited for it may get it after a
+	# speed test began (and after the test's own stop).
+	_as_defer start "shaping starts when it ends (if switched on)" && return 0
 	_NFT_KEEP=0
 	load_config || return 1
 	[ "$ENABLED" = "1" ] || { msg "Disabled in UCI — not starting"; return 0; }
@@ -3310,7 +3323,10 @@ _start_locked() {
 	_QOS_EX_TOUCH_ROOT=""; _QOS_EX_TOUCH_ING=0
 	# Written before the build: a run killed half-way still tells the next
 	# stop and start which devices are ours.
-	printf 'WAN=%s\nIFB=%s\nUP=%s\nDN=%s\nDLON=%s\n' "$WAN" "$IFB" "$SHAPE_UP" "$SHAPE_DN" "$DL_ON" > "$START_PART" 2>/dev/null
+	# No IFB= with the download unshaped: a device the record names counts
+	# as QoS-Ex's (_dev_ours), and another tool's ifb-<wan> is not.
+	{ printf 'WAN=%s\n' "$WAN"; [ "$SHAPE_DN" = 1 ] && printf 'IFB=%s\n' "$IFB"
+	  printf 'UP=%s\nDN=%s\nDLON=%s\n' "$SHAPE_UP" "$SHAPE_DN" "$DL_ON"; } > "$START_PART" 2>/dev/null
 	if [ "$SHAPE_DN" = 1 ]; then
 		setup_ingress || { _start_abort; return 1; }
 	fi
@@ -3322,10 +3338,10 @@ _start_locked() {
 			fi ;;
 		hfsc|htb)
 			if [ "$SHAPE_UP" = 1 ]; then
-				"setup_$QDISC" "$WAN" "$UPLOAD_KBPS"   "$GAME_UP" || { err "$QDISC setup failed on $WAN"; _start_abort; return 1; }
+				"setup_$QDISC" "$WAN" "$UPLOAD_KBPS"   "$GAME_UP" || { _mods_missing; err "$QDISC setup failed on $WAN"; _start_abort; return 1; }
 			fi
 			if [ "$SHAPE_DN" = 1 ]; then
-				"setup_$QDISC" "$IFB" "$DOWNLOAD_KBPS" "$GAME_DN" || { err "$QDISC setup failed on $IFB"; _start_abort; return 1; }
+				"setup_$QDISC" "$IFB" "$DOWNLOAD_KBPS" "$GAME_DN" || { _mods_missing; err "$QDISC setup failed on $IFB"; _start_abort; return 1; }
 			fi ;;
 		*) err "Unknown qdisc: $QDISC"; return 1 ;;
 	esac
@@ -3347,7 +3363,7 @@ _start_locked() {
 	read -r _upt _ < /proc/uptime 2>/dev/null
 	{
 		echo "WAN=$WAN"
-		echo "IFB=$IFB"
+		[ "$SHAPE_DN" = 1 ] && echo "IFB=$IFB"
 		echo "TCHASH=$(_tc_hash)"
 		echo "UP=$SHAPE_UP"
 		echo "DN=$SHAPE_DN"
@@ -3388,6 +3404,7 @@ stop() {
 }
 
 _stop_locked() {
+	_as_defer stop "shaping stays off when it ends" && return 0
 	load_config 2>/dev/null
 	# Ping Filter goes down with the shaper (not across a reload's restart).
 	[ "${_PF_KEEP:-0}" = 1 ] || { rm -f "$PF_SIG" 2>/dev/null; pf_stop; }
@@ -3463,6 +3480,7 @@ reload() {
 }
 
 _reload_locked() {
+	_as_defer start "the settings are applied when it ends" && return 0
 	load_config || return 1
 	# The procd trigger also fires on master_disable's commit. Disabled: stop
 	# a running shaper (a hand edit), else nothing; classifier rules with no
@@ -3686,6 +3704,8 @@ _wan_l3() {
 # qdisc (the WAN ingress, or the LAN device's clsact with download_on lan)
 # and the ctinfo filter on it. $1 = the WAN's `tc qdisc show` output.
 _dl_facts() {
+	# Download unshaped: an ifb-<wan> there is another tool's.
+	[ "$SHAPE_DN" = 0 ] && return 0
 	ip link show "$IFB" >/dev/null 2>&1 && st_ifb=1
 	if [ "$DL_LAN" = 1 ]; then
 		tc qdisc show dev "$IFB" 2>/dev/null | grep -q '^qdisc clsact ' && st_ingress=1
@@ -4665,6 +4685,7 @@ stats_counters() {
 		ip link show "$dev" >/dev/null 2>&1 || continue
 		if [ "$dev" = "$WAN" ]; then dir=up; else dir=down; fi
 		[ "$dir" = up ] && [ "$SHAPE_UP" = 0 ] && continue
+		[ "$dir" = down ] && [ "${SHAPE_DN:-1}" = 0 ] && continue
 		_counters_root "$dev" "$dir"
 		case "$QDISC" in
 			cake) _counters_cake  "$dev" "$dir" ;;
@@ -4754,7 +4775,7 @@ stats() {
 			echo ""
 
 			[ "$SHAPE_UP" = 1 ] && stats_class_table "$WAN" "UPLOAD"
-			ip link show "$IFB" >/dev/null 2>&1 && stats_class_table "$IFB" "DOWNLOAD"
+			[ "$SHAPE_DN" = 1 ] && ip link show "$IFB" >/dev/null 2>&1 && stats_class_table "$IFB" "DOWNLOAD"
 
 			# Gaming class first, then the default leaves: what tc holds, not
 			# what the config asked for (Auto differs per direction).
