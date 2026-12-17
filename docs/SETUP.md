@@ -559,9 +559,9 @@ Bulk last, and every class always keeps its own share.
 | `ips.lowprio_mac` | *(empty)* | Low-priority devices by MAC address: all their traffic goes to Low. A device in both lists is treated as gaming in Advanced |
 | `ips.lowprio_ipv4` / `lowprio_ipv6` | *(empty)* | Low-priority devices by address |
 | `ports.http` | `80,443` | Web ports |
-| `ports.tcp_bulk` | `51413,6881-6889` | Bulk TCP ports, source or destination (Simple, Adaptive). Empty = off |
-| `ports.udp_bulk` | `51413` | Bulk UDP ports, source or destination (Simple, Adaptive). Empty = off |
-| `ports.vidconf` | *(common call ports)* | Video-call destination ports (Simple, Adaptive). Empty = off. Adaptive moves call UDP to Low while it is over `udp_fast_pps`, so an IPsec VPN on 500 / 4500 (in the default list for Wi-Fi Calling) cannot ride in Voice. Under CAKE call UDP is marked AF41 (CAKE's Video tin): as CS4 it would share the Voice tin with the game |
+| `ports.tcp_bulk` | `51413,6881-6889` | Bulk TCP ports, source or destination (Simple, Adaptive). A source port counts only when the destination is not a web port (51413 is also an ordinary client port). Empty = off |
+| `ports.udp_bulk` | `51413` | Bulk UDP ports, source or destination (Simple, Adaptive); a source port counts only when the destination is not a web port. Empty = off |
+| `ports.vidconf` | *(common call ports)* | Video-call destination ports (Simple: UDP only; Adaptive). Empty = off. Adaptive moves call UDP to Low while it is over `udp_fast_pps`, so an IPsec VPN on 500 / 4500 (in the default list for Wi-Fi Calling) cannot ride in Voice. Under CAKE call UDP is marked AF41 (CAKE's Video tin): as CS4 it would share the Voice tin with the game |
 
 The `ips` keys are lists: add entries with `uci add_list` (a single value
 set with `uci set` is read too). A device list wins over a port list: a
@@ -598,7 +598,7 @@ Thresholds, all in the `advanced` section:
 | `heavy_flow_pps` | `1000` | Advanced: web TCP faster than this counts as heavy (1–100000) |
 | `tcp_new_cap_mbit` | `80` | Simple: line speed (Mbit) at which the size limit for keeping a new connection in Default stops growing (1–1000) |
 | `tcp_bulk_cap_mbit` | `400` | Simple and Advanced: the same for moving a heavy connection to Bulk (1–1000) |
-| `bulk_timeout` | `120` | Advanced and Adaptive: seconds a device's transfers to the same host stay in Bulk (0 = off, up to 86400) |
+| `bulk_timeout` | `120` | Advanced and Adaptive: seconds a device's transfers to the same host stay in Bulk (0 = off, up to 86400). Until it ends, that device's other traffic to the same host (a call to the server it is also uploading to) is Bulk too |
 | `web_pps` | `200` | Advanced: a web connection's mid-size packets over this rate go to AF11 (1–100000) |
 | `tcp_pps` | `200` | Advanced: a non-web TCP connection's packets over this rate go to CS0 (Default) (1–100000) |
 | `udp_pps` | `250` | Advanced: a non-web UDP connection's packets over this rate go to AF41 (1–100000) |
