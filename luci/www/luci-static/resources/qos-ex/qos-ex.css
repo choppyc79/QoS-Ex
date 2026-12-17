@@ -2111,3 +2111,19 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-steps .qx-as-step.cur { box-shadow: inset 3px 0 0 var(--qx-acc), 0 0 18px -8px var(--qx-acc); }
 .pro-steps .qx-as-title { text-transform: uppercase; letter-spacing: .08em; }
 .pro-form .cbi-section-node > .cbi-value > .cbi-value-title, .pro-form .cbi-section-node > .cbi-value > .cbi-value-field { flex: 0 0 auto; }
+/* Pro forms: an option LuCI hides (a dependency not met, or the queue type not in use) stays hidden. */
+.pro-form .cbi-section-node > .cbi-value.hidden,
+.pro-form .cbi-section-node > .cbi-value[hidden],
+.pro-form .cbi-section-node > .cbi-value[style*="display: none"],
+.pro-form .cbi-section-node > .cbi-value[style*="display:none"] { display: none !important; }
+/* Pro Devices: the list takes the whole row; a device is its name over its address and MAC. */
+.pro-form .cbi-section-node > .cbi-value:has(.qos-ex-dev) { grid-column: 1 / -1; border-left-width: 1px; }
+.pro-form .qos-ex-dev-rows { --qx-row: 4.2em; max-height: calc(var(--qx-row) * 8 + 2px); display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); align-content: start; }
+.pro-form .qos-ex-dev-row { grid-template-columns: minmax(0, 1fr) auto; }
+.pro-form .qos-ex-dev-row + .qos-ex-dev-row { border-top: 0; }
+.pro-form .qos-ex-dev-row { border-bottom: 1px solid var(--qx-line); }
+.pro-form .qos-ex-dev-id { display: block; }
+.pro-form .qos-ex-dev-name { font-weight: 700; font-size: 14px; }
+.pro-form .qos-ex-dev-sub { font-family: var(--qx-mono); font-size: 12px; }
+.pro-form .qos-ex-dev-q { max-width: 32em; }
+@media (max-width: 600px) { .pro-form .qos-ex-dev-rows { grid-template-columns: 1fr; --qx-row: 7em; } }
