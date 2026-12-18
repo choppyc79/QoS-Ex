@@ -593,7 +593,7 @@ server you are playing on: a block waits until that game is over.
 
 ## Live
 
-What the shaper is doing right now. Both pages have a **refresh** selector
+What the shaper is doing right now. Each page has a **refresh** selector
 (1, 2, 5 or 10 seconds, or paused). It starts at the router's setting, and
 the one you pick is remembered in that browser.
 
@@ -644,6 +644,31 @@ class row (Gaming … Bulk).
 
 A connection to a server the Ping Filter knows also shows its verdict, ping
 and country.
+
+### Lag Monitor
+
+When your ping rose, by how much, why, and who was using the line. The
+router pings its gateway and the internet in the Gaming class (what a game
+feels), and the internet in the default class (what a download feels).
+
+- **Tiles**: Game ping, Downloads ping, Gateway, and the server you are
+  playing on (from the Ping Filter, during a match).
+- **Last 5 minutes**: the three pings, with the line a spike has to cross.
+- **Lag spikes**: when the game ping stays 30 ms over its lowest of the last
+  hour. Each one shows its cause and a fix:
+  - **Router CPU**: the router could not keep up. **Run Auto Setup** picks a
+    lighter queue.
+  - **QoS-Ex queue**: the rates are set higher than the line gives.
+    **Lower the rates** on Setup → Line.
+  - **Line full**: a download filled the line. **Make … Low priority** moves
+    the busiest device down (it asks first; QoS-Ex reloads its rules).
+  - **ISP network** (the gateway rose too) or **Past the ISP**: outside your
+    home; nothing to change here.
+- **Prime Time**: the average game ping by hour of the day over 7 or 30
+  days, with the best and the worst hour to play.
+
+Off: one **Turn on** button. It runs only while QoS-Ex is on; Auto Setup
+turns it on, except on a low-spec router.
 
 ---
 
