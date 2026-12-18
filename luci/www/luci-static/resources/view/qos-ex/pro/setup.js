@@ -37,15 +37,32 @@ function proChain(tabs, defs) {
 			b.querySelector('.pro-node-s').textContent = r[1];
 		});
 	}
+	// LuCI marks a tab holding invalid fields on its tab menu (data-errors,
+	// ui.tabs.updateTabs), which qos-ex.css hides here: its stop shows it.
+	function errs() {
+		var menu = el.parentNode && el.parentNode.querySelector(':scope > .cbi-tabmenu');
+		Object.keys(nodes).forEach(function(k) {
+			var li = menu && menu.querySelector('li[data-tab="' + k + '"]'), n = li && li.getAttribute('data-errors');
+			nodes[k].classList.toggle('err', !!n);
+			nodes[k].title = n ? (li.getAttribute('data-tooltip') || '') : '';
+		});
+	}
 	function mark() {
 		Array.prototype.forEach.call(tabs.childNodes, function(p) {
 			if (p.getAttribute && nodes[p.getAttribute('data-tab')])
 				nodes[p.getAttribute('data-tab')].classList.toggle('cur', p.getAttribute('data-tab-active') === 'true');
 		});
 		fill();
+		errs();
 	}
 	Array.prototype.forEach.call(tabs.childNodes, function(p) { if (p.addEventListener) p.addEventListener('cbi-tab-active', function() { setTimeout(mark, 0); }); });
-	setTimeout(mark, 0);
+	// The tab menu exists once the tabs are set up (after this returns).
+	setTimeout(function() {
+		mark();
+		var menu = el.parentNode && el.parentNode.querySelector(':scope > .cbi-tabmenu');
+		if (menu && window.MutationObserver)
+			new MutationObserver(errs).observe(menu, { subtree: true, attributes: true, attributeFilter: [ 'data-errors' ] });
+	}, 0);
 	el.qxFill = fill;
 	return el;
 }
@@ -1064,7 +1081,7 @@ function buildRules(view, scope, loaded) {
 	var pre = E('pre', {
 		'class': 'qos-ex-pre',
 		'style': 'max-height:60vh;overflow:auto;margin:0;white-space:pre'
-	}, [ rsText || rsEmpty ]);
+	}, [ rsText || '\u2026' ]);
 
 	// Outside the scroll box, so a paused pane never looks hung.
 	var rsHint = E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:11px;margin-left:8px' });
@@ -1126,7 +1143,9 @@ return view.extend({
 			// The full report: the live WAN and LAN devices are not in the
 			// poll snapshot (state), only in status.
 			st,
-			h.rpcSafe(h.callRuleset()),
+			// The live ruleset: fetched when its fold is opened (refreshRs),
+			// not on every visit (a full nft list, its sets included).
+			null,
 			// The devices to pick from: not the router itself, and nothing
 			// on the WAN side of the live WAN device.
 			h.lanHints(st.then(function(r) { return (/^wan_live=(\S+)/m.exec((r && r.output) || '') || [])[1] || ''; }))
@@ -1203,6 +1222,9 @@ return view.extend({
 		}, Promise.resolve()).then(function() {
 			// A saved MSS gate decides whether its own field still shows.
 			if (self.qosExRefresh) self.qosExRefresh();
+			// The chain shows the values just saved.
+			var c = document.querySelector('#maincontent .pro-chain');
+			if (c && c.qxFill) c.qxFill();
 		});
 	}
 
