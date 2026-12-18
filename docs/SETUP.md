@@ -458,6 +458,10 @@ qos-ex.sh uninstall        # everything, the package too; a copy of the settings
 qos-ex.sh uninstall keep   # the same, but the settings and server history stay for a later reinstall
 ```
 
+On OpenWrt 25.12 (`apk`) the packages only QoS-Ex needed (`tc-full`, the
+CAKE and IFB kernel modules, and so on) are removed with it. On 24.10
+(`opkg`) they stay.
+
 ---
 
 ## 9. Settings reference
