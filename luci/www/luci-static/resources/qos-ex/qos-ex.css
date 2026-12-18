@@ -2168,6 +2168,10 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .qx-lm .qx-lm-bar.best { fill-opacity: 1; }
 .qx-lm .qx-lm-bar.worst { fill: var(--error-color-medium, #d9534f); fill-opacity: 0.8; }
 .qx-lm .qos-ex-card-title > .qx-pfctl { margin-left: auto; }
+.qx-lm .qx-lm-key .sw.pt { width: 10px; height: 10px; background: var(--qx-acc, #2aa198); opacity: 0.55; }
+.qx-lm .qx-lm-key .sw.pt.best { opacity: 1; }
+.qx-lm .qx-lm-key .sw.pt.worst { background: var(--error-color-medium, #d9534f); opacity: 0.8; }
+.qx-lm .qx-lm-pthead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0 0 6px 0; }
 /* Pro Maintenance: Diagnostics on the left, the other three stacked on its right, bottoms aligned. */
 .pro-maint-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 12px; align-items: stretch; }
 .pro-maint-grid > .qos-ex-card { margin: 0; min-width: 0; }
