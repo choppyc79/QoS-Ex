@@ -2191,14 +2191,14 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
  * lit top edge, a hot orange for the chrome (tabs, card bars, primary
  * buttons), the teal / green kept for live data and state. Pro only.
  * ====================================================================== */
-:root[data-qx-theme="pro"] { --qx-hot: #ff8a1f; --qx-hot-d: #b85a00; --qx-edge: #2b394d; }
+:root[data-qx-theme="pro"] { --qx-hot: #19d3c5; --qx-hot-d: #0f8f86; --qx-edge: #2b394d; }
 :root[data-qx-theme="pro"] body.qx-app,
 :root[data-qx-theme="pro"] body.qx-app #maincontent,
 :root[data-qx-theme="pro"] body.qx-app .main-right,
 :root[data-qx-theme="pro"] body.qx-app #view {
 	background-color: #090c11;
 	background-image:
-		radial-gradient(1100px 520px at 12% -8%, rgba(255, 138, 31, .07), transparent 70%),
+		radial-gradient(1100px 520px at 12% -8%, rgba(25, 211, 197, .06), transparent 70%),
 		linear-gradient(rgba(255, 255, 255, .018) 1px, transparent 1px),
 		linear-gradient(90deg, rgba(255, 255, 255, .018) 1px, transparent 1px);
 	background-size: auto, 32px 32px, 32px 32px;
@@ -2254,7 +2254,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table .th,
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table th { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #7f8da3; border-bottom: 1px solid var(--qx-edge); }
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table .tr:hover,
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table tr:hover td { background: rgba(255, 138, 31, .05); }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table tr:hover td { background: rgba(25, 211, 197, .05); }
 /* Overview with a module left out. */
 .pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 @media (max-width: 1000px) { .pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1fr); } }
