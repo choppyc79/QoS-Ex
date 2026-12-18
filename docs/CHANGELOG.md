@@ -5,7 +5,51 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.0**
+Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+
+## Shaper 3.3.1.5
+
+- Fixed: routing rules left by a speed test that was stopped hard on shaper 3.3.1.3 or older made every later speed test skip routing through the WAN. They are now removed at the next test.
+- Fixed: removing QoS-Ex during a speed test (System -> Software, or `qos-ex.sh uninstall`) was refused and could leave files behind. It now goes ahead, and the test ends without starting shaping.
+- Fixed: a LibreSpeed server from the public list is checked again before each part of the speed test, so a name that now answers with a local address gets no requests. Two more special-use address ranges (198.18.0.0/15, 192.0.0.0/24) are refused.
+
+## Shaper 3.3.1.4
+
+- Fixed: saving settings or restarting QoS-Ex during Auto Setup's speed test started the Ping Filter in the middle of the test. It now starts with shaping when the test ends.
+- Fixed: after the Ping Filter was started that way, enabling or disabling QoS-Ex, or an update, could wait up to half a minute.
+- Fixed: a start that was already waiting when a speed test began could still run during the test.
+- Fixed: with only the upload shaped, another shaper's download device (`ifb-<wan>`) was shown on the Stats page as QoS-Ex's.
+- Fixed: uninstalling during a speed test let the test start shaping again after the uninstall. Uninstall now waits until the test has ended.
+- Fixed: a test server that answers at once with almost nothing (a captive portal, a wrong `test_url`) made the speed test restart its downloads with no pause, loading the router for the whole test.
+- Fixed: the speed test could remove another tool's routing rule that used the same number (900). It now removes only the rules it added.
+- Changed: a failed HFSC or HTB start names a missing kernel module (`sch_hfsc`, `sch_htb`, `cls_fw`, `ifb`), as it already did for CAKE.
+- Fixed: a script install whose library could not be written (a full overlay) left the new main script beside the old library. Both are now written, or neither.
+
+## Shaper 3.3.1.3
+
+- Fixed: saving settings, switching shaping on, or a start or stop during Auto Setup's speed test started or stopped the shaper in the middle of the test. The test then measured the shaped speed and showed it as the line's. If shaping was off before the test, it could end with its rules loaded but nothing shaped. Now the test runs to its end first, then shaping follows your settings; a stop asked for during the test keeps shaping off.
+- Fixed: `qos-ex.sh install` on a router with the qos-ex package replaced the package's own files, so nothing was put back after the next sysupgrade. It now says to update with `sh /root/QoS-Ex-install.sh`.
+- Fixed: `udp_fast_pps`, `udp_fast_burst` and `slow_flow_pps` set over 100000 from the command line could make the rule set fail to load. Values over 100000 now fall back to the default, as the other rates do.
+- Fixed: the status page's advice named `sh QoS-Ex.sh` and `sh QoS-Ex-PF.sh`, which a package install does not have. It names `qos-ex.sh` and `sh /root/QoS-Ex-install.sh`.
+
+## Shaper 3.3.1.2
+
+- Fixed: a line that dropped and came back just as QoS-Ex finished restarting could stay unshaped until the next reconnect. That reconnect is now always served.
+- Fixed: a reconnect during Auto Setup's speed test started the shaper in the middle of the test. It now waits for the test to end.
+- Fixed: a reconnect during the speed test could read as a speed of several gigabits. That part of the test now counts as not measured.
+- Fixed: a speed test that was killed left its downloads running and blocked the next test.
+- Fixed: the speed test takes a backup server from the LibreSpeed list only when its address is on the internet. A server set in `autosetup.fallback_url` can still be on your LAN.
+- Fixed: with a VPN that takes all traffic, the WAN could be found as the VPN instead of the line under it.
+- Fixed: with QoS-Ex built into a firmware image, Manual setup kept `eth0` as the WAN. It now takes the line in use.
+- Fixed: with shaping stopped, the counters could show another shaper's queue, so the Status page read "Shaping".
+- Fixed: `qos-ex.sh start` reported success when a start failed if shaping was switched on with `yes`, `on` or `true` instead of `1`.
+- Fixed: an update put `max_servers` 200, `persist_interval` 900, `tcp_new_cap_mbit` 250, `rules_low` adaptive and `rules_mid` simple back to the new defaults every time, even when you had chosen them. Old defaults now move once. A move from a 1.x install also takes the defaults that changed since.
+- Fixed: the debug report could show a LAN device's IPv6 address on lines whose prefix is written with `::`.
+- Changed: the status the pages ask for every few seconds takes less CPU.
+
+## Shaper 3.3.1.1
+
+- Fixed: after a package upgrade that changed the LuCI app, rpcd could be left without the `qos-ex` object, so every QoS-Ex page showed "Object not found" until rpcd was restarted. The upgrade now checks the object is there after the reload and restarts rpcd if it is not.
 
 ## Shaper 3.3.1.0
 
