@@ -89,7 +89,8 @@ function drawRadar(box, j, view) {
 					'A' + RR + ' ' + RR + ' 0 0 1 ' + (C + RR * Math.sin(a1)).toFixed(1) + ' ' + (C - RR * Math.cos(a1)).toFixed(1) + 'Z' }, sw);
 		}
 		el('line', { 'x1': C, 'y1': C, 'x2': C, 'y2': C - RR, 'class': 'pro-radar-beam' }, sw);
-		if (rad) {
+		// The radius ring only where the radius is used: distance mode.
+		if (rad && bm === 'distance') {
 			var rr = Math.min(1, rad / scale) * RR;
 			el('circle', { 'cx': C, 'cy': C, 'r': rr, 'class': 'pro-radar-rad' }, svg);
 			var t = el('text', { 'x': C + 6, 'y': C - rr + 14, 'class': 'pro-radar-txt rad' }, svg);
