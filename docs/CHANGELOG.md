@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+Current: **LuCI app 1.5.5.1 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+
+## LuCI app 1.5.5.1
+
+- Fixed: Live → Lag Monitor's Server played tile no longer shows the last server's ping for a few minutes after a match ends.
+- Fixed (QoS-Ex Pro): Maintenance shows the branch updates really follow. With no branch picked it said main, even on a router installed from dev.
+- Fixed (QoS-Ex Pro): the ping bar on Ping Filter → Servers is coloured by the server's state (allowed, blocked, or not graded yet). Allowed servers inside the radius, or just inside the margin, were drawn red.
+- Fixed (QoS-Ex Pro): the Overview radar draws the home radius only in Distance mode, where it is used.
+- Fixed (QoS-Ex Pro): Setup's Devices count includes devices listed by an IPv6 address.
 
 ## LuCI app 1.5.5.0
 
