@@ -649,7 +649,7 @@ and country.
 
 When your ping rose, by how much, why, and who was using the line. The
 router pings its gateway and the internet in the Gaming class (what a game
-feels), and the internet in the default class (what a download feels).
+feels), and the internet in the Bulk class (what a big download feels).
 
 - **Tiles**: Game ping, Downloads ping, Gateway, and the server you are
   playing on (from the Ping Filter, during a match).
