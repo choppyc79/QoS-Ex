@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.4.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.4.4
+
+- Fixed: the Pro radar sweep stood still during a match. The radar is redrawn each time a ping changes, and every redraw started the turn again at the top. The sweep now keeps its own clock, so it keeps turning, whether the server is inside the home radius or outside it.
 
 ## LuCI app 1.5.4.3
 
