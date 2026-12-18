@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.8**
+Current: **LuCI app 1.5.4.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+
+## LuCI app 1.5.4.9
+
+- New: Live → Lag Monitor has a Browsing ping beside the Downloads ping: a tile and a grey line in the chart, the ping in the default class (1:13 / Best Effort), where browsing and streaming go. The Downloads line is now red (Bulk).
+
+## Shaper 3.3.1.9
+
+- New: Lag Monitor also pings the internet in the default class (1:13 with HFSC / HTB, the Best Effort tin with CAKE), both ways, so it shows what browsing and streaming feel beside a big download (Bulk) and the game. One more ping process. Its average is kept in the minute and hour lines, and its peak in each lag spike. Older lines read as no figure.
 
 ## LuCI app 1.5.4.8
 
