@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.7"
+VERSION="3.3.1.8"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4700,7 +4700,8 @@ stats_counters() {
 ### /usr/lib/qos-ex/lagmon.sh; procd runs it as the `lagmon` instance. Self-
 ### contained: ping, awk, tc, nft, uci, ip and the shell only. It watches the
 ### line: the gateway and the internet in the Gaming class, the internet in
-### the default class, and logs each lag spike with its cause.
+### the Bulk class (where big downloads go), and logs each lag spike with its
+### cause.
 
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
@@ -4744,6 +4745,9 @@ lm_gw() {
 # The Gaming-class pings: the router's echo requests of 100 data bytes (IP
 # length 128) to the gateway and the target go out EF, in the Gaming class,
 # and their conntrack mark makes the replies EF too (QoS-Ex's bits only).
+# The downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
+# that size) goes LE both ways, in the Bulk class (1:15 / CAKE's Bulk tin),
+# where the rule sets put big downloads.
 # The file sits where the fw4 include finds it after a firewall restart.
 #   lm_nft add GW TGT | lm_nft del
 lm_nft() {
@@ -4759,6 +4763,7 @@ lm_nft() {
 		'table inet qos_ex_lagmon {' '	chain out {' \
 		'		type filter hook output priority -150; policy accept;' \
 		"		ip daddr { $d } icmp type echo-request ip length 128 ip dscp set ef meta priority set 1:10 ct mark set ct mark and 0x00ffff40 or 0x000000ae" \
+		"		ip daddr $3 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
 		'	}' '}' > "$f.t" || return 1
 	# Kept for the fw4 include only once it has loaded: a file that does not
 	# load would fail every firewall load after it.
@@ -5069,7 +5074,7 @@ lm_run() {
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
 	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
-	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 56
+	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 64
 	LM_STREAMS="$LM_STREAMS game def"
 	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
 	while :; do
