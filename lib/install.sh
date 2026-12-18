@@ -217,7 +217,7 @@ UCIEOF
 ### key added after the first install would otherwise render as missing.
 uci_migrate() {
 	local ref line rest sect styp opt val added=0 _new=0
-	local lpb_old _o _v _blank=""
+	local lpb_old _o _v _mv _blank=""
 	# Auto Setup pending (autosetup.done 0): the keys it picks stay as they
 	# are, blank after a reset, until it is applied or Manual setup is chosen.
 	[ "$(uci -q get "$UCI_CFG.autosetup.done")" = 0 ] && _blank=" $AS_BLANK "
@@ -247,23 +247,26 @@ uci_migrate() {
 		ui_note "- hfsc.game_ceil (Gaming is inside the shaped rate)"
 		added=$((added + 1))
 	fi
-	# Ping Filter defaults moved. Move only an OLD default; any other value
-	# is an operator choice.
-	for _o in pingfilter.max_servers:200:250 \
-		pingfilter.persist_interval:900:3600 advanced.tcp_new_cap_mbit:250:80 \
-		autosetup.rules_low:adaptive:simple autosetup.rules_mid:simple:adaptive; do
-		_v=${_o#*:}
-		[ "$(uci -q get "$UCI_CFG.${_o%%:*}")" = "${_v%:*}" ] || continue
-		uci -q set "$UCI_CFG.${_o%%:*}=${_v#*:}"
-		ui_note "~ ${_o%%:*} ${_v%:*} -> ${_v#*:} (new default)"
-		added=$((added + 1))
-	done
-	# The gaming queue default moved from pfifo to sfq (3.2.1.4): an update
-	# from an older shaper moves a saved pfifo once, so one picked again later
-	# stays. _osh is the shaper being replaced (install_all), "v3.2.1.4";
+	# _osh is the shaper being replaced (install_all, pkg_setup), "v3.2.1.4";
 	# every field is one digit, so the dotless number orders the versions.
+	# Empty (the migrate verb, a settings import): no default moves.
 	_v=${_osh#v}
 	while :; do case "$_v" in *.*) _v=${_v%%.*}${_v#*.} ;; *) break ;; esac; done
+	# Defaults that moved, key:old:new:version. An update from a shaper older
+	# than the move takes the new one once, so the old value picked again
+	# later stays.
+	for _o in pingfilter.max_servers:200:250:3160 \
+		pingfilter.persist_interval:900:3600:3160 advanced.tcp_new_cap_mbit:250:80:3160 \
+		autosetup.rules_low:adaptive:simple:3195 autosetup.rules_mid:simple:adaptive:3195; do
+		_isnum "$_v" && [ "$_v" -lt "${_o##*:}" ] || continue
+		_mv=${_o#*:}; _mv=${_mv%:*}
+		[ "$(uci -q get "$UCI_CFG.${_o%%:*}")" = "${_mv%:*}" ] || continue
+		uci -q set "$UCI_CFG.${_o%%:*}=${_mv#*:}"
+		ui_note "~ ${_o%%:*} ${_mv%:*} -> ${_mv#*:} (new default)"
+		added=$((added + 1))
+	done
+	# The gaming queue default moved from pfifo to sfq (3.2.1.4): once, as
+	# above.
 	if _isnum "$_v" && [ "$_v" -lt 3215 ] && [ "$(uci -q get "$UCI_CFG.hfsc.game_qdisc")" = pfifo ]; then
 		uci -q set "$UCI_CFG.hfsc.game_qdisc=sfq"
 		ui_note "~ hfsc.game_qdisc pfifo -> sfq (new default)"
@@ -537,10 +540,14 @@ start_service() {
 	# again, so a failed one starts it here (no stamp = no start ran it).
 	case "\$(uci -q get $UCI_CFG.settings.enabled)" in
 		1|yes|on|true|enabled)
-			if [ ! -f /var/run/qos-ex-started ] && [ -x /usr/sbin/qos-ex-pf.sh ] &&
+			# Not while a speed test holds the start back (the backend left it
+			# in $AS_DEFER): the test paused the Ping Filter, and its end
+			# starts both. fds 8 / 9 closed as well: the master and update
+			# locks must not stay with its background location check.
+			if [ ! -f /var/run/qos-ex-started ] && [ ! -e "$AS_DEFER" ] && [ -x /usr/sbin/qos-ex-pf.sh ] &&
 			   [ "\$(uci -q get $UCI_CFG.pingfilter.enabled)" = 1 ]; then
 				logger -t QoS-Ex "the shaper did not start - starting the Ping Filter on its own"
-				QOS_EX_SUPERVISED=1 /usr/sbin/qos-ex-pf.sh start >/dev/null 2>&1 1000>&-
+				QOS_EX_SUPERVISED=1 /usr/sbin/qos-ex-pf.sh start >/dev/null 2>&1 1000>&- 8>&- 9>&-
 			fi ;;
 	esac
 	# Marker: backend uses this to know procd supervises the daemon, so
@@ -624,18 +631,30 @@ _stage_write() {
 }
 
 install_init() {
-	local src dst
+	local src dst _lib=0
 	src="$(resolve_self_path)"
 	dst="$QOS_EX_BIN"
+	# Backend and install half are copied first and renamed together: a new
+	# backend beside the old half (a full overlay) runs every verb that goes
+	# through _lib_install against the wrong code.
+	if [ -f "$_QX_LIB" ] && [ "$_QX_LIB" != "$QX_LIB" ]; then
+		mkdir -p "${QX_LIB%/*}" 2>/dev/null
+		if ! { cp "$_QX_LIB" "$QX_LIB.new" 2>/dev/null && chmod 644 "$QX_LIB.new"; }; then
+			rm -f "$QX_LIB.new" 2>/dev/null
+			ui_bad "could not write $QX_LIB"; return 1
+		fi
+		_lib=1
+	fi
 	if [ -f "$src" ] && [ "$src" != "$dst" ]; then
 		mkdir -p "$(dirname "$dst")" 2>/dev/null
 		# Staged + renamed: the dashboard runs $dst while it is copied.
-		if cp "$src" "$dst.new" 2>/dev/null && chmod +x "$dst.new" && mv "$dst.new" "$dst"; then
-			:
+		if cp "$src" "$dst.new" 2>/dev/null && chmod +x "$dst.new" &&
+		   { [ "$_lib" = 0 ] || mv "$QX_LIB.new" "$QX_LIB"; } && mv "$dst.new" "$dst"; then
+			_lib=0
 		else
-			rm -f "$dst.new" 2>/dev/null
+			rm -f "$dst.new" "$QX_LIB.new" 2>/dev/null
 			err "init: could not copy backend to $dst; init will exec $src in place"
-			dst="$src"
+			dst="$src"; _lib=0
 		fi
 	elif [ "$src" = "$dst" ]; then
 		: # already canonical
@@ -643,13 +662,10 @@ install_init() {
 		err "init: could not resolve backend path (got '$src'); using as-is"
 		dst="$src"
 	fi
-	# The install half beside the installed backend, staged + renamed.
-	if [ -f "$_QX_LIB" ] && [ "$_QX_LIB" != "$QX_LIB" ]; then
-		mkdir -p "${QX_LIB%/*}" 2>/dev/null
-		if ! { cp "$_QX_LIB" "$QX_LIB.new" 2>/dev/null && chmod 644 "$QX_LIB.new" && mv "$QX_LIB.new" "$QX_LIB"; }; then
-			rm -f "$QX_LIB.new" 2>/dev/null
-			ui_bad "could not write $QX_LIB"; return 1
-		fi
+	# The install half alone (backend already in place, or run in place).
+	if [ "$_lib" = 1 ] && ! mv "$QX_LIB.new" "$QX_LIB"; then
+		rm -f "$QX_LIB.new" 2>/dev/null
+		ui_bad "could not write $QX_LIB"; return 1
 	fi
 	# The live counters for the rpcd shim (lib live.sh), sliced from the
 	# installed backend's ### LIVE block: one source, and a Stats poll parses
@@ -751,6 +767,17 @@ if [ -n "\$hp_wdev" ] && { [ "\$hp_wdev" = "\$DEVICE" ] || [ "\$hp_lan" = "\$DEV
 	exit 0
 fi
 
+# An Auto Setup speed test is on, with shaping stopped for it: a start now
+# would be measured, or torn down by the test's queue check. Its end puts
+# shaping back and runs this hook again for the event left here. Written
+# before the test of the lock, so a test that ends in between sees it.
+{ echo "\$INTERFACE \$DEVICE" > "$AS_IFUP"; } 2>/dev/null
+if [ -e "$AS_LOCK" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$AS_LOCK" true; then
+	logger -t QoS-Ex-hotplug "ifup \$INTERFACE (\$DEVICE) - a speed test is running, left for its end"
+	exit 0
+fi
+rm -f "$AS_IFUP"
+
 # A dual-stack line brings wan and wan6 up moments apart and BOTH report the
 # same L3 device, so this hook fires twice and used to queue two restarts
 # five seconds after each other -- the second tore down the qdiscs the first
@@ -784,12 +811,15 @@ else
 	# A live lock: the event is left for the hook holding it (hp_again
 	# below), as an ifup after its start can be a redial that recreated
 	# the device.
-	[ "\$hp_ts" -gt "\$hp_now" ] || [ \$((hp_now - hp_ts)) -gt 120 ] ||
-		{ { echo "\$INTERFACE \$DEVICE" > "\$hp_lock/again"; } 2>/dev/null; exit 0; }
-	logger -t QoS-Ex-hotplug "stale hotplug lock (\$((hp_now - hp_ts))s) - taking over"
-	# Replace the stale lock rather than writing into it: two ifup events
-	# seeing the same stale directory both proceeded.
-	rm -rf "\$hp_lock" 2>/dev/null
+	if [ "\$hp_ts" -le "\$hp_now" ] && [ \$((hp_now - hp_ts)) -le 120 ]; then
+		{ echo "\$INTERFACE \$DEVICE" > "\$hp_lock/again"; } 2>/dev/null && exit 0
+		# Let go just now: this event is ours to serve.
+	else
+		logger -t QoS-Ex-hotplug "stale hotplug lock (\$((hp_now - hp_ts))s) - taking over"
+		# Replace the stale lock rather than writing into it: two ifup events
+		# seeing the same stale directory both proceeded.
+		rm -rf "\$hp_lock" 2>/dev/null
+	fi
 	mkdir "\$hp_lock" 2>/dev/null || exit 0
 fi
 # Ownership token as well as a timestamp. The stale-takeover path above
@@ -821,9 +851,14 @@ logger -t QoS-Ex-hotplug "ifup \$INTERFACE (\$DEVICE) - restarting QoS-Ex in 5s"
 	fi
 	# One that came while this ran goes through this hook again once the
 	# lock is gone: if a redial recreated the device after the start, its
-	# checks find it unshaped and restart; else it is already shaping.
-	hp_again="\$(cat "\$hp_lock/again" 2>/dev/null)"
-	[ "\$(cat "\$hp_lock/tok" 2>/dev/null)" = "\$hp_tok" ] && rm -rf "\$hp_lock" 2>/dev/null
+	# checks find it unshaped and restart; else it is already shaping. The
+	# lock is moved away before it is read: an event that still meets it is
+	# read here, a later one finds no lock and runs by itself.
+	hp_again=""
+	if [ "\$(cat "\$hp_lock/tok" 2>/dev/null)" = "\$hp_tok" ] && mv "\$hp_lock" "\$hp_lock.\$hp_tok" 2>/dev/null; then
+		hp_again="\$(cat "\$hp_lock.\$hp_tok/again" 2>/dev/null)"
+		rm -rf "\$hp_lock.\$hp_tok" 2>/dev/null
+	fi
 	[ -z "\$hp_again" ] || ACTION=ifup INTERFACE="\${hp_again%% *}" DEVICE="\${hp_again#* }" \\
 		sh /etc/hotplug.d/iface/99-$SVC_NAME
 ) &
@@ -949,6 +984,15 @@ _svc_old_drop() {
 }
 
 install_all() {
+	# The package (2.x) is updated from its feed; this would write the 1.x
+	# files over it (the after-sysupgrade hook among them). Not the 1.x
+	# own-firmware package (3.x), and not a router with no package.
+	local _pv
+	_pv=$(_pkg_qx_ver)
+	case "$_pv" in
+		''|3.*.*.*) ;;
+		*) err "QoS-Ex is installed as the qos-ex package ($_pv): update it with sh /root/QoS-Ex-install.sh"; return 1 ;;
+	esac
 	: > "$RUN_LOG" 2>/dev/null
 	rm -f "$NFT_ERR" 2>/dev/null
 	local self pf_sh luci_sh _st="" _hk=0 _sw _hw _lbl _osh _opf _olu _app=0 _s _hp=0 _ren=0
@@ -1006,7 +1050,7 @@ install_all() {
 	_sw=$(uci -q get firewall.@defaults[0].flow_offloading)
 	_hw=$(uci -q get firewall.@defaults[0].flow_offloading_hw)
 	if [ "$_sw" = 1 ] || [ "$_hw" = 1 ]; then
-		if [ "$(uci -q get "$UCI_CFG.settings.enabled")" = "1" ]; then
+		if _cfg_enabled; then
 			qos_ex_disable_offload >/dev/null 2>&1
 			ui_ok "flow offloading turned off: offloaded traffic would skip the shaper"
 		else
@@ -1040,7 +1084,7 @@ install_all() {
 	[ "$_QOS_EX_AUTO" = 1 ] && /etc/init.d/$SVC_NAME enable >/dev/null 2>&1
 	# settings.enabled ships 0: say so, or "started" reads as shaping.
 	_lbl="QoS-Ex started"
-	if [ "$(uci -q get "$UCI_CFG.settings.enabled")" != "1" ]; then
+	if ! _cfg_enabled; then
 		_lbl="$_lbl - shaping is off"
 		[ "$(uci -q get "$UCI_CFG.autosetup.done")" = 0 ] && _lbl="$_lbl until it is set up"
 	fi
@@ -1068,7 +1112,7 @@ install_summary() {
 	case "$_ip" in *[!0-9.]*) _ip="" ;; esac
 	if [ "$(uci -q get "$UCI_CFG.autosetup.done")" = 0 ]; then
 		echo "  Next: open LuCI${_ip:+ (http://$_ip)} > Network > QoS-Ex and run Auto Setup."
-	elif [ "$(uci -q get "$UCI_CFG.settings.enabled")" != "1" ]; then
+	elif ! _cfg_enabled; then
 		echo "  Next: shaping is off - turn it on on the LuCI Overview, or run: $QOS_EX_BIN enable"
 	elif [ "${_app:-0}" = 1 ]; then
 		echo "  Next: log in to LuCI again - the app was reinstalled."
@@ -1100,8 +1144,17 @@ _qx_feed_del() {
 }
 
 uninstall_all() {
-	local luci_sh self _keep=0 _st=0
+	local luci_sh self _keep=0 _st=0 _tst=0
 	case "${1:-}" in keep|--keep-config) _keep=1 ;; esac
+	# A speed test puts shaping back at its end, from the functions it has
+	# in memory: told to stop instead (_as_end reads AS_DEFER), and its lock,
+	# that marker and its routing stamp stay for its end. Not refused: the
+	# package's removal (prerm) cannot wait for it.
+	if _as_testing; then
+		_tst=1
+		{ echo stop > "$AS_DEFER"; } 2>/dev/null
+		ui_info "an Auto Setup speed test is running - it ends without starting shaping"
+	fi
 	ui_head "uninstall"
 
 	pf_stop >/dev/null 2>&1
@@ -1198,8 +1251,9 @@ uninstall_all() {
 	rm -f  "$NFT_ERR" "$PF_NFT_ERR" "$RUN_LOG" "$RUN_LOG".* /var/run/qos-ex-state.cache \
 		/var/run/qos-ex-update.json /var/run/qos-ex-update.pid /var/run/qos-ex-act.* \
 		/var/run/qos-ex-update.lock /var/run/qos-ex-update-run.lock /var/run/qos-ex-luci.lock \
-		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_LOCK" \
+		"$AS_RUN" "$AS_RUN.tmp" "$AS_SUGG" "$AS_IFUP" \
 		/var/log/qos-ex-update.log /var/log/qos-ex-pkg-install.log /tmp/qos-ex-check.txt 2>/dev/null
+	[ "$_tst" = 1 ] || rm -f "$AS_LOCK" "$AS_DEFER" "$AS_BINDF" 2>/dev/null
 	ui_ok "init, hotplug, config, caches and logs removed"
 
 	self="$(resolve_self_path)"
@@ -1334,8 +1388,8 @@ install_fw4_include() {
 # The sums are kept in QX_PARTS, with the shaper's version: the next run
 # hands it to uci_migrate as _osh (the shaper being replaced), as
 # install_all does, so a setting moved once on an update moves on a package
-# update too. A move from a 1.x script install has none (every one-time move
-# up to shaper 3.2.3.1 ran there). $1 = pkg when run from the package's
+# update too. QoS-Ex-install.sh writes the version line for a move from a
+# 1.x script install. $1 = pkg when run from the package's
 # postinst; empty at the first boot of an image (procd starts what is
 # enabled, and the ifup hook a line that comes up).
 QX_PARTS=/etc/qos-ex/pkg-parts
@@ -1374,7 +1428,13 @@ $n $v
 	[ "$1" = pkg ] || return 0
 	case "$chg" in *luci*)
 		rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* 2>/dev/null
-		[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 ;;
+		if [ -x /etc/init.d/rpcd ]; then
+			/etc/init.d/rpcd reload >/dev/null 2>&1
+			# A reload can leave the qos-ex object unregistered (seen after an apk
+			# upgrade: LuCI answered "Object not found"): restart rpcd then.
+			sleep 2
+			ubus list qos-ex >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1
+		fi ;;
 	esac
 	if [ "$new" = 1 ]; then
 		"$init" start >/dev/null 2>&1 </dev/null
@@ -1475,10 +1535,11 @@ stage_files() {
 # which keeps a copy of the config for undo. Thresholds: autosetup section.
 AS_RUN="/var/run/qos-ex-autosetup"         # speed test progress and result
 AS_SUGG="/var/run/qos-ex-autosetup.sugg"   # the last suggestions, for apply
-AS_LOCK="/var/run/qos-ex-autosetup.lock"
+# AS_LOCK, AS_IFUP and AS_DEFER: QoS-Ex.sh (its start / stop / reload read them).
 # The speed test's routing (_as_bind): its rules' priority and its table,
 # before mwan3's rules (1001 up), pbr's and the main table.
 AS_RT=900
+AS_BINDF="/var/run/qos-ex-autosetup.bind"  # _as_bind's rules are in (_as_unbind removes only then)
 AS_BAK="/etc/qos-ex/autosetup.bak"         # the config before the last apply
 AS_STEER_BAK="/etc/qos-ex/autosetup.steering"
 # The only keys apply writes: rpcd passes the user's choice through. Those
@@ -1502,7 +1563,8 @@ _as_kv() { sed -n "s/^$1=//p" "$2" 2>/dev/null | head -n 1; }
 _as_up100() { awk '{ printf "%.0f\n", $1 * 100 }' /proc/uptime; }
 
 # kbps from two byte counters ($1 then $2) over $3 hundredths of a second.
-# awk: counters pass 2^31; a 32-bit counter that wrapped once is put right.
+# awk: counters pass 2^31; a 32-bit counter that wrapped once is put right
+# (a device made again, its counters back at 0, is _as_dir's to catch).
 _as_kbps() {
 	awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN {
 		d = b - a; if (d < 0) d += 4294967296
@@ -1820,8 +1882,20 @@ _as_fill() {
 }
 
 # Set up by hand (LuCI's Manual setup): not offered again on this hardware.
+# First setup of a firmware image with QoS-Ex built in: its config was
+# seeded before the network was up, so the WAN is still the seed's eth0. The
+# line in use takes its place, unless eth0 carries a default route.
 autosetup_skip() {
+	local _w
 	_as_hw
+	if [ -z "$AS_HW_SAVED" ] && [ "$(uci -q get "$UCI_CFG.settings.wan")" = eth0 ] &&
+	   [ -z "$(ip -4 route show table all default dev eth0 2>/dev/null)" ]; then
+		_w=$(_wan_live)
+		case "$_w" in
+			''|eth0|*[!A-Za-z0-9._-]*) ;;
+			*) uci -q set "$UCI_CFG.settings.wan=$_w" && msg "WAN interface $_w (the default route)" ;;
+		esac
+	fi
 	_as_done 1 "$AS_HW"
 	_as_fill
 	return 0
@@ -1861,16 +1935,24 @@ _as_save() {
 
 # One stream: a fetch at a time until the stop file shows. Its PID goes to $2
 # so the end can stop a transfer in flight. uclient-fetch holds a whole POST
-# body in RAM, so uploads repeat a small file.
+# body in RAM, so uploads repeat a small file. A test killed hard leaves no
+# stop file: the loop ends with it ($$ is the test's own PID here).
 _as_stream() {   # $1 = stop file, $2 = PID file, $3.. = uclient-fetch arguments
-	local _s="$1" _p="$2" _l _r _e
+	local _s="$1" _p="$2" _l _r _e _t0 _t1
 	_l="${_s%/*}/log.${_p##*.}"
 	shift 2
-	while [ ! -e "$_s" ]; do
+	while [ ! -e "$_s" ] && kill -0 "$$" 2>/dev/null; do
+		read -r _t0 _ < /proc/uptime
 		# Not -q: it hides why a fetch failed (HTTP error, connection).
 		uclient-fetch -O /dev/null "$@" </dev/null >/dev/null 2>"$_l" &
 		echo "$!" > "$_p"
-		wait "$!" && continue
+		if wait "$!"; then
+			# One that ended within the same second (a captive portal, a
+			# wrong test_url answering at once): not again in a spin.
+			read -r _t1 _ < /proc/uptime
+			[ "${_t1%.*}" = "${_t0%.*}" ] && sleep 1
+			continue
+		fi
 		_e=$?
 		# A fetch stopped at the end is not a failure.
 		[ -e "$_s" ] && break
@@ -1911,14 +1993,19 @@ _as_kill() {
 	AS_PIDS=""
 }
 
+# The WAN device's ifindex into $_IFX, empty when it is gone.
+_as_ifx() { _IFX=""; { read -r _IFX < "/sys/class/net/$AS_WAN/ifindex"; } 2>/dev/null; }
+
 # One direction ($1 = down | up). The first 2 s (slow start) are not counted,
 # then AS_SECS, or less once test_mb has crossed the WAN. Sets AS_KBPS,
 # AS_CPU / AS_SIRQ (busiest core), AS_SQMAX (the core with the most packet
 # work), AS_DROP (packets the kernel dropped before a queue), AS_PING (loaded
 # latency), AS_FAIL (the last failed fetch's reason, empty when none
-# failed) and AS_FCNT (how many fetches failed).
+# failed) and AS_FCNT (how many fetches failed). A WAN device that went or
+# was made again meanwhile (a PPPoE redial: its counters start at 0) ends
+# the part with nothing measured.
 _as_dir() {
-	local _ctr _i=0 _n=0 _bs _b0="" _now _prev _u0 _u1 _cap _pp="" _c
+	local _ctr _i=0 _n=0 _bs=0 _b0="" _now _prev _u0 _u1 _cap _pp="" _c _ix _gone=0 _dd="$1"
 	# IPv4 only: _as_bind routes the test out through AS_WAN, and IPv6 can
 	# run on another line. The test server's URLs, or a LibreSpeed server's
 	# once _as_ls_use has moved that direction.
@@ -1931,13 +2018,32 @@ _as_dir() {
 	fi
 	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/fail"
 	AS_PIDS=""
+	# A LibreSpeed server from the list is looked up again by every fetch:
+	# checked again before each part, so a name that now answers with a LAN
+	# address gets no requests (one checked once could, a DNS rebind).
+	# ($_dd: the direction, $1 before the set above.)
+	if [ -n "$AS_LSH" ] && [ "${AS_LSOWN:-0}" = 0 ]; then
+		case "$_dd:$AS_DLU:$AS_ULU" in
+			"down:$AS_LSDL:"*|"up:"*":$AS_LSUL")
+				if ! _as_pub "$AS_LSH"; then
+					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_NOW=0
+					AS_FAIL="the LibreSpeed server $AS_LSH no longer has only internet addresses"
+					AS_FCNT=$((AS_STREAMS * 3))
+					return 0
+				fi ;;
+		esac
+	fi
 	while [ "$_n" -lt "$AS_STREAMS" ]; do
-		_as_stream "$AS_TMP/stop" "$AS_TMP/pid.$_n" "$@" &
+		# Without the lock's fd: a stream left by a killed test must not hold it
+		# (exec, as ash keeps a copy of it for a redirection on the function).
+		( exec 6>&-; _as_stream "$AS_TMP/stop" "$AS_TMP/pid.$_n" "$@" ) &
 		AS_PIDS="$AS_PIDS $!"
 		_n=$((_n + 1))
 	done
 	_cap=$(($(_as_num test_mb 1500) * 1000000))
-	read -r _bs < "$_ctr"; _prev=$_bs
+	_as_ifx; _ix=$_IFX
+	{ read -r _bs < "$_ctr"; } 2>/dev/null
+	_prev=${_bs:-0}; _bs=$_prev; _now=$_prev
 	_u0=$(_as_up100)
 	# Replaced after the warm-up; kept when the cap ends the test inside it.
 	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu0"
@@ -1945,7 +2051,8 @@ _as_dir() {
 	while [ "$_i" -lt $((AS_SECS + 2)) ]; do
 		sleep 1
 		_i=$((_i + 1))
-		read -r _now < "$_ctr"
+		_as_ifx
+		[ -n "$_IFX" ] && [ "$_IFX" = "$_ix" ] && { read -r _now < "$_ctr"; } 2>/dev/null || { _gone=1; break; }
 		AS_NOW=$(_as_kbps "$_prev" "$_now" 100)
 		_prev=$_now
 		if [ "$_i" = 2 ]; then
@@ -1961,7 +2068,9 @@ _as_dir() {
 		_as_save
 		_as_over "$_bs" "$_now" "$_cap" && break
 	done
-	read -r _now < "$_ctr"; _u1=$(_as_up100)
+	[ "$_gone" = 1 ] || { read -r _now < "$_ctr"; } 2>/dev/null || _gone=1
+	_u1=$(_as_up100)
+	_as_ifx; [ -n "$_IFX" ] && [ "$_IFX" = "$_ix" ] || _gone=1
 	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu1"
 	cat /proc/net/softnet_stat > "$AS_TMP/sn1" 2>/dev/null
 	# A cap reached inside the warm-up: count from the start.
@@ -1985,6 +2094,7 @@ _as_dir() {
 		AS_FAIL=$(tail -n 1 "$AS_TMP/fail")
 		AS_FCNT=$(($(wc -l < "$AS_TMP/fail")))
 	fi
+	[ "$_gone" = 0 ] || { AS_KBPS=0; AS_FAIL="$AS_WAN went down or was made again during the test"; }
 	AS_NOW=0
 }
 
@@ -2019,17 +2129,28 @@ _as_ip4() {
 # default route, the server's name does not resolve, another tool's rule
 # uses the table, or a rule is refused.
 _as_bind() {
-	local _l _gw _a _s _h
+	local _l _gw _a _s _h _all _n=0 _k
 	_as_unbind
-	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" && return 1
 	_s=$(_as_ip4 "$1")
 	[ -n "$_s" ] || return 1
 	shift
+	_all=$({ printf '%s\n' "$_s"; for _h in "$@"; do _as_ip4 "$_h"; done; } | sort -u)
+	# Rules a test stopped hard before shaper 3.3.1.4 left (no bind file
+	# then): only rules exactly as a test adds them, to these addresses.
+	for _a in $_all; do
+		_k=0
+		while [ "$_k" -lt 8 ] && ip -4 rule del pref "$AS_RT" to "$_a" iif lo lookup "$AS_RT" 2>/dev/null; do
+			_k=$((_k + 1)); _n=$((_n + 1))
+		done
+	done
+	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" && return 1
+	[ "$_n" = 0 ] || ip -4 route flush table "$AS_RT" >/dev/null 2>&1
 	_l=$(ip -4 route show table all default dev "$AS_WAN" 2>/dev/null | head -n 1)
 	[ -n "$_l" ] || return 1
 	_gw=$(printf '%s\n' "$_l" | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
-	ip -4 route add default ${_gw:+via "$_gw"} dev "$AS_WAN" table "$AS_RT" 2>/dev/null || return 1
-	for _a in $({ printf '%s\n' "$_s"; for _h in "$@"; do _as_ip4 "$_h"; done; } | sort -u); do
+	: > "$AS_BINDF" 2>/dev/null
+	ip -4 route add default ${_gw:+via "$_gw"} dev "$AS_WAN" table "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
+	for _a in $_all; do
 		ip -4 rule add pref "$AS_RT" to "$_a" iif lo lookup "$AS_RT" 2>/dev/null || { _as_unbind; return 1; }
 	done
 }
@@ -2038,6 +2159,10 @@ _as_bind() {
 # test stopped hard left behind).
 _as_unbind() {
 	local _n=0
+	AS_BOUND=""
+	# Only what a test of ours added: another tool's pref / table stays.
+	[ -e "$AS_BINDF" ] || return 0
+	rm -f "$AS_BINDF"
 	while [ "$_n" -lt 64 ] && ip -4 rule del pref "$AS_RT" lookup "$AS_RT" 2>/dev/null; do _n=$((_n + 1)); done
 	ip -4 rule show 2>/dev/null | grep -qw "lookup $AS_RT" || ip -4 route flush table "$AS_RT" >/dev/null 2>&1
 	AS_BOUND=""
@@ -2118,17 +2243,34 @@ _as_ls_add() {
 	printf '%s %s %s %s %s\n' "$1" "$_h" "$_b/$_d?ckSize=100" "$_b/$_u" "${_m:-$_h}"
 }
 
+# Every IPv4 address of host $1 is a public one, and it has one.
+_as_pub() {
+	local _a _n=0
+	for _a in $(_as_ip4 "$1"); do
+		case "$_a" in
+			0.*|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|\
+			100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|22[4-9].*|2[3-5][0-9].*|\
+			192.0.0.*|198.1[89].*) return 1 ;;
+		esac
+		_n=1
+	done
+	[ "$_n" = 1 ]
+}
+
 # The LibreSpeed server, once a test: autosetup.fallback_url (the folder
 # that holds garbage.php and empty.php), else from fallback_list (the
 # public list): all pinged at once, then the three nearest asked in turn
 # for 1 MB; the first that sends it and does not redirect (to HTTPS: TLS
-# would cap a small router's reading at its CPU). Sets AS_LSH AS_LSDL
+# would cap a small router's reading at its CPU). One from the list must be
+# on the internet: the list is not to point root's requests at the LAN
+# (fallback_url, the user's own, may). Sets AS_LSH AS_LSDL
 # AS_LSUL AS_LSN.
 _as_ls_pick() {
-	local _f="$AS_TMP/ls" _u _n _i=0 _s _d _p _m _h _ms _pids=""
+	local _f="$AS_TMP/ls" _u _n _i=0 _s _d _p _m _h _ms _pids="" _own=0
 	mkdir -p "$_f" || return 1
 	_u=$(uci -q get "$UCI_CFG.autosetup.fallback_url")
 	if [ -n "$_u" ]; then
+		_own=1
 		_m=${_u#*://}; _m=${_m%%/*}
 		_as_ls_add 0 "$_u" garbage.php empty.php "$_m" > "$_f/c" || return 1
 	else
@@ -2159,9 +2301,10 @@ _as_ls_pick() {
 		echo "${_ms:-99999} $_i $_h $_d $_p $_m"
 	done < "$_f/c" | sort -n | head -n 3 > "$_f/n"
 	while read -r _ms _i _h _d _p _m; do
+		[ "$_own" = 1 ] || _as_pub "$_h" || continue
 		uclient-fetch -4 -T 5 -O /dev/null "${_d%\?*}?ckSize=1" </dev/null >"$_f/x" 2>&1 6>&- || continue
 		grep -q 'Redirected' "$_f/x" && continue
-		AS_LSH=$_h; AS_LSDL=$_d; AS_LSUL=$_p; AS_LSN=$_m
+		AS_LSH=$_h; AS_LSDL=$_d; AS_LSUL=$_p; AS_LSN=$_m; AS_LSOWN=$_own
 		return 0
 	done < "$_f/n"
 	return 1
@@ -2335,6 +2478,7 @@ _as_fit() {
 # Run on exit, error or Ctrl-C: streams stopped, the queue check's path
 # gone, routing and shaping back as they were.
 _as_end() {
+	local _e
 	trap - EXIT INT TERM
 	# shellcheck disable=SC2086  # a PID list
 	[ -n "$AS_PIDS" ] && _as_kill $AS_PIDS
@@ -2348,11 +2492,23 @@ _as_end() {
 		done|error) ;;
 		*) AS_PHASE=error; AS_MSG="${AS_MSG:-stopped before the end}"; _as_save ;;
 	esac
-	if [ "${_AS_WAS:-0}" = 1 ]; then
-		_AS_WAS=0
-		start 6>&- >/dev/null 2>&1 || err "speed test: shaping did not start again - run: qos-ex.sh start"
-	fi
 	exec 6>&-
+	# Shaping back as the config says now: when it was on before the test,
+	# or a start was asked for during it (_as_defer); not after a stop asked
+	# for during it. After the lock: a start through procd runs in another
+	# process, which would see the test still on.
+	_e=""; [ -r "$AS_DEFER" ] && read -r _e < "$AS_DEFER"; rm -f "$AS_DEFER"
+	if [ "$_e" != stop ] && { [ "${_AS_WAS:-0}" = 1 ] || [ -n "$_e" ]; } && _cfg_enabled; then
+		start >/dev/null 2>&1 || err "speed test: shaping did not start again - run: qos-ex.sh start"
+	fi
+	_AS_WAS=0
+	# An ifup the hook left for now (a redial during the test).
+	if [ -r "$AS_IFUP" ]; then
+		_e=""; read -r _e < "$AS_IFUP"; rm -f "$AS_IFUP"
+		[ -n "$_e" ] && [ -f "/etc/hotplug.d/iface/99-$SVC_NAME" ] &&
+			ACTION=ifup INTERFACE="${_e%% *}" DEVICE="${_e#* }" sh "/etc/hotplug.d/iface/99-$SVC_NAME" </dev/null >/dev/null 2>&1
+	fi
+	return 0
 }
 
 autosetup_speedtest() {
@@ -2395,7 +2551,7 @@ autosetup_speedtest() {
 	AS_MD=""; AS_RD=""; AS_MU=""; AS_RU=""; AS_FD=""; AS_FU=""; AS_FCD=0; AS_FCU=0; AS_FCNT=0
 	AS_FR=""; AS_FN=""; AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FITB=0
 	AS_FUR=""; AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""
-	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; _AS_LSTRY=""
+	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; AS_LSOWN=0; _AS_LSTRY=""
 	_AS_WAS=0; _AS_NOFIT=0
 	trap '_as_end' EXIT
 	trap 'exit 1' INT TERM
@@ -2413,7 +2569,11 @@ autosetup_speedtest() {
 	if [ -f /var/run/qos-ex-started ]; then
 		msg "speed test: shaping stopped for the test, started again after"
 		_AS_WAS=1
+		# QOS_EX_ASTEST: this stop is the test's own (_as_defer); exported,
+		# as procd's stop runs the backend in another process.
+		export QOS_EX_ASTEST=1
 		stop 6>&- >/dev/null 2>&1 || { _AS_NOFIT=1; AS_MSG="shaping did not stop - the result may be the shaped rate"; }
+		unset QOS_EX_ASTEST
 	fi
 	ping -q -c 5 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1
 	AS_P0=$(_as_ping "$AS_TMP/ping")
@@ -3123,7 +3283,7 @@ autosetup_apply() {
 	fi
 	if [ "$_n" -gt 0 ]; then msg "auto setup: $_n change(s) applied - undo: qos-ex.sh autosetup undo"
 	else msg "auto setup: nothing to change"; fi
-	[ "$(uci -q get "$UCI_CFG.settings.enabled")" = 1 ] && [ "$_n" -gt 0 ] && reload
+	_cfg_enabled && [ "$_n" -gt 0 ] && reload
 	return 0
 }
 
@@ -3172,7 +3332,7 @@ autosetup_undo() {
 	[ "$_n" = 1 ] || { err "nothing to undo"; return 1; }
 	# The copy is from before Apply and start switched shaping on, so it can
 	# switch it off: a running shaper reloads as well, and then stops.
-	if [ "$(uci -q get "$UCI_CFG.settings.enabled")" = 1 ] || [ -f /var/run/qos-ex-started ] || [ -f "$START_PART" ]; then
+	if _cfg_enabled || [ -f /var/run/qos-ex-started ] || [ -f "$START_PART" ]; then
 		reload
 	fi
 	return 0
