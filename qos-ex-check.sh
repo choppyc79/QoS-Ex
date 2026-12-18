@@ -1141,9 +1141,11 @@ test_lagmon() {
 	done
 	[ "$_n" -ge 3 ] && pass "readings after $_i s ($_n)" || fail "$_n readings after $_i s"
 	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 100 ')" -ge 1 ] && pass "Gaming-class ping running" || fail "no Gaming-class ping (-s 100)"
-	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 56 ')" = 1 ] && pass "default-class ping running" || fail "no default-class ping (-s 56)"
+	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 64 ')" = 1 ] && pass "Bulk-class ping running" || fail "no Bulk-class ping (-s 64)"
 	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip dscp set ef' && pass "pings marked EF by inet qos_ex_lagmon" \
 		|| fail "inet qos_ex_lagmon not loaded"
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep 'ip length 92' | grep -q 'priority set 1:15' \
+		&& pass "downloads ping marked LE, Bulk class (shaper 3.3.1.8)" || fail "downloads ping not marked for the Bulk class"
 	lm_back
 }
 
