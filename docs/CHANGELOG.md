@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+Current: **LuCI app 1.5.3.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.6**
+
+## LuCI app 1.5.3.4
+
+- New: **Live → Lag Monitor**: game ping, downloads ping and gateway live, each lag spike with its cause (router CPU, QoS-Ex queue, line full, ISP network, past the ISP) and a fix, and **Prime Time**, the best and worst hours to play.
+
+## Shaper 3.3.1.6
+
+- New: Lag Monitor. The router pings its gateway and the internet in the Gaming class, and the internet in the default class, and logs each lag spike with its cause, the busiest device and whether a match was on. Its history (spikes, one line an hour, 30 days) is saved once an hour. Settings in the new `lagmon` section; Auto Setup turns it on (every second on a high-end router, every 5 s on a mid-range one), not on a low-spec router.
 
 ## LuCI app 1.5.3.3
 
