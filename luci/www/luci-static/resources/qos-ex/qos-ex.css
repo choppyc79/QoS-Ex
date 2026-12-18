@@ -2240,7 +2240,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 :root[data-qx-theme="pro"] body.qx-app .cbi-tabmenu > li > a { font-weight: 700; letter-spacing: .14em; font-size: 12px; }
 :root[data-qx-theme="pro"] body.qx-app #tabmenu .tabs > li.active > a,
 :root[data-qx-theme="pro"] body.qx-app .cbi-tabmenu > li.cbi-tab > a {
-	color: var(--qx-hot); box-shadow: inset 0 -3px 0 var(--qx-hot); text-shadow: 0 0 12px color-mix(in srgb, var(--qx-hot) 55%, transparent);
+	color: var(--qx-acc); box-shadow: inset 0 -3px 0 var(--qx-acc); text-shadow: 0 0 12px color-mix(in srgb, var(--qx-acc) 55%, transparent);
 }
 /* Figures: big, mono, lit. */
 :root[data-qx-theme="pro"] body.qx-app .qx-big { font-size: 34px; letter-spacing: -.02em; }
