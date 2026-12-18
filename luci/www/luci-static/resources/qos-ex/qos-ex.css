@@ -2247,17 +2247,6 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 :root[data-qx-theme="pro"] body.qx-app .qx-big.qx-mid { font-size: 22px; }
 :root[data-qx-theme="pro"] body.qx-app .qx-label,
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-l { font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #7f8da3; }
-/* Buttons: angular, uppercase; the primary one is orange. */
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button {
-	border-radius: 2px; background: #151d29; border: 1px solid var(--qx-edge); color: #d6dee9; font-weight: 700; letter-spacing: .12em;
-	transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
-}
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button:hover:not([disabled]) { border-color: var(--qx-hot); box-shadow: 0 0 14px -4px var(--qx-hot); }
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-action,
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-apply,
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-save {
-	background: linear-gradient(180deg, #ff9a3c, var(--qx-hot)); border-color: var(--qx-hot); color: #1a0e00;
-}
 /* Meters: a hard-edged bar with a glow. */
 :root[data-qx-theme="pro"] body.qx-app .qx-meter { border-radius: 1px; background: #0a0e14; border: 1px solid #1d2837; }
 :root[data-qx-theme="pro"] body.qx-app .qx-meter > i { border-radius: 0; box-shadow: 0 0 12px -2px currentColor; }
