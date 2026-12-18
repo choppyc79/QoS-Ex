@@ -665,7 +665,9 @@ feels), and the internet in the default class (what a download feels).
   - **ISP network** (the gateway rose too) or **Past the ISP**: outside your
     home; nothing to change here.
 - **Prime Time**: the average game ping by hour of the day over 7 or 30
-  days, with the best and the worst hour to play.
+  days, with the best and the worst hour to play. Each bar is one hour
+  (lower is better); hover a bar for its average and how many days it
+  comes from.
 
 Off: one **Turn on** button. It runs only while QoS-Ex is on; Auto Setup
 turns it on, except on a low-spec router.
