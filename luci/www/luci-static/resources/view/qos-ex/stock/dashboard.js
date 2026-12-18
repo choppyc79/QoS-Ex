@@ -500,13 +500,6 @@ return view.extend({
 		view.gq.alw.set(tot ? cnt.allowed / tot : 0);
 		h.setText(tv.srv, String(cnt.live));
 		h.setText(tv.srvs, (cnt.cached ? _('+%d cached') : _('none cached')).format(cnt.cached) + ' \u00b7 ' + _('the last %d minutes').format(SRV_WIN / 60));
-		var sv = view.srvG.map(function(x) { return x.n; }), ssig = sv.length + ':' + sv[sv.length - 1];
-		if (tv.srvm.__sig !== ssig) {
-			tv.srvm.__sig = ssig;
-			L.dom.content(tv.srvm, h.qxSpark(sv, function(hi) {
-				return _('Servers seen over the last %d minutes, at most %d').format(SRV_WIN / 60, hi);
-			}));
-		}
 
 		if (pfOn) els.push(
 			nowCard, stateCard,
@@ -606,7 +599,6 @@ return view.extend({
 		}
 		view.tv.srv = E('strong', {}, '\u2014');
 		view.tv.srvs = E('span', { 'class': 'qos-ex-muted' });
-		view.tv.srvm = E('div', { 'class': 'qx-tile-spark' });
 		view.tiles = E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, _('Servers')),
 			E('table', { 'class': 'luci-kv' }, [
