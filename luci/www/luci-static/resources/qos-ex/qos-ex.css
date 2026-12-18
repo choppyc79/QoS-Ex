@@ -2184,3 +2184,98 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-radar-beam { stroke: var(--qx-acc); stroke-width: 2; stroke-linecap: round; }
 @keyframes pro-radar-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pro-radar-sweep { animation: none; } }
+
+/* ======================================================================
+ * Pro console look: a dark gaming-router app. Near-black panels with a
+ * lit top edge, a hot orange for the chrome (tabs, card bars, primary
+ * buttons), the teal / green kept for live data and state. Pro only.
+ * ====================================================================== */
+:root[data-qx-theme="pro"] { --qx-hot: #ff8a1f; --qx-hot-d: #b85a00; --qx-edge: #2b394d; }
+:root[data-qx-theme="pro"] body.qx-app,
+:root[data-qx-theme="pro"] body.qx-app #maincontent,
+:root[data-qx-theme="pro"] body.qx-app .main-right,
+:root[data-qx-theme="pro"] body.qx-app #view {
+	background-color: #090c11;
+	background-image:
+		radial-gradient(1100px 520px at 12% -8%, rgba(255, 138, 31, .07), transparent 70%),
+		linear-gradient(rgba(255, 255, 255, .018) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(255, 255, 255, .018) 1px, transparent 1px);
+	background-size: auto, 32px 32px, 32px 32px;
+}
+/* Panels: a lit top edge and a corner notch. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card,
+:root[data-qx-theme="pro"] body.qx-app .qx-tile,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile,
+:root[data-qx-theme="pro"] body.qx-app .qx-th {
+	background: linear-gradient(180deg, #161e2a 0, #0f151d 46px, #0f151d 100%);
+	border: 1px solid var(--qx-edge);
+	border-top-color: #3a4d68;
+	border-radius: 2px;
+	box-shadow: 0 10px 28px -16px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .04);
+	transition: border-color .18s ease, box-shadow .18s ease;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card:hover,
+:root[data-qx-theme="pro"] body.qx-app .qx-tile:hover {
+	border-color: color-mix(in srgb, var(--qx-hot) 45%, var(--qx-edge));
+	box-shadow: 0 10px 28px -16px rgba(0, 0, 0, .9), 0 0 0 1px color-mix(in srgb, var(--qx-hot) 14%, transparent);
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card { position: relative; }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card::after {
+	content: ""; position: absolute; right: -1px; top: -1px; width: 14px; height: 14px; pointer-events: none;
+	background: linear-gradient(225deg, var(--qx-hot) 0 1px, transparent 1px), linear-gradient(225deg, #090c11 50%, transparent 50%);
+}
+/* Card titles: heavy, spaced, an orange bar. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card > .qos-ex-card-title {
+	font-size: 12px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: #cfd8e3;
+	border-bottom: 1px solid #1d2837; padding-bottom: 9px; margin-bottom: 12px;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card > .qos-ex-card-title::before {
+	width: 4px; height: 14px; border-radius: 0; background: var(--qx-hot); box-shadow: 0 0 10px color-mix(in srgb, var(--qx-hot) 70%, transparent);
+}
+/* Banner and tabs. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar { border-left-color: var(--qx-hot); border-radius: 2px; background: linear-gradient(90deg, #161e2a, #0f151d 70%); }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .qos-ex-hdr-title { font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+:root[data-qx-theme="pro"] body.qx-app #tabmenu .tabs > li > a,
+:root[data-qx-theme="pro"] body.qx-app .cbi-tabmenu > li > a { font-weight: 700; letter-spacing: .14em; font-size: 12px; }
+:root[data-qx-theme="pro"] body.qx-app #tabmenu .tabs > li.active > a,
+:root[data-qx-theme="pro"] body.qx-app .cbi-tabmenu > li.cbi-tab > a {
+	color: var(--qx-hot); box-shadow: inset 0 -3px 0 var(--qx-hot); text-shadow: 0 0 12px color-mix(in srgb, var(--qx-hot) 55%, transparent);
+}
+/* Figures: big, mono, lit. */
+:root[data-qx-theme="pro"] body.qx-app .qx-big { font-size: 34px; letter-spacing: -.02em; }
+:root[data-qx-theme="pro"] body.qx-app .qx-big.qx-mid { font-size: 22px; }
+:root[data-qx-theme="pro"] body.qx-app .qx-label,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-l { font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #7f8da3; }
+/* Buttons: angular, uppercase; the primary one is orange. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button {
+	border-radius: 2px; background: #151d29; border: 1px solid var(--qx-edge); color: #d6dee9; font-weight: 700; letter-spacing: .12em;
+	transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button:hover:not([disabled]) { border-color: var(--qx-hot); box-shadow: 0 0 14px -4px var(--qx-hot); }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-action,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-apply,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button-save {
+	background: linear-gradient(180deg, #ff9a3c, var(--qx-hot)); border-color: var(--qx-hot); color: #1a0e00;
+}
+/* Meters: a hard-edged bar with a glow. */
+:root[data-qx-theme="pro"] body.qx-app .qx-meter { border-radius: 1px; background: #0a0e14; border: 1px solid #1d2837; }
+:root[data-qx-theme="pro"] body.qx-app .qx-meter > i { border-radius: 0; box-shadow: 0 0 12px -2px currentColor; }
+/* Tables: ruled, tight, a lit header. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table .th,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table th { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #7f8da3; border-bottom: 1px solid var(--qx-edge); }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table .tr:hover,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .table tr:hover td { background: rgba(255, 138, 31, .05); }
+/* Overview with a module left out. */
+.pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+@media (max-width: 1000px) { .pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1fr); } }
+.pro-col:only-child { margin: 0; }
+/* The module picker on System > Theme. */
+.pro-mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.pro-mod { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; border: 1px solid var(--qx-line); background: rgba(255, 255, 255, .02); cursor: pointer; }
+.pro-mod > input { grid-row: 1 / span 2; margin: 0; }
+.pro-mod .qx-sub { grid-column: 2; }
+.pro-mod-n { font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: 12px; }
+.pro-mod.on { border-color: var(--qx-hot, var(--qx-acc)); box-shadow: inset 3px 0 0 var(--qx-hot, var(--qx-acc)); }
+.pro-mod.lock { cursor: not-allowed; }
+.pro-mod.lock .pro-mod-n { opacity: .75; }
+@media (prefers-reduced-motion: reduce) { :root[data-qx-theme="pro"] body.qx-app .qos-ex-card, :root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button { transition: none; } }
