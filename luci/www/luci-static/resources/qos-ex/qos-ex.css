@@ -2168,3 +2168,9 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .qx-lm .qx-lm-bar.best { fill-opacity: 1; }
 .qx-lm .qx-lm-bar.worst { fill: var(--error-color-medium, #d9534f); fill-opacity: 0.8; }
 .qx-lm .qos-ex-card-title > .qx-pfctl { margin-left: auto; }
+/* Pro Maintenance: Diagnostics on the left, the other three stacked on its right, bottoms aligned. */
+.pro-maint-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 12px; align-items: stretch; }
+.pro-maint-grid > .qos-ex-card { margin: 0; min-width: 0; }
+.pro-maint-grid > .pro-diag { grid-column: 1; grid-row: 1 / span 3; display: flex; flex-direction: column; }
+.pro-maint-grid > .pro-diag pre.qos-ex-pre { flex: 1 1 auto; max-height: none !important; min-height: 220px; }
+@media (max-width: 900px) { .pro-maint-grid { grid-template-columns: minmax(0, 1fr); } .pro-maint-grid > .pro-diag { grid-row: auto; } .pro-maint-grid > .pro-diag pre.qos-ex-pre { max-height: 340px !important; } }
