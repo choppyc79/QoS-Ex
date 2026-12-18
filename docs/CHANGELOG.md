@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.4.1 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.4.1
+
+- Changed: the active tab in the Pro theme is teal again, as before 1.5.3.9.
 
 ## LuCI app 1.5.4.0
 
