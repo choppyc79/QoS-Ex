@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.3.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.3.8
+
+- Added: in the Pro theme, the Overview radar has a sweep: a line turns round your home once every 6 seconds with a fading trail behind it. It stays still if your system asks for reduced motion.
 
 ## LuCI app 1.5.3.7
 
