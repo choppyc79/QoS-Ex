@@ -649,11 +649,12 @@ and country.
 
 When your ping rose, by how much, why, and who was using the line. The
 router pings its gateway and the internet in the Gaming class (what a game
-feels), and the internet in the Bulk class (what a big download feels).
+feels), the internet in the default class (what browsing and streaming
+feel), and in the Bulk class (what a big download feels).
 
-- **Tiles**: Game ping, Downloads ping, Gateway, and the server you are
+- **Tiles**: Game ping, Browsing ping, Downloads ping, Gateway, and the server you are
   playing on (from the Ping Filter, during a match).
-- **Last 5 minutes**: the three pings, with the line a spike has to cross.
+- **Last 5 minutes**: the four pings, with the line a spike has to cross.
 - **Lag spikes**: when the game ping stays 30 ms over its lowest of the last
   hour. Each one shows its cause and a fix:
   - **Router CPU**: the router could not keep up. **Run Auto Setup** picks a
