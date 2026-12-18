@@ -5,7 +5,22 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.1 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+Current: **LuCI app 1.5.5.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+
+## LuCI app 1.5.5.2
+
+- Fixed: a slow action no longer reads as failed. The page stops waiting for the router after 20 s; QoS-Ex waited up to 25 s, so a start, Auto Setup's Apply or Undo, Reset to defaults or a settings import could report a failure while it was still finishing. It now answers within 15 s and says it is still working.
+- Fixed: Ping Filter actions (×, Always allow / block, Clear cache, New game, Re-check) and the Tools tab's location check answer within 15 s. The location check shows what it found so far and goes on in the background.
+- Fixed: Update now answers at once and downloads the update in the background. A slow GitHub made the page say the update did not start while it often did.
+- Changed: Check now needs a login that may change settings. A read-only login could make the router fetch from GitHub every minute.
+- Fixed: after the app is removed, bookmarks to Lag Monitor and Theme lead to Status → Overview like the others, and the uninstall keeps its own log.
+- Fixed: Maintenance asks for the update's progress one call at a time, so the end of an update is shown once.
+- Fixed: Setup fetches the live nft rule set only when its fold is opened.
+- Fixed (Footstrap): the QoS-Ex Pro or LuCI Theme colours no longer stay on LuCI's own pages after you leave QoS-Ex.
+- Fixed: picking a theme updates the light or dark colours at once.
+- Fixed (QoS-Ex Pro): Logs' error and warning counts keep counting while a filter is on; Setup and Ping Filter Settings mark a section with an invalid field and show the saved values after Save; Ping Filter Settings counts the devices it really watches; the Map frees its old map when Footstrap shows it again.
+- Fixed: two places showed text from the router as page code (the Overview's Gaming queue panel, the Pro Stats headline).
+- Removed: unused work on the Pro Overview and the LuCI Theme Overview and Dashboard, and the unused `stats` call.
 
 ## LuCI app 1.5.5.1
 
