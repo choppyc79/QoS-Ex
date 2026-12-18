@@ -1166,8 +1166,9 @@ return view.extend({
 					return (d === '0' && u === '0') ? [ _('Not shaped'), '' ] : [ d + ' \u2193  ' + u + ' \u2191', _('Mbit/s') ];
 				} ],
 				[ 'dev',   _('Devices'), function() {
-					var g = L.toArray(uci.get('qos-ex', 'ips', 'gaming_mac')).length + L.toArray(uci.get('qos-ex', 'ips', 'gaming_ipv4')).length,
-					    l = L.toArray(uci.get('qos-ex', 'ips', 'lowprio_mac')).length + L.toArray(uci.get('qos-ex', 'ips', 'lowprio_ipv4')).length;
+					// A device is listed by its MAC, an IPv4 or an IPv6 address.
+					function n(k) { return [ '_mac', '_ipv4', '_ipv6' ].reduce(function(a, s) { return a + L.toArray(uci.get('qos-ex', 'ips', k + s)).length; }, 0); }
+					var g = n('gaming'), l = n('lowprio');
 					return [ g + ' ' + _('gaming'), l + ' ' + _('low priority') ];
 				} ],
 				[ 'queue', _('Queue'),   function() {
