@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.1"
+VERSION="1.5.5.2"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="8aadc229d45bfd27b75e26f48777a64a7d0519518d484723134246662fff8c45"
+LUCI_TAR_SHA="c0fc0f50be9f03cacda783b108ebc346383510378c51c7d63cc71aa4d7f37476"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -667,6 +667,7 @@ install_uninstall_stub() {
 	"admin/network/qos-ex/live":                  { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/live/stats":            { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/live/flows":            { "action": { "type": "alias", "path": "admin/status/overview" } },
+	"admin/network/qos-ex/live/lagmonitor":       { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/setup":                 { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/setup/shaper":          { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/setup/rules":           { "action": { "type": "alias", "path": "admin/status/overview" } },
@@ -674,7 +675,8 @@ install_uninstall_stub() {
 	"admin/network/qos-ex/system/status":         { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/system/logs":           { "action": { "type": "alias", "path": "admin/status/overview" } },
 	"admin/network/qos-ex/system/maintenance":    { "action": { "type": "alias", "path": "admin/status/overview" } },
-	"admin/network/qos-ex/system/autosetup":      { "action": { "type": "alias", "path": "admin/status/overview" } }
+	"admin/network/qos-ex/system/autosetup":      { "action": { "type": "alias", "path": "admin/status/overview" } },
+	"admin/network/qos-ex/system/theme":          { "action": { "type": "alias", "path": "admin/status/overview" } }
 }
 STUBEOF
 	wrote "$MENU_DIR/luci-app-qos-ex.json" || return 1
@@ -700,8 +702,10 @@ uninstall_all() {
 	rm -f  "$ACL_DIR/luci-app-qos-ex.json"
 	rm -f  "$RPCD_DIR/qos-ex"
 	rm -f  /usr/libexec/qos-ex-menu-refresh /tmp/qos-ex-menu-refresh.log
+	# Not /var/log/qos-ex-uninstall.log: an uninstall started from LuCI is
+	# writing this run's output there (tmpfs: gone at the next reboot).
 	rm -f  /var/run/qos-ex-update.json /var/run/qos-ex-update-run.lock \
-	       /var/log/qos-ex-update.log /var/log/qos-ex-uninstall.log \
+	       /var/log/qos-ex-update.log \
 	       /tmp/qos-ex-update.json /tmp/qos-ex-update.log
 	rm -rf "$RES_DIR"
 	rm -rf "$VIEW_DIR"
