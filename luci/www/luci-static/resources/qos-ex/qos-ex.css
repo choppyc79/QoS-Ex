@@ -2160,3 +2160,11 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 	.pro-form.pro-setup .cbi-section-node > .cbi-value, .pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value { grid-template-columns: minmax(0, 1fr); }
 }
 .pro-setup .cbi-tabcontainer { padding: 0; }
+/* Lag Monitor: the chart key, the 24 h line, the Prime Time bars. */
+.qx-lm .qx-lm-key { margin-left: 10px; white-space: nowrap; }
+.qx-lm .qx-lm-key .sw { display: inline-block; width: 10px; height: 3px; vertical-align: middle; }
+.qx-lm .qx-lm-sum { margin: 0 0 12px 0; }
+.qx-lm .qx-lm-bar { fill: var(--qx-acc, #2aa198); fill-opacity: 0.55; }
+.qx-lm .qx-lm-bar.best { fill-opacity: 1; }
+.qx-lm .qx-lm-bar.worst { fill: var(--error-color-medium, #d9534f); fill-opacity: 0.8; }
+.qx-lm .qos-ex-card-title > .qx-pfctl { margin-left: auto; }
