@@ -796,8 +796,8 @@ EOL
 				rm -f /var/run/qos-ex-update.json
 				printf '{"ok":true,"branch":"%s"}\n' "$br"
 				;;
-			# The look of the QoS-Ex pages, default or pro (luci is not built
-			# yet). Direct uci commit like update_cfg: no reload_config, the
+			# The look of the QoS-Ex pages (System > Theme): default, pro or
+			# luci. Direct uci commit like update_cfg: no reload_config, the
 			# shaper ignores this key and must not restart for it.
 			ui_theme)
 				read_params
