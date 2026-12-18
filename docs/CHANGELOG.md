@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.4.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.8**
+
+## LuCI app 1.5.4.8
+
+- Changed: Live → Lag Monitor's Downloads ping tile now says Bulk class: the ping it shows travels in the Bulk class (shaper 3.3.1.8).
+
+## Shaper 3.3.1.8
+
+- Changed: Lag Monitor's downloads ping now travels in the Bulk class (LE: 1:15 with HFSC / HTB, the Bulk tin with CAKE), both ways, where QoS-Ex puts big downloads. It was in the default class (1:13 / Best Effort), so it missed the queue a big download builds.
 
 ## LuCI app 1.5.4.7
 
