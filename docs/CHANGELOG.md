@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.4.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.4.0
+
+- Changed: the Pro radar sweeps only while a gaming device is playing on a game server, and is hidden the rest of the time. It also turns when your system asks for reduced motion, because it is a status light.
 
 ## LuCI app 1.5.3.9
 
