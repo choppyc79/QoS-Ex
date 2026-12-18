@@ -71,6 +71,15 @@ function drawRadar(box, j, view) {
 		[ 0.25, 0.5, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
 		el('line', { 'x1': C, 'y1': C - RR, 'x2': C, 'y2': C + RR, 'class': 'pro-radar-ring' }, svg);
 		el('line', { 'x1': C - RR, 'y1': C, 'x2': C + RR, 'y2': C, 'class': 'pro-radar-ring' }, svg);
+		// The sweep: a line turning round the home with a fading trail behind it.
+		var sw = el('g', { 'class': 'pro-radar-sweep' }, svg), N = 14, STEP = 3.5;
+		for (var si = 0; si < N; si++) {
+			var a0 = -(si + 1) * STEP * Math.PI / 180, a1 = -si * STEP * Math.PI / 180;
+			el('path', { 'class': 'pro-radar-trail', 'style': 'opacity:' + (0.34 * (1 - si / N)).toFixed(3),
+				'd': 'M' + C + ' ' + C + 'L' + (C + RR * Math.sin(a0)).toFixed(1) + ' ' + (C - RR * Math.cos(a0)).toFixed(1) +
+					'A' + RR + ' ' + RR + ' 0 0 1 ' + (C + RR * Math.sin(a1)).toFixed(1) + ' ' + (C - RR * Math.cos(a1)).toFixed(1) + 'Z' }, sw);
+		}
+		el('line', { 'x1': C, 'y1': C, 'x2': C, 'y2': C - RR, 'class': 'pro-radar-beam' }, sw);
 		if (rad) {
 			var rr = Math.min(1, rad / scale) * RR;
 			el('circle', { 'cx': C, 'cy': C, 'r': rr, 'class': 'pro-radar-rad' }, svg);
