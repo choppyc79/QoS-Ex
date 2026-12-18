@@ -2180,7 +2180,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 @media (max-width: 900px) { .pro-maint-grid { grid-template-columns: minmax(0, 1fr); } .pro-maint-grid > .pro-diag { grid-row: auto; } .pro-maint-grid > .pro-diag pre.qos-ex-pre { max-height: 340px !important; } }
 /* Pro radar sweep: only while a gaming device is playing (svg.live); it turns once every 6 s.
  * It is a status light, not decoration, so it also turns with reduced motion on. */
-.pro-radar-sweep { display: none; transform-box: view-box; transform-origin: 50% 50%; pointer-events: none; }
+.pro-radar-sweep { display: none; transform-box: view-box; transform-origin: 0 0; pointer-events: none; } /* the SVG animation turns it about the centre itself */
 .pro-radar-trail { fill: var(--qx-acc); }
 .pro-radar-beam { stroke: var(--qx-acc); stroke-width: 2; stroke-linecap: round; }
 @keyframes pro-radar-spin { to { transform: rotate(360deg); } }
