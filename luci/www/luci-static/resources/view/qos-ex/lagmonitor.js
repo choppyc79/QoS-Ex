@@ -129,7 +129,9 @@ function paintChart(ch, S, base, thr) {
 }
 
 // Prime Time: average Gaming-class ping by hour of the day.
-function primeTime(hourly, days) {
+// Prime Time: the average game ping for each hour of the day over the last
+// DAYS days, drawn W px wide (the card's width: no stretched text).
+function primeTime(hourly, days, W) {
 	var from = Date.now() / 1000 - days * 86400, sum = [], cnt = [], i;
 	for (i = 0; i < 24; i++) { sum[i] = 0; cnt[i] = 0; }
 	hourly.forEach(function(r) {
@@ -139,9 +141,17 @@ function primeTime(hourly, days) {
 	});
 	var avg = sum.map(function(s, k) { return cnt[k] ? s / cnt[k] : null; });
 	var have = avg.filter(function(a) { return a != null; });
-	var W = 680, H = 150, pw = W - PAD_L - PAD_R, ph = H - PAD_T - PAD_B, bw = pw / 24;
-	var mx = have.length ? Math.max.apply(null, have) : 10, sc = scale(mx * 1.1);
+	W = Math.max(320, Math.round(W || 680));
+	var H = 170, pw = W - PAD_L - PAD_R, ph = H - PAD_T - PAD_B, bw = pw / 24, v, y, t;
+	var mx = have.length ? Math.max.apply(null, have) : 10, sc = scale(Math.max(mx * 1.1, 10));
 	var svg = svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + H + 'px', 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none' });
+	for (v = 0; v <= sc.max + sc.step / 2; v += sc.step) {
+		y = (PAD_T + ph * (1 - v / sc.max)).toFixed(1);
+		svg.appendChild(svgEl('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
+		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
+		t.textContent = v + ' ms';
+		svg.appendChild(t);
+	}
 	var best = -1, worst = -1;
 	avg.forEach(function(a, k) {
 		if (a == null) return;
@@ -151,9 +161,13 @@ function primeTime(hourly, days) {
 	avg.forEach(function(a, k) {
 		var x = PAD_L + k * bw + 1;
 		if (a != null) {
-			var hh = ph * a / sc.max;
-			svg.appendChild(svgEl('rect', { 'class': 'qx-lm-bar' + (k === best ? ' best' : k === worst ? ' worst' : ''),
-				'x': x.toFixed(1), 'width': (bw - 2).toFixed(1), 'y': (PAD_T + ph - hh).toFixed(1), 'height': hh.toFixed(1) }));
+			var hh = ph * a / sc.max, hr = function(n) { return (n < 10 ? '0' : '') + n + ':00'; };
+			var bar = svgEl('rect', { 'class': 'qx-lm-bar' + (k === best ? ' best' : k === worst ? ' worst' : ''),
+				'x': x.toFixed(1), 'width': (bw - 2).toFixed(1), 'y': (PAD_T + ph - hh).toFixed(1), 'height': hh.toFixed(1) });
+			var tip = svgEl('title', {});
+			tip.textContent = _('%s\u2013%s: %d ms average, from %d day(s)').format(hr(k), hr((k + 1) % 24), Math.round(a), cnt[k]);
+			bar.appendChild(tip);
+			svg.appendChild(bar);
 		}
 		if (k % 3 === 0) {
 			var t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': (x + bw / 2).toFixed(1), 'y': H - 5, 'text-anchor': 'middle' });
@@ -164,7 +178,12 @@ function primeTime(hourly, days) {
 	var note = have.length < 2 ? _('Not enough history yet: each hour adds a line.')
 		: _('Best hour to play: %s:00 (%d ms). Worst: %s:00 (%d ms).').format(
 			(best < 10 ? '0' : '') + best, Math.round(avg[best]), (worst < 10 ? '0' : '') + worst, Math.round(avg[worst]));
-	return [ svg, E('div', { 'class': 'qos-ex-chart-note' }, note) ];
+	var sw = function(c, txt) { return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw pt' + c }), ' ', txt ]); };
+	var head = E('div', { 'class': 'qx-lm-pthead' }, [
+		E('span', { 'class': 'qos-ex-muted' }, _('Average game ping for each hour of the day, last %d days. Lower is better.').format(days)),
+		E('span', {}, [ sw(' best', _('Best hour')), sw(' worst', _('Worst hour')), sw('', _('Other hours')) ])
+	]);
+	return [ head, svg, E('div', { 'class': 'qos-ex-chart-note' }, note) ];
 }
 
 return view.extend({
@@ -383,7 +402,7 @@ return view.extend({
 		});
 		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, [ _('Prime Time'), E('span', { 'class': 'qx-pfctl' }, sw) ])
-		].concat(primeTime(view.hourly || [], view.days))));
+		].concat(primeTime(view.hourly || [], view.days, view.root.clientWidth - 40))));
 
 		dom.content(view.root, kids);
 		paintChart(view.chart, S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30));
