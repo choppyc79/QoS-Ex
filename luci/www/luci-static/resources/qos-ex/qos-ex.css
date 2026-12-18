@@ -2178,3 +2178,9 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-maint-grid > .pro-diag { grid-column: 1; grid-row: 1 / span 3; display: flex; flex-direction: column; }
 .pro-maint-grid > .pro-diag pre.qos-ex-pre { flex: 1 1 auto; max-height: none !important; min-height: 220px; }
 @media (max-width: 900px) { .pro-maint-grid { grid-template-columns: minmax(0, 1fr); } .pro-maint-grid > .pro-diag { grid-row: auto; } .pro-maint-grid > .pro-diag pre.qos-ex-pre { max-height: 340px !important; } }
+/* Pro radar sweep: turns once every 6 s. */
+.pro-radar-sweep { transform-box: view-box; transform-origin: 50% 50%; animation: pro-radar-spin 6s linear infinite; pointer-events: none; }
+.pro-radar-trail { fill: var(--qx-acc); }
+.pro-radar-beam { stroke: var(--qx-acc); stroke-width: 2; stroke-linecap: round; }
+@keyframes pro-radar-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pro-radar-sweep { animation: none; } }
