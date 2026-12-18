@@ -1056,7 +1056,7 @@ EOL
 						it = kv("int") + 0; ts = kv("ts") + 0
 						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
 						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"int\":%d,\"base\":%s,\"open\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), it, n(kv("base")), kv("open") + 0
-						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def")
+						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web")
 						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
 					}'
 				;;
