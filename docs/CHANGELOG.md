@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.8 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.3.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.3.9
+
+- Added: in the Pro theme, System → Theme has an Overview modules list. Tick which cards the Overview shows: Bufferbloat, Traffic stats, Radar, Gaming flow, Best servers and Gaming queue. Keep between 3 and 6 on. The choice is saved on the router, so it holds for every browser. Now playing and the Shaper / Ping Filter controls always show.
+- Changed: the Pro look is more of a gaming console. Darker panels with a lit top edge, an orange accent on tabs, card titles and main buttons (teal and green stay for live data), bigger figures, angular buttons and a faint grid behind the page.
 
 ## LuCI app 1.5.3.8
 
