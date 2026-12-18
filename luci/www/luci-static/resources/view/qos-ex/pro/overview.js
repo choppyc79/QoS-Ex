@@ -74,7 +74,14 @@ function drawRadar(box, j, view) {
 		// The sweep: a line turning round the home with a fading trail behind it.
 		// The radar is redrawn whenever a ping moves, which would restart the turn at
 		// the top each time: the sweep keeps one clock (a negative delay) instead.
-		var sw = el('g', { 'class': 'pro-radar-sweep', 'style': 'animation-delay:-' + (Date.now() % 6000) + 'ms' }, svg), N = 14, STEP = 3.5;
+		var sw = el('g', { 'class': 'pro-radar-sweep' }, svg), N = 14, STEP = 3.5;
+		// Turned by SVG's own animation, not CSS: no stylesheet or reduced-motion setting
+		// can stop it, and it is only drawn while a gaming device plays.
+		if (playIp) {
+			sw.style.display = 'inline';
+			el('animateTransform', { 'attributeName': 'transform', 'type': 'rotate', 'from': '0 ' + C + ' ' + C, 'to': '360 ' + C + ' ' + C,
+				'dur': '6s', 'begin': '-' + ((Date.now() % 6000) / 1000).toFixed(2) + 's', 'repeatCount': 'indefinite' }, sw);
+		}
 		for (var si = 0; si < N; si++) {
 			var a0 = -(si + 1) * STEP * Math.PI / 180, a1 = -si * STEP * Math.PI / 180;
 			el('path', { 'class': 'pro-radar-trail', 'style': 'opacity:' + (0.34 * (1 - si / N)).toFixed(3),
