@@ -8,7 +8,7 @@
 
 // Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router pings its
 // gateway and the internet in the Gaming class (what a game feels) and the
-// internet in the default class (what downloads feel), and logs each lag
+// internet in the Bulk class (what big downloads feel), and logs each lag
 // spike with its cause. The data comes from the shim's `lagmon` method, which
 // reads the ring files of the lagmon procd instance (the shaper's LAGMON
 // block); the columns are those of its samples / events / hourly files.
@@ -360,7 +360,7 @@ return view.extend({
 		var srv = last(S, 7), sms = last(S, 8);
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
-			tile(_('Downloads ping'), ms(last(S, 3)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
+			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
 		]));
