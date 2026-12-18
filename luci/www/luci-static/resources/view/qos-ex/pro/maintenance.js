@@ -154,7 +154,7 @@ return view.extend({
 		// The report is what the GitHub issue form asks for: its "Debug
 		// report" box takes the copied text as it is.
 		var issueUrl = 'https://github.com/choppyc79/QoS-Ex/issues/new?template=bug_report.yml';
-		var checkSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
+		var checkSection = E('div', { 'class': 'cbi-section qos-ex-card pro-diag' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, [ _('Diagnostics'),
 				E('span', { 'class': 'qos-ex-tools' }, E('a', { 'href': issueUrl, 'target': '_blank', 'rel': 'noopener' },
 					_('Report an issue \u2192'))) ]),
@@ -565,8 +565,7 @@ return view.extend({
 				[ _('Ping Filter'), onoff(uci.get('qos-ex', 'pingfilter', 'enabled')) ],
 				[ _('Theme'), String(h.themeName()) ] ]),
 			verSection,
-			E('div', { 'class': 'pro-grid2' }, [ checkSection, autoSection ]),
-			E('div', { 'class': 'pro-grid2' }, [ backupSection, dangerSection ])
+			E('div', { 'class': 'pro-maint-grid' }, [ checkSection, autoSection, backupSection, dangerSection ])
 		]);
 	},
 
