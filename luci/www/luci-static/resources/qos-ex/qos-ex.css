@@ -2134,6 +2134,8 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-chain .pro-node:hover { border-color: var(--qx-acc); }
 .pro-chain .pro-node:focus-visible { outline: 2px solid var(--qx-acc); outline-offset: 2px; }
 .pro-chain .pro-node.cur { border-color: var(--qx-acc); box-shadow: inset 0 3px 0 var(--qx-acc), 0 0 22px -10px var(--qx-acc); }
+/* A stop whose tab (or section) holds an invalid field. */
+.pro-chain .pro-node.err { border-color: var(--qx-bad); box-shadow: inset 0 3px 0 var(--qx-bad); }
 .pro-node-k { font-size: 12px; opacity: .75; }
 .pro-node-v { font-family: var(--qx-mono); font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pro-node-s { font-size: 12px; opacity: .65; min-height: 1.2em; }
