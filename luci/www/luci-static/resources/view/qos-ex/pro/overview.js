@@ -66,7 +66,7 @@ function drawRadar(box, j, view) {
 			if (parent) parent.appendChild(n);
 			return n;
 		}
-		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg', 'role': 'img',
+		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg' + (playIp ? ' live' : ''), 'role': 'img',
 			'aria-label': _('Radar of the servers around your home') });
 		[ 0.25, 0.5, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
 		el('line', { 'x1': C, 'y1': C - RR, 'x2': C, 'y2': C + RR, 'class': 'pro-radar-ring' }, svg);
