@@ -65,6 +65,11 @@
 		"order": 2,
 		"action": { "type": "view", "path": "qos-ex/router/flows" }
 	},
+	"admin/network/qos-ex/live/lagmonitor": {
+		"title": "Lag Monitor",
+		"order": 3,
+		"action": { "type": "view", "path": "qos-ex/router/lagmonitor" }
+	},
 	"admin/network/qos-ex/setup": {
 		"title": "Setup",
 		"order": 40,
