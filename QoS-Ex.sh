@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.6"
+VERSION="3.3.1.7"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4782,7 +4782,14 @@ lm_defaults() {
 	: "${LM_CT:=/proc/net/nf_conntrack}" "${LM_STAT:=/proc/stat}" "${LM_UPT:=/proc/uptime}"
 	: "${LM_STAMP:=/var/run/qos-ex-started}" "${LM_ASRES:=/var/run/qos-ex-autosetup}"
 	: "${LM_PF:=/var/run/qos-ex-pingfilter}" "${LM_SYS:=/sys/class/net}" "${LM_CONFDIR:=/etc/config}"
-	: "${LM_ACCT:=/proc/sys/net/netfilter/nf_conntrack_acct}"
+	: "${LM_ACCT:=/proc/sys/net/netfilter/nf_conntrack_acct}" "${LM_ASLOCK:=/var/run/qos-ex-autosetup.lock}"
+}
+# 0 while Auto Setup's speed test holds its lock (it fills the line with
+# shaping off: no spike is a lag spike then). No flock: never.
+lm_astest() {
+	[ -e "$LM_ASLOCK" ] || return 1
+	flock -n "$LM_ASLOCK" true 2>/dev/null
+	[ $? = 1 ]
 }
 
 lm_num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
@@ -4814,7 +4821,7 @@ lm_conf() {
 lm_reset() {
 	lm_defaults
 	mkdir -p "$LM_RUN"
-	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_MIN=-1 LM_HR=-1 LM_NS=0
+	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_LASTT=0 LM_PAUSE=0
 }
 
 lm_trim() { # FILE KEEP
@@ -4876,13 +4883,17 @@ lm_rates() {
 }
 
 lm_open() {
-	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0
+	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0
 	EV_GWB=$(awk '$2 ~ /^[0-9]/ && (m == "" || $2 + 0 < m) { m = $2 + 0 } END { print m }' "$LM_RUN/samples")
 	lm_snap a
 }
 
+# A new peak takes the "b" snapshot again, at most once every 10 s: it
+# reads the whole conntrack table while the router is busiest.
 lm_track() { # as lm_step's arguments
-	case "$3" in [0-9]*) if [ "$3" -gt "$EV_PEAK" ]; then [ "$EV_PEAK" -gt 0 ] && { lm_snap b; EV_B=1; }; EV_PEAK=$3; fi ;; esac
+	case "$3" in [0-9]*) if [ "$3" -gt "$EV_PEAK" ]; then
+		[ "$EV_PEAK" -gt 0 ] && [ $(($1 - EV_BT)) -ge 10 ] && { lm_snap b; EV_B=1; EV_BT=$1; }
+		EV_PEAK=$3; fi ;; esac
 	case "$2" in [0-9]*) [ "$2" -gt "$EV_GWP" ] && EV_GWP=$2 ;; esac
 	case "$4" in [0-9]*) [ "$4" -gt "$EV_DEFP" ] && EV_DEFP=$4 ;; esac
 	case "$5" in [0-9]*) [ "$5" -gt "$EV_RX" ] && EV_RX=$5 ;; esac
@@ -4977,7 +4988,18 @@ lm_step() {
 		[ "$LM_HR" -ge 0 ] && lm_hour $((LM_HR * 3600))
 		LM_HR=$h
 	fi
-	case "$3" in [0-9]*)
+	if [ "$LM_PAUSE" = 1 ]; then
+		[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
+		LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0
+		return 0
+	fi
+	case "$3" in
+	x)	# The line went (or the target): a spike open then ends at its
+		# last reading once as many are lost as would close it.
+		LM_LOSTN=$((LM_LOSTN + 1))
+		[ "$LM_OPEN" = 1 ] && [ "$LM_LOSTN" -ge "$LM_GOOD" ] && lm_close "$LM_LASTT" ;;
+	[0-9]*)
+		LM_LOSTN=0 LM_LASTT=$1
 		if [ -n "$LM_BASEV" ] && [ "$3" -gt $((LM_BASEV + LM_THR)) ]; then
 			LM_BADN=$((LM_BADN + 1)); LM_GOODN=0
 			[ "$LM_BADN" = 1 ] && LM_T0=$1
@@ -5078,6 +5100,7 @@ lm_run() {
 		lm_read gw; a="$LM_V"; LG=$LM_L
 		lm_read game; b="$LM_V"; LGM=$LM_L
 		lm_read def; c="$LM_V"; LD=$LM_L
+		LM_PAUSE=0; lm_astest && LM_PAUSE=1
 		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms"
 		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT int=$LM_INT base=${LM_BASEV:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
