@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+Current: **LuCI app 1.5.5.0 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+
+## LuCI app 1.5.5.0
+
+- Fixed: Live → Lag Monitor shows a device's name as plain text in the Lag spikes table and on its Make … Low priority button. A name with HTML in it was read as page code.
 
 ## LuCI app 1.5.4.9
 
