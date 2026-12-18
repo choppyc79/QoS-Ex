@@ -162,25 +162,6 @@ function rank(n) {
 	var k = RANK.indexOf(n), m = /^Tin (\d+)$/.exec(n || '');
 	return k >= 0 ? k : m ? 20 - +m[1] : 3.5;
 }
-function fmtMs(v) {
-	return v == null ? '—' : (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' ms';
-}
-function fmtUs(us) {
-	us = +us || 0;
-	return us < 1000 ? us + ' µs' : (us / 1000).toFixed(us < 10000 ? 2 : 1) + ' ms';
-}
-// Short rate: "120.4 Mbit".
-function rShort(v) {
-	v = +v || 0;
-	var u = v >= 1e9 ? [ 1e9, 'Gbit' ] : v >= 1e6 ? [ 1e6, 'Mbit' ] : v >= 1e3 ? [ 1e3, 'kbit' ] : [ 1, 'bit' ];
-	return (+(v / u[0]).toFixed(1)) + ' ' + u[1];
-}
-// A fill fraction 0..1 as a meter with a good / ok / poor band.
-function meter(frac, band) {
-	var i = E('i', { 'class': band || '' });
-	i.style.width = Math.max(0, Math.min(100, (frac || 0) * 100)).toFixed(1) + '%';
-	return E('div', { 'class': 'qx-meter' }, i);
-}
 
 // A segment meter with the same interface as h.qxGauge (svg node, set(frac)).
 function segMeter() {
@@ -254,7 +235,6 @@ return view.extend({
 		var view = this;
 		view.stOut = (loaded[1] && loaded[1].output) || '';
 		view.pf    = loaded[2] || {};
-		view.pfV   = '';
 		view.full  = {};
 		view.names = {};
 		view.macMap = {};
@@ -370,7 +350,6 @@ return view.extend({
 		// full report (health warnings).
 		h.rpcSafe(h.callPfStatus(), {}).then(function(r) {
 			var s = h.parseState((r && r.output) || '').state;
-			view.pfV = s.version || '';
 			Object.assign(view.macMap, h.pfMacMap(s));
 			view.paint();
 		});
@@ -381,7 +360,6 @@ return view.extend({
 			view.macMap = Object.assign(h.hintMacMap(r), view.macMap);
 			view.paint();
 		}).catch(function() {});
-		h.callUpdateCheck(0).then(function(r) { view.upd = r || null; view.paint(); }).catch(function() {});
 		// The last speed test's pings, for the bufferbloat grade.
 		h.rpcSafe(h.callAutosetup('result'), {}).then(function(r) {
 			var kv = {};
@@ -553,62 +531,6 @@ return view.extend({
 				if (!s._err) view.full = h.parseState(s.output || '').state;
 			});
 		}).then(function() { view.paint(); });
-	},
-
-	// The gaming class of one direction, as the shaper runs it.
-	queuePanel: function(d, running, eff) {
-		var view = this, L = view.lt, tc = L.tc, label = d === 'down' ? _('Download') : _('Upload');
-		var td = tc ? (d === 'down' ? tc.ingress : tc.egress) : null;
-		function panel(title, sub, rows, m) {
-			return E('div', { 'class': 'qx-qp' }, [
-				E('div', { 'class': 'qx-label' }, label),
-				E('div', { 'class': 'qx-qp-title' }, [ title ]),
-				sub ? E('div', { 'class': 'qx-sub' }, [ sub ]) : '',
-				m || '',
-				E('div', { 'class': 'qx-qp-rows' }, [].concat.apply([], rows.map(function(x) {
-					return [ E('div', {}, [ x[0] ]), E('div', {}, [ x[1] ]) ];
-				})))
-			]);
-		}
-		function quiet(t) { return panel(E('span', { 'class': 'qos-ex-muted' }, t), '', []); }
-		if (!running) return quiet(_('shaper off'));
-		if (eff === '0') return quiet(_('not shaped'));
-		var S = L.S[d] || [], a = 0, k = 0;
-		S.forEach(function(s) { if (s.dl != null) { a += s.dl; k++; } });
-		var avg = k ? a / k : null;
-		var cake = h.cakeOf(td && td.qdisc);
-		if (cake) {
-			var names = h.cakeTins(cake.options && cake.options.diffserv), i = names.indexOf('Voice');
-			if (i < 0) i = names.length - 1;
-			var t = (cake.tins || [])[i];
-			if (!t) return quiet(_('measuring…'));
-			var tgt = +t.target_us || 0, av = +t.avg_delay_us || 0, fr = tgt ? av / tgt : 0;
-			return panel('CAKE · ' + names[i] + ' ' + _('tin'),
-				_('EF lands here · threshold %s').format(rShort((+t.threshold_rate || 0) * 8)), [
-				[ _('Avg delay'), fmtUs(av) + ' / ' + _('target') + ' ' + fmtUs(tgt) ],
-				[ _('Peak · sparse'), fmtUs(t.peak_delay_us) + ' · ' + fmtUs(t.base_delay_us) ],
-				[ _('Drops · ECN'), (t.drops | 0) + ' · ' + (t.ecn_mark | 0) ],
-				[ _('Flows'), _('%d sparse · %d bulk').format(t.sparse_flows | 0, t.bulk_flows | 0) ],
-				[ _('Sent'), h.fmtBytes(t.sent_bytes) + ' · ' + (t.sent_packets | 0) + ' ' + _('pkts') ]
-			], meter(fr, fr < 0.5 ? 'good' : fr < 1 ? 'ok' : 'poor'));
-		}
-		var p = h.parseTcText(td && td.text), cls = p['class'].filter(function(x) { return x.handle === '1:10'; })[0];
-		if (!cls) return quiet(p['class'].length ? _('no gaming class (1:10)') : _('measuring…'));
-		var q = p.qdisc.filter(function(x) { return x.handle === cls.leaf || x.parent === '1:10'; })[0] || {};
-		var htb = cls.kind === 'htb', rows = [], lim = q.limit_p ? q.limit_p + ' ' + _('pkts') : q.limit_b ? h.fmtBytes(q.limit_b) : '';
-		var fr2 = q.limit_p ? (q.qlen || 0) / q.limit_p : q.limit_b ? (q.backlog || 0) / q.limit_b : 0;
-		rows.push([ _('Queue'), (q.qlen | 0) + ' ' + _('pkts') + ' · ' + h.fmtBytes(q.backlog) + (lim ? ' / ' + lim : '') ]);
-		rows.push([ _('Delay'), fmtMs(avg) + ' · ' + _('%d min avg').format(WIN / 60) ]);
-		if (htb) rows.push([ _('Lended · borrowed'), (cls.lended | 0) + ' · ' + (cls.borrowed | 0) ]);
-		else if (cls.work > 0) rows.push([ _('Real-time share'), Math.round((cls.rtwork || 0) * 100 / cls.work) + '% ' + _('sent') ]);
-		rows.push([ _('Drops · overlimits'), ((q.dropped != null ? q.dropped : cls.dropped) | 0) + ' · ' + ((q.overlimits != null ? q.overlimits : cls.overlimits) | 0) ]);
-		rows.push([ _('Sent'), h.fmtBytes(q.sent_bytes != null ? q.sent_bytes : cls.sent_bytes) + ' · ' +
-			((q.sent_pkts != null ? q.sent_pkts : cls.sent_pkts) | 0) + ' ' + _('pkts') ]);
-		var rt = cls.sc && cls.sc.rt;
-		var sub = htb ? _('rate %s · prio 0').format(rShort(cls.rate))
-			: rt ? _('real-time %s').format(rShort(rt.m2)) + (rt.m1 ? ' · ' + _('burst %s / %s').format(rShort(rt.m1), rt.d) : '') : '';
-		return panel((htb ? 'HTB' : 'HFSC') + ' 1:10 · ' + (q.kind || '?'), sub, rows,
-			meter(fr2, fr2 < 0.5 ? 'good' : fr2 < 0.9 ? 'ok' : 'poor'));
 	},
 
 	paint: function() {
