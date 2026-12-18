@@ -24,6 +24,17 @@ function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? 
 //   pro      QoS-Ex Pro a dark gaming look (qos-ex.css, THEMES)
 //   luci     LuCI Theme the plain LuCI look: stock cards, tables and bars
 
+// The Overview modules (Pro): Now playing and the controls always show; these
+// are the cards the user can leave out. h.MOD_MIN to h.MOD_MAX stay on.
+var MODS = {
+	bloat:   [ _('Bufferbloat'), _('How much your ping rises when the line is busy.') ],
+	traffic: [ _('Traffic stats'), _('Download, upload and gaming traffic, live.') ],
+	radar:   [ _('Radar'), _('The game servers around your home, with a sweep.') ],
+	flows:   [ _('Gaming flow'), _('The game streams running now.') ],
+	servers: [ _('Best servers'), _('The lowest-ping servers the Ping Filter has seen.') ],
+	queue:   [ _('Gaming queue'), _('How the line is shared between Gaming, Voice, Normal and Bulk.') ]
+};
+
 var THEMES = [
 	{ id: 'default', name: _('QoS-Ex'), tag: _('Default'),
 	  text: _('The look QoS-Ex has always had. Soft cards and a teal accent, light or dark with the LuCI theme.') },
@@ -41,6 +52,8 @@ return view.extend({
 	render: function() {
 		var view = this;
 		view.busy = false;
+		view.mods = E('div', { 'class': 'pro-mods' });
+		view.modNote = E('div', { 'class': 'qx-sub' });
 		view.grid = E('div', { 'class': 'qx-th-grid', 'role': 'radiogroup', 'aria-label': _('Theme') });
 		var head = h.pageHead(_('Theme'), null, {});
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head,
@@ -49,8 +62,13 @@ return view.extend({
 				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Theme'),
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' },
 						_('Applies to every QoS-Ex page, for every browser.')) ]),
-				view.grid ]) ]);
+				view.grid ]),
+			E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Overview modules'),
+					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' }, _('Pick what the Overview shows.')) ]),
+				view.mods, view.modNote ]) ]);
 		view.paint();
+		view.paintMods();
 		return page;
 	},
 
@@ -82,6 +100,39 @@ return view.extend({
 				E('div', { 'class': 'qx-sub' }, t.text),
 				btn ]);
 		}));
+	},
+
+	paintMods: function() {
+		var view = this, on = h.proModules(), n = on.length;
+		dom.content(view.mods, h.MODULES.map(function(m) {
+			var is = on.indexOf(m) >= 0;
+			// At the minimum a module cannot be switched off; at the maximum none can be added.
+			var lock = view.busy || (is ? n <= h.MOD_MIN : n >= h.MOD_MAX);
+			return E('label', { 'class': 'pro-mod' + (is ? ' on' : '') + (lock && !view.busy ? ' lock' : '') }, [
+				E('input', { 'type': 'checkbox', 'checked': is ? '' : null, 'disabled': lock ? '' : null,
+					'change': function(ev) { view.pickMods(m, ev.target.checked); } }),
+				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
+				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
+		}));
+		dom.content(view.modNote, _('%d of %d on. Keep between %d and %d.').format(n, h.MODULES.length, h.MOD_MIN, h.MOD_MAX));
+	},
+
+	pickMods: function(m, want) {
+		var view = this;
+		if (view.busy) return;
+		var cur = h.proModules(), next = h.MODULES.filter(function(x) { return x === m ? want : cur.indexOf(x) >= 0; });
+		if (next.length < h.MOD_MIN || next.length > h.MOD_MAX) return view.paintMods();
+		view.busy = true; view.paintMods();
+		return h.callUiModules(next.join(' ')).then(function(r) {
+			if (!(r && r.ok)) throw new Error('refused');
+			return h.uciReload();
+		}).then(function() {
+			h.notifyOk(_('Overview modules saved'));
+		}, function() {
+			h.notifyErr(_('Could not save the modules'));
+		}).then(function() {
+			view.busy = false; view.paintMods();
+		});
 	},
 
 	pick: function(id) {
