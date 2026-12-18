@@ -5,7 +5,20 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.6**
+Current: **LuCI app 1.5.3.5 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.3.5
+
+- Fixed: with Lag Monitor on and QoS-Ex off, Live → Lag Monitor said "Starting…" for good. It now says Lag Monitor runs only while QoS-Ex is on.
+- Fixed: when the router did not answer the page's first request, Lag Monitor showed as off with a Turn on button. It now says there is no answer yet and keeps asking.
+- Fixed: "Make … Low priority" was offered for a Gaming device added by its address rather than its MAC.
+- Changed: the page fetches the 30 days behind Prime Time every 5 minutes, not every second.
+
+## Shaper 3.3.1.7
+
+- Fixed: Lag Monitor logged lag spikes during Auto Setup's speed test as "line full". It no longer looks for spikes while the test runs.
+- Fixed: a lag spike open when the line dropped stayed open until the line came back, with a long, wrong duration. It now ends at its last reading.
+- Changed: during a lag spike, Lag Monitor reads the router's connection list at most once every 10 s.
 
 ## LuCI app 1.5.3.4
 
