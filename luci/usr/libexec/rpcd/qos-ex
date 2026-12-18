@@ -483,6 +483,7 @@ case "$1" in
 	"pf_status":    {},
 	"pf_servers":   { "peek": false },
 	"pf_telemetry": { "ip": "" },
+	"lagmon":       {},
 	"pf_action":    { "verb": "", "ip": "", "ms": 0 },
 	"pf_text":      { "verb": "", "ip": "" },
 	"pf_run":       { "verb": "", "ip": "" },
@@ -996,6 +997,34 @@ EOL
 					'{'*'}') printf '%s\n' "$out" ;;
 					*) printf '{"servers":[],"ts":0,"threshold":0,"enabled":0,"activity":"idle"}\n' ;;
 				esac
+				;;
+			lagmon)
+				# Lag Monitor's ring files (lagmon.sh, the shaper's LAGMON
+				# block writes them; keep the columns in step), read here: no
+				# backend run. Numbers or null; "x" (lost) is -1; words are
+				# checked, anything else reads "-".
+				_lm=/var/run/qos-ex-lagmon
+				_le=$(uci -q get qos-ex.lagmon.enabled)
+				_st=""; { read -r _st < "$_lm/status"; } 2>/dev/null
+				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_lm/hourly"; } 2>/dev/null |
+				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" '
+					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
+					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
+					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
+					function row(t,   s, i) { s = "["; for (i = 1; i <= NF; i++) s = s (i > 1 ? "," : "") ((i in t) ? w($i) : n($i)); return s "]" }
+					BEGIN { sec = "s"; S[8] = 1; E[10] = 1; E[12] = 1; X[0] = 0 }
+					$0 == "@@E" { sec = "e"; next }
+					$0 == "@@H" { sec = "h"; next }
+					sec == "s" { s = s (s != "" ? "," : "") row(S); next }
+					sec == "e" && NF >= 12 { e = e (e != "" ? "," : "") row(E); next }
+					sec == "h" { h = h (h != "" ? "," : "") row(X); next }
+					END {
+						it = kv("int") + 0; ts = kv("ts") + 0
+						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
+						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"int\":%d,\"base\":%s,\"open\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), it, n(kv("base")), kv("open") + 0
+						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def")
+						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":[%s]}\n", s, e, h
+					}'
 				;;
 			pf_telemetry)
 				read_params
