@@ -249,7 +249,7 @@ marked. Nothing is saved until step ⑥.
   it held steady (`steady_pct`), 85% when it moved a lot (`jumpy_pct`),
   otherwise as it is (90% unless you set another). 80% on a mobile or
   satellite line. Not after typed speeds, a direction the router's CPU held
-  back, or one measured from LibreSpeed.
+  back, or one measured from LibreSpeed below the WAN port's speed.
 - **Leaf queue** and **Gaming class queue** — with HFSC or HTB only: the
   queue inside the classes (sfq on a low-spec router, fq_codel otherwise)
   and the Gaming class's own (sfq).
