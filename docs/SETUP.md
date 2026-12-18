@@ -164,12 +164,14 @@ what a speed test measures, then **Save & Apply**. **Headroom** (default
 (below).
 
 **Link layer** and **Overhead** describe the line. Auto Setup sets both
-from the WAN type; to set them by hand:
+from the line type picked in its first step (Auto: from the WAN type); to
+set them by hand:
 
 | Line | Link layer | Overhead (bytes) |
 |---|---|---|
-| Ethernet, cable, fibre | Ethernet | 38 |
+| Ethernet, fibre, mobile, satellite | Ethernet | 38 |
 | The same over PPPoE | Ethernet | 46 |
+| Cable (DOCSIS) | Ethernet | 18, and MPU 64 |
 | VDSL (PTM) | Ethernet | 22 (30 with PPPoE) |
 | ADSL | ATM (ADSL) | 44 |
 
@@ -647,6 +649,8 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `high_cores` / `high_mhz` / `high_ram_mb` | `4` / `1500` / `1024` | At or over all three (or any x86 router) the router is high-end; between low and high it is mid-range. The figures are the router's own: a router sold with 1 GB reports a little under 1024 MB, and a CPU that reports no speed counts as 0, so both are mid-range |
 | `queue_low` / `queue_mid` / `queue_high` | `htb` / `hfsc` / `cake` | The queue suggested for each kind of router when no queue check ran: `cake`, `hfsc` or `htb`. It is one step lighter (never two) after `cake_max_mbit` or `cpu_busy_pct`, never richer than a queue the check found does not keep up, and HTB is suggested instead when the queue's kernel module is missing |
 | `cake_max_mbit` | `500` | With no queue check, on a router that is not x86, a line faster than this many Mbit (either way) gets HFSC instead of CAKE: CAKE shapes each direction on one CPU core. `0` = off |
+| `steady_pct` / `jumpy_pct` | `5` / `15` | After a speed test, a line whose speed moved this % or less from second to second (the larger of the two directions) gets `headroom_steady` suggested; this % or more gets `headroom_jumpy` |
+| `headroom_steady` / `headroom_jumpy` / `headroom_mobile` | `95` / `85` / `80` | The Headroom Auto Setup suggests for a steady line, a line whose speed moved, and a mobile or satellite line |
 | `bloat_ok_ms` | `5` | After a speed test, a line whose ping rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
 | `rules_low` / `rules_mid` / `rules_high` | `simple` / `adaptive` / `adaptive` | The rule set suggested for each kind of router: `simple`, `advanced` or `adaptive` |
 
