@@ -358,7 +358,11 @@ return view.extend({
 			return;
 		}
 		var S = d.samples || [], ev = (d.events || []).slice().reverse(), lost = d.lost || {};
-		var srv = last(S, 7), sms = last(S, 8);
+		// The server in play and its ping, from the newest sample: after a
+		// match the server column reads "-" and no older ping shows.
+		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
+		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
+			if (S[si][8] != null) { sms = S[si][8]; break; }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
