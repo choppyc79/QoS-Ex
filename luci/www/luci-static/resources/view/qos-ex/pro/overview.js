@@ -410,10 +410,18 @@ return view.extend({
 		h.pollWhile(head, function() { return view.poll(); },
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
 
-		var b = view.boxes;
+		// The modules the user picked (System > Theme): Now playing and the
+		// controls are always there; the rest follow settings.pro_modules.
+		var b = view.boxes, mods = h.proModules(), on = function(m) { return mods.indexOf(m) >= 0; };
+		var side = [ on('flows') ? b.flows : null, on('servers') ? b.servers : null ].filter(Boolean);
+		var rest = [];
+		if (on('radar') && side.length) rest.push(E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, side) ]));
+		else if (on('radar')) rest.push(b.radar);
+		else if (side.length) rest.push(E('div', { 'class': 'pro-col' }, side));
+		if (on('queue')) rest.push(b.cls);
 		return E([], [ head, b.alert, b.setup,
-			E('div', { 'class': 'qx-hero pro-hero' }, [ b.now, b.bloat, ctl ]),
-			tiles, E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, [ b.flows, b.servers ]) ]), b.cls ]);
+			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
+			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
 	},
 
 	// One live sample. Counters are cumulative: the first sample, or a
