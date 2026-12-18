@@ -81,6 +81,9 @@ return view.extend({
 			h.qxLook(id);
 			return h.uciReload();
 		}).then(function() {
+			// Light or dark (data-qx-dark) is read from the page's colours:
+			// read again under the new look, not left from the old one.
+			h.qxTheme();
 			h.notifyOk(_('Theme saved'));
 		}, function() {
 			h.notifyErr(_('Could not save the theme'));
