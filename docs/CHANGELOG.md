@@ -5,7 +5,18 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.2 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+Current: **LuCI app 1.5.5.3 · Ping Filter 2.2.0.2 · shaper 3.3.2.0**
+
+## LuCI app 1.5.5.3
+
+- New: Auto Setup's first step has a **Line type** list (Auto, Fibre / Ethernet, Cable, VDSL, ADSL, Mobile, Satellite). The overhead, MPU and Headroom suggested follow it.
+- Changed: Headroom is marked "suggested" in step ③ when Auto Setup suggests it.
+
+## Shaper 3.3.2.0
+
+- New: Auto Setup suggests the overhead and MPU for the line type picked (cable: 18 bytes, MPU 64). Auto finds a mobile WAN too.
+- New: Auto Setup suggests Headroom from the speed test: 95% when the line's speed held steady, 85% when it moved a lot, 80% on a mobile or satellite line. The speed test result keeps how much each direction moved (`var_down`, `var_up`), and the debug report shows it.
+- New settings: `autosetup.steady_pct`, `jumpy_pct`, `headroom_steady`, `headroom_jumpy`, `headroom_mobile`.
 
 ## LuCI app 1.5.5.2
 
