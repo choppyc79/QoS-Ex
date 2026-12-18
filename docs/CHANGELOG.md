@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.3 · Ping Filter 2.2.0.2 · shaper 3.3.2.0**
+Current: **LuCI app 1.5.5.3 · Ping Filter 2.2.0.2 · shaper 3.3.2.1**
+
+## Shaper 3.3.2.1
+
+- Changed: Auto Setup's Headroom from the speed test also counts a direction measured from the LibreSpeed backup when it filled the WAN port. Cloudflare often limits repeat tests, so the download then comes from LibreSpeed and no Headroom was suggested.
 
 ## LuCI app 1.5.5.3
 
