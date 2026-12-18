@@ -237,6 +237,12 @@ return view.extend({
 
 	render: function(loaded) {
 		var view = this;
+		// A view Footstrap kept draws again: the map of its last visit goes,
+		// with its window handlers and layers (initMap makes a new one).
+		if (view.map) {
+			try { view.map.remove(); } catch (e) {}
+			view.map = view.layerGroup = view.homeLayer = null;
+		}
 		var pfServers = loaded[1] || {};
 
 		// v1.0.1: when PF is disabled, the Map is still useful as a
