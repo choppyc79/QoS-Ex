@@ -1201,11 +1201,18 @@ test_speedtest() {
 	for k in down up; do
 		case " $seen " in *" $k "*) pass "the page is told the $k phase (shaper 3.2.2.4)" ;; *) fail "no $k phase in the state file" ;; esac
 	done
-	info "$(grep -E '^(down_kbps|up_kbps|cpu_down|sirq_down|sirqmax_down|drops_down|cpu_up|sirqmax_up|drops_up|limit_down|limit_up|bound|fail_down|fail_up|fails_down|fails_up|src_down|src_up|ls_server)=' "$R" | tr '\n' ' ')"
+	info "$(grep -E '^(down_kbps|up_kbps|cpu_down|sirq_down|sirqmax_down|drops_down|cpu_up|sirqmax_up|drops_up|limit_down|limit_up|bound|fail_down|fail_up|fails_down|fails_up|src_down|src_up|ls_server|var_down|var_up)=' "$R" | tr '\n' ' ')"
 	if grep -q '^fail_down=' "$R"; then pass "the result keeps each direction's last fetch error (shaper 3.2.2.6)"
 	else fail "no fail_down= in the result (shaper 3.2.2.6 keeps it)"; fi
 	if grep -q '^fails_down=' "$R"; then pass "the result counts each direction's failed fetches (shaper 3.2.2.8)"
 	else fail "no fails_down= in the result (shaper 3.2.2.8 keeps it)"; fi
+	v=$(sed -n 's/^var_down=//p' "$R")
+	case "$v" in
+		'') if grep -q '^var_down=' "$R"; then info "how much the download moved: under 3 seconds measured (no figure)"
+		    else fail "no var_down= in the result (shaper 3.3.2.0 keeps how much the rate moved)"; fi ;;
+		*[!0-9]*) fail "var_down=$v is not a number" ;;
+		*) pass "the result keeps how much the rate moved: download ${v}% (shaper 3.3.2.0)" ;;
+	esac
 	if [ "$(uci -q get qos-ex.autosetup.fit_check)" = 0 ]; then
 		info "the queue check is off (autosetup.fit_check 0)"
 	elif grep -qE '^fit_(cake|hfsc|htb)=(pass|fail),' "$R"; then
