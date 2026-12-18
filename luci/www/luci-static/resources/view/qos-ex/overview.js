@@ -237,7 +237,7 @@ return view.extend({
 			view.macMap = Object.assign(h.hintMacMap(r), view.macMap);
 			view.paint();
 		}).catch(function() {});
-		h.callUpdateCheck(0).then(function(r) { view.upd = r || null; view.paint(); }).catch(function() {});
+		h.callUpdateCheck().then(function(r) { view.upd = r || null; view.paint(); }).catch(function() {});
 		// Set up on other hardware (a config restored onto a new router),
 		// only when Auto Setup recorded the hardware. The router judges it
 		// (hw_changed: RAM may move a little with a new kernel), asked once
@@ -393,12 +393,12 @@ return view.extend({
 		var td = tc ? (d === 'down' ? tc.ingress : tc.egress) : null;
 		function panel(title, sub, rows, m) {
 			return E('div', { 'class': 'qx-qp' }, [
-				E('div', { 'class': 'qx-label' }, label),
-				E('div', { 'class': 'qx-qp-title' }, title),
-				sub ? E('div', { 'class': 'qx-sub' }, sub) : '',
+				E('div', { 'class': 'qx-label' }, [ label ]),
+				E('div', { 'class': 'qx-qp-title' }, [ title ]),
+				sub ? E('div', { 'class': 'qx-sub' }, [ sub ]) : '',
 				m || '',
 				E('div', { 'class': 'qx-qp-rows' }, [].concat.apply([], rows.map(function(x) {
-					return [ E('div', {}, x[0]), E('div', {}, x[1]) ];
+					return [ E('div', {}, [ x[0] ]), E('div', {}, [ x[1] ]) ];
 				})))
 			]);
 		}
