@@ -171,7 +171,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('qos-ex').catch(function() {}),
-			h.rpcSafe(h.callLagmon(), {}),
+			h.rpcSafe(h.callLagmon(true), {}),
 			h.lanHints('')
 		]);
 	},
@@ -187,6 +187,9 @@ return view.extend({
 		});
 		view.root = E('div', { 'class': 'qos-ex-scope qx-lm' });
 		view.days = 7;
+		// The hourly lines (30 days) come with the first answer, then every
+		// 5 minutes: they change once an hour.
+		view.hourly = null; view.hAt = 0;
 		view.chart = makeChart(170);
 		view.paint(d);
 
@@ -201,7 +204,7 @@ return view.extend({
 		function sample() {
 			if (busy || !document.body.contains(view.root)) return Promise.resolve();
 			busy = true;
-			return h.rpcSafe(h.callLagmon(), {}).then(function(r) {
+			return h.rpcSafe(h.callLagmon(Date.now() - view.hAt > 300000), {}).then(function(r) {
 				busy = false;
 				if (!r._err) view.paint(r);
 			}).catch(function() { busy = false; });
@@ -210,7 +213,11 @@ return view.extend({
 			if (handler) { poll.remove(handler); handler = null; }
 			if (sec > 0) {
 				handler = function() {
-					if (gone()) { poll.remove(handler); handler = null; return Promise.resolve(); }
+					if (gone()) {
+						poll.remove(handler); handler = null;
+						window.removeEventListener('resize', onResize);
+						return Promise.resolve();
+					}
 					return document.hidden ? Promise.resolve() : sample();
 				};
 				poll.add(handler, sec);
@@ -281,10 +288,14 @@ return view.extend({
 		case 'queue':
 			return E('a', { 'href': L.url('admin/network/qos-ex/setup') + '#line' }, _('Lower the rates'));
 		case 'full':
-			var gm = L.toArray(uci.get('qos-ex', 'ips', 'gaming_mac')).map(function(m) { return String(m).toLowerCase(); });
-			var lo = L.toArray(uci.get('qos-ex', 'ips', 'lowprio_mac')).map(function(m) { return String(m).toLowerCase(); });
-			if (!dev || gm.indexOf(dev.mac) >= 0) return E('span', { 'class': 'qos-ex-muted' }, _('A download filled the line'));
-			if (lo.indexOf(dev.mac) >= 0) return E('span', { 'class': 'qos-ex-muted' }, _('Already Low priority'));
+			// A device in a list by its MAC or by a typed address.
+			var inList = function(k) {
+				var l = [].concat(L.toArray(uci.get('qos-ex', 'ips', k + '_mac')), L.toArray(uci.get('qos-ex', 'ips', k + '_ipv4')),
+					L.toArray(uci.get('qos-ex', 'ips', k + '_ipv6'))).map(function(m) { return String(m).toLowerCase(); });
+				return l.indexOf(dev.mac) >= 0 || l.indexOf(String(ev[11]).toLowerCase()) >= 0;
+			};
+			if (!dev || inList('gaming')) return E('span', { 'class': 'qos-ex-muted' }, _('A download filled the line'));
+			if (inList('lowprio')) return E('span', { 'class': 'qos-ex-muted' }, _('Already Low priority'));
 			return E('button', { 'class': 'cbi-button qx-mini', 'click': function() { view.makeLow(dev); } },
 				_('Make %s Low priority').format(dev.name));
 		case 'isp':
@@ -297,13 +308,30 @@ return view.extend({
 	paint: function(d) {
 		var view = this;
 		if (h.uciBusy()) return;
+		if (d._err && !view.last) {
+			dom.content(view.root, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor')),
+				E('p', { 'class': 'qos-ex-muted' }, _('No answer from the router yet; trying again.'))
+			]));
+			return;
+		}
+		if (d._err) return;
+		if (Array.isArray(d.hourly)) { view.hourly = d.hourly; view.hAt = Date.now(); }
 		view.last = d;
 		var main = String(uci.get('qos-ex', 'settings', 'enabled') || '');
+		var on = /^(1|yes|on|true|enabled)$/i.test(main);
 		var kids = [];
+		if (d.enabled && !on) {
+			dom.content(view.root, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is waiting')),
+				E('p', {}, _('QoS-Ex is off: Lag Monitor runs only while it is on.'))
+			]));
+			return;
+		}
 		if (!d.enabled) {
 			kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is off')),
-				/^(1|yes|on|true|enabled)$/i.test(main) ? '' : E('p', {}, _('QoS-Ex is off: Lag Monitor runs only while it is on.')),
+				on ? '' : E('p', {}, _('QoS-Ex is off: Lag Monitor runs only while it is on.')),
 				E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, 'turnOn') }, _('Turn on'))
 			]));
 			dom.content(view.root, kids);
@@ -355,7 +383,7 @@ return view.extend({
 		});
 		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, [ _('Prime Time'), E('span', { 'class': 'qx-pfctl' }, sw) ])
-		].concat(primeTime(d.hourly || [], view.days))));
+		].concat(primeTime(view.hourly || [], view.days))));
 
 		dom.content(view.root, kids);
 		paintChart(view.chart, S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30));
