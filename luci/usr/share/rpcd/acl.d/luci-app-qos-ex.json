@@ -19,7 +19,7 @@
 		},
 		"write": {
 			"ubus": {
-				"qos-ex":  [ "action", "pf_action", "pf_set_home", "pf_run", "update_run", "update_cfg", "update_branch", "ui_theme", "uninstall_run", "cfg_import", "debug", "cfg_export", "autosetup_run" ]
+				"qos-ex":  [ "action", "pf_action", "pf_set_home", "pf_run", "update_run", "update_cfg", "update_branch", "ui_theme", "ui_modules", "uninstall_run", "cfg_import", "debug", "cfg_export", "autosetup_run" ]
 			},
 			"uci":  [ "qos-ex" ]
 		}
