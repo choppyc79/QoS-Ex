@@ -880,8 +880,9 @@ branch can differ only there. A part whose new version is on GitHub but not
 yet in the feed reads "not in the feed yet": the feed is built a few
 minutes after each change.
 
-- **Check now** looks again. **Check automatically** (on by default) looks
-  at most once an hour, when QoS-Ex is opened.
+- **Check now** looks again (a login that may change settings only).
+  **Check automatically** (on by default) looks at most once an hour, when
+  QoS-Ex is opened.
 - **Update now** updates the `qos-ex` package from the feed and keeps
   your settings. Only what changed restarts:
   - an update of the shaper pauses shaping for a few seconds;
