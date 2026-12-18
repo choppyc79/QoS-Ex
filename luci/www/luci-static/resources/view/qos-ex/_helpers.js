@@ -517,6 +517,7 @@ return baseclass.extend({
 	// a page is watching.
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
+	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon' }),
 	callPfAction:  rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
 	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ] }),
 	// pf_run is pf_text's mutating half. Same {"output":"..."} shape, but it
