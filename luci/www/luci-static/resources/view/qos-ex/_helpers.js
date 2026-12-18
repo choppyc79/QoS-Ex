@@ -534,7 +534,10 @@ return baseclass.extend({
 	callCfgImport: rpc.declare({ object: 'qos-ex', method: 'cfg_import', params: [ 'data' ] }),
 	// Updates: latest versions on the update branch, main or dev (cached on
 	// the router), the one-click upgrade (write ACL) and its log.
-	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'force', 'inst' ] }),
+	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'inst' ] }),
+	// Check now: refetches (write ACL: a read-only login cannot make the
+	// router fetch from GitHub).
+	callUpdateCheckNow: rpc.declare({ object: 'qos-ex', method: 'update_check_now', params: [ 'inst' ] }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
 	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
@@ -702,7 +705,7 @@ return baseclass.extend({
 	// no status of their own: the Status-page tile.
 	updAvail: function() {
 		var self = this;
-		return this.callUpdateCheck(0, 1).then(function(r) {
+		return this.callUpdateCheck(1).then(function(r) {
 			return !r || r.off || r.error || !r.checked ? [] : self.updNewer(r,
 				{ shaper: r.i_shaper, pf: r.i_pf, luci: '__VERSION__'.replace(/^v/, '') });
 		}).catch(function() { return []; });
@@ -1763,6 +1766,11 @@ return baseclass.extend({
 				if (p[2] === 'qos-ex' && place()) return;
 				mo.disconnect();
 				document.body.classList.remove('qx-app');
+				// The QoS-Ex look sits on <html>, which outlives the page too:
+				// its colours would reach LuCI's own pages (the QoS-Ex box on
+				// Status -> Overview). pageHead puts it back on return.
+				document.documentElement.removeAttribute('data-qx-theme');
+				document.documentElement.removeAttribute('data-qx-dark');
 			});
 			mo.observe(host, { childList: true });
 		}
