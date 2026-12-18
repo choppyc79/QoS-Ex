@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.6 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.3.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.3.7
+
+- Changed: Lag Monitor's Prime Time says what its bars are (the average game ping for each hour of the day), with a ms scale, a key for the best, worst and other hours, and each hour's figure on hover. The chart is drawn at the card's width, so its labels are no longer stretched.
 
 ## LuCI app 1.5.3.6
 
