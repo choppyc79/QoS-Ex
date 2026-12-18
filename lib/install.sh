@@ -2877,9 +2877,9 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	esac
 	# Headroom: more room on a line whose speed moves all the time (mobile,
 	# satellite); else from how steady a fresh speed test found the line,
-	# each direction measured from the test server and not held by the CPU
-	# (a CPU-held direction's spread is the CPU's, a LibreSpeed server's its
-	# own). Between steady_pct and jumpy_pct: none suggested. The rates and
+	# each direction not held by the CPU (its spread is the CPU's) and
+	# measured from the test server, or from a LibreSpeed server that filled
+	# the WAN port (below it, the server may be what moved). Between steady_pct and jumpy_pct: none suggested. The rates and
 	# the queue check below use the Headroom suggested.
 	if [ "$_pfo" = 0 ]; then
 		case "$_lt" in
@@ -2890,7 +2890,8 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 					_vd=$(_as_kv var_down "$AS_RUN"); _vu=$(_as_kv var_up "$AS_RUN")
 					if _isnum "$_vd" && _isnum "$_vu" &&
 					   [ "$(_as_kv limit_down "$AS_RUN")" != router ] && [ "$(_as_kv limit_up "$AS_RUN")" != router ] &&
-					   [ "$(_as_kv src_down "$AS_RUN")" != librespeed ] && [ "$(_as_kv src_up "$AS_RUN")" != librespeed ]; then
+					   { [ "$(_as_kv src_down "$AS_RUN")" != librespeed ] || [ "$(_as_kv limit_down "$AS_RUN")" = port ]; } &&
+					   { [ "$(_as_kv src_up "$AS_RUN")" != librespeed ] || [ "$(_as_kv limit_up "$AS_RUN")" = port ]; }; then
 						_vm=$_vd; [ "$_vu" -gt "$_vm" ] && _vm=$_vu
 						if [ "$_vm" -le "$(_as_num steady_pct 5)" ]; then
 							_hs=$(_as_num headroom_steady 95); _hsw="the line held steady in the speed test (varied ${_vm}%): more of it can be shaped"
