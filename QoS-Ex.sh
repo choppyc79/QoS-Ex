@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.1.8"
+VERSION="3.3.1.9"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4700,8 +4700,8 @@ stats_counters() {
 ### /usr/lib/qos-ex/lagmon.sh; procd runs it as the `lagmon` instance. Self-
 ### contained: ping, awk, tc, nft, uci, ip and the shell only. It watches the
 ### line: the gateway and the internet in the Gaming class, the internet in
-### the Bulk class (where big downloads go), and logs each lag spike with its
-### cause.
+### the Bulk class (where big downloads go) and in the default class (where
+### browsing and streaming go), and logs each lag spike with its cause.
 
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
@@ -4747,7 +4747,9 @@ lm_gw() {
 # and their conntrack mark makes the replies EF too (QoS-Ex's bits only).
 # The downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
 # that size) goes LE both ways, in the Bulk class (1:15 / CAKE's Bulk tin),
-# where the rule sets put big downloads.
+# where the rule sets put big downloads. The browsing ping (80 data bytes,
+# IP length 108) goes CS0 both ways, in the default class (1:13 / CAKE's
+# Best Effort tin), where browsing and streaming go.
 # The file sits where the fw4 include finds it after a firewall restart.
 #   lm_nft add GW TGT | lm_nft del
 lm_nft() {
@@ -4764,6 +4766,7 @@ lm_nft() {
 		'		type filter hook output priority -150; policy accept;' \
 		"		ip daddr { $d } icmp type echo-request ip length 128 ip dscp set ef meta priority set 1:10 ct mark set ct mark and 0x00ffff40 or 0x000000ae" \
 		"		ip daddr $3 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
+		"		ip daddr $3 icmp type echo-request ip length 108 ip dscp set cs0 meta priority set 1:13 ct mark set ct mark and 0x00ffff40 or 0x00000080" \
 		'	}' '}' > "$f.t" || return 1
 	# Kept for the fw4 include only once it has loaded: a file that does not
 	# load would fail every firewall load after it.
@@ -4888,7 +4891,7 @@ lm_rates() {
 }
 
 lm_open() {
-	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0
+	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_WEBP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0
 	EV_GWB=$(awk '$2 ~ /^[0-9]/ && (m == "" || $2 + 0 < m) { m = $2 + 0 } END { print m }' "$LM_RUN/samples")
 	lm_snap a
 }
@@ -4901,6 +4904,7 @@ lm_track() { # as lm_step's arguments
 		EV_PEAK=$3; fi ;; esac
 	case "$2" in [0-9]*) [ "$2" -gt "$EV_GWP" ] && EV_GWP=$2 ;; esac
 	case "$4" in [0-9]*) [ "$4" -gt "$EV_DEFP" ] && EV_DEFP=$4 ;; esac
+	case "${10}" in [0-9]*) [ "${10}" -gt "$EV_WEBP" ] && EV_WEBP=${10} ;; esac
 	case "$5" in [0-9]*) [ "$5" -gt "$EV_RX" ] && EV_RX=$5 ;; esac
 	case "$6" in [0-9]*) [ "$6" -gt "$EV_TX" ] && EV_TX=$6 ;; esac
 	case "$7" in 1) EV_M=1 ;; 0) [ "$EV_M" = - ] && EV_M=0 ;; esac
@@ -4923,37 +4927,41 @@ lm_close() { # NOW
 	[ -n "$EV_GWB" ] && [ "$EV_GWP" -gt 0 ] && gwr=$((EV_GWP - EV_GWB))
 	cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR")
 	dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANPFX")
-	echo "$EV_START $now $EV_BASE $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--}" >> "$LM_RUN/events"
+	echo "$EV_START $now $EV_BASE $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP" >> "$LM_RUN/events"
 	logger -t QoS-Ex-lagmon "lag spike: ${EV_BASE} -> ${EV_PEAK} ms for $((now - EV_START)) s, cause $cause" 2>/dev/null
 	rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
 	LM_OPEN=0 LM_GOODN=0
 }
 
-# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match
+# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg
 lm_minute() { # MINUTE_START
 	awk -v f="$1" -v t=$(($1 + 60)) '$1 >= f && $1 < t {
 			if ($3 ~ /^[0-9]/) { g = $3 + 0; n++; s += g; if (n == 1 || g < lo) lo = g; if (g > hi) hi = g }
 			if ($2 ~ /^[0-9]/) { gn++; gs += $2 }
 			if ($4 ~ /^[0-9]/) { dn++; ds += $4 }
+			if ($10 ~ /^[0-9]/) { wn++; ws += $10 }
 			k++; rx += $5; tx += $6; if ($7 == 1) m = 1 }
-		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d\n", f,
+		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s\n", f,
 			n ? lo : "-", n ? int(s / n + 0.5) : "-", n ? hi : "-",
-			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", rx / k, tx / k, m }' \
+			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", rx / k, tx / k, m,
+			wn ? int(ws / wn + 0.5) : "-" }' \
 		"$LM_RUN/samples" >> "$LM_RUN/minutes"
 	[ "$(wc -l < "$LM_RUN/minutes")" -le 1584 ] || lm_trim "$LM_RUN/minutes" 1440
 }
 
-# One hour: ts game_avg game_min game_max gw_avg def_avg events match_min
+# One hour: ts game_avg game_min game_max gw_avg def_avg events match_min web_avg
 lm_hour() { # HOUR_START
 	[ -f "$LM_RUN/events" ] || : > "$LM_RUN/events"
 	{ awk -v f="$1" -v t=$(($1 + 3600)) 'FILENAME == ARGV[1] { if ($1 >= f && $1 < t) ev++; next }
 		$1 >= f && $1 < t { k++; mm += $9
 			if ($3 ~ /^[0-9]/) { n++; s += $3; if (n == 1 || $2 < lo) lo = $2; if ($4 > hi) hi = $4 }
 			if ($5 ~ /^[0-9]/) { gn++; gs += $5 }
-			if ($6 ~ /^[0-9]/) { dn++; ds += $6 } }
-		END { if (k) printf "%d %s %s %s %s %s %d %d\n", f,
+			if ($6 ~ /^[0-9]/) { dn++; ds += $6 }
+			if ($10 ~ /^[0-9]/) { wn++; ws += $10 } }
+		END { if (k) printf "%d %s %s %s %s %s %d %d %s\n", f,
 			n ? int(s / n + 0.5) : "-", n ? lo + 0 : "-", n ? hi + 0 : "-",
-			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", ev, mm }' \
+			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", ev, mm,
+			wn ? int(ws / wn + 0.5) : "-" }' \
 		"$LM_RUN/events" "$LM_RUN/minutes"; } 2>/dev/null >> "$LM_RUN/hourly"
 	lm_flush
 }
@@ -4978,7 +4986,7 @@ lm_flush() {
 }
 
 # One reading of every stream.
-#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS
+#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB
 lm_step() {
 	local m=$(($1 / 60)) h=$(($1 / 3600))
 	echo "$*" >> "$LM_RUN/samples"
@@ -5068,14 +5076,14 @@ lm_nap() { sleep "$1" & LM_SLP=$!; wait "$LM_SLP"; LM_SLP=''; }
 
 # Runs until the config turns it off or changes what it pings.
 lm_run() {
-	local gw up rx tx prx ptx pu st ts srv sms m n=0 a gat=''
+	local gw up rx tx prx ptx pu st ts srv sms m w n=0 a gat=''
 	gw=$(lm_gw "$LM_WAN")
 	for a in events hourly; do [ -s "$LM_RUN/$a" ] || cp "$LM_FLASH/$a" "$LM_RUN/$a" 2>/dev/null; done
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
-	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def
+	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
-	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 64
-	LM_STREAMS="$LM_STREAMS game def"
+	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
+	LM_STREAMS="$LM_STREAMS game def web"
 	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
 	while :; do
 		lm_nap "$LM_INT"
@@ -5105,9 +5113,10 @@ lm_run() {
 		lm_read gw; a="$LM_V"; LG=$LM_L
 		lm_read game; b="$LM_V"; LGM=$LM_L
 		lm_read def; c="$LM_V"; LD=$LM_L
+		lm_read web; w="$LM_V"; LW=$LM_L
 		LM_PAUSE=0; lm_astest && LM_PAUSE=1
-		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms"
-		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT int=$LM_INT base=${LM_BASEV:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
+		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w"
+		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT int=$LM_INT base=${LM_BASEV:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
 		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ]; then
 			return 0
