@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.4.6 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+Current: **LuCI app 1.5.4.7 · Ping Filter 2.2.0.2 · shaper 3.3.1.7**
+
+## LuCI app 1.5.4.7
+
+- Fixed: with the download rate at 0 (upload shaped only), Live → Stats could show another shaper's download queue as QoS-Ex's, and the Status → Overview box ran the full shaper script on every refresh. Only the upload is read now.
+- Fixed: with shaping stopped, the QoS-Ex box and Live → Stats no longer read another shaper's queues, and the box no longer runs the shaper script every 5 seconds.
 
 ## LuCI app 1.5.4.6
 
