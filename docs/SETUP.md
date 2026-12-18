@@ -662,6 +662,6 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `bad_n` / `good_n` | `3` / `5` | Readings over the line that start a spike / normal readings that end it |
 
 It pings the gateway and the internet in the Gaming class, and the internet
-in the Bulk class, so the page shows what a game and a big download each
-feel. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
+in the default and Bulk classes, so the page shows what a game, browsing
+and a big download each feel. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
 hour (30 days).
