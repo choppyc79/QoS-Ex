@@ -199,6 +199,11 @@ config autosetup 'autosetup'
 	option fit_min_pct '97'
 	option fit_cake_margin '10'
 	option bloat_ok_ms '5'
+	option steady_pct '5'
+	option jumpy_pct '15'
+	option headroom_steady '95'
+	option headroom_jumpy '85'
+	option headroom_mobile '80'
 	option fallback '1'
 	option fallback_list 'https://librespeed.org/backend-servers/servers.php'
 	option rules_low 'simple'
@@ -1571,7 +1576,7 @@ AS_BAK="/etc/qos-ex/autosetup.bak"         # the config before the last apply
 AS_STEER_BAK="/etc/qos-ex/autosetup.steering"
 # The only keys apply writes: rpcd passes the user's choice through. Those
 # _as_ok names also take a value of the user's (key=value).
-AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.bw_headroom settings.qdisc settings.nft_mode settings.linklayer settings.overhead settings.download_on settings.lan settings.mss settings.live_refresh lagmon.enabled lagmon.interval hfsc.default_qdisc hfsc.game_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
+AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.bw_headroom settings.qdisc settings.nft_mode settings.linklayer settings.overhead cake.mpu settings.download_on settings.lan settings.mss settings.live_refresh lagmon.enabled lagmon.interval hfsc.default_qdisc hfsc.game_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
 # Left blank by Reset to defaults until Auto Setup picks them (apply) or
 # Manual setup takes the defaults (skip); the top-up skips them meanwhile.
 AS_BLANK="settings.wan settings.download_kbps settings.upload_kbps settings.qdisc settings.nft_mode settings.linklayer settings.overhead pingfilter.lite"
@@ -1952,7 +1957,7 @@ _as_save() {
 		"cpu_up=$AS_CU" "sirq_up=$AS_SU" "sirqmax_up=$AS_MU" "drops_up=$AS_RU" \
 		"limit_down=$AS_LD" "limit_up=$AS_LU" "fit_rate=$AS_FR" "fit_now=$AS_FN" \
 		"fail_down=$AS_FD" "fail_up=$AS_FU" "fails_down=${AS_FCD:-0}" "fails_up=${AS_FCU:-0}" \
-		"src_down=$AS_SDN" "src_up=$AS_SUP" "ls_server=$AS_LSN" \
+		"src_down=$AS_SDN" "src_up=$AS_SUP" "ls_server=$AS_LSN" "var_down=$AS_VD" "var_up=$AS_VU" \
 		"fit_cake=$AS_FCAKE" "fit_hfsc=$AS_FHFSC" "fit_htb=$AS_FHTB" \
 		"fitu_rate=$AS_FUR" "fitu_cake=$AS_FUCAKE" "fitu_hfsc=$AS_FUHFSC" "fitu_htb=$AS_FUHTB" \
 		"streams=$AS_STREAMS" "secs=$AS_SECS" \
@@ -2043,7 +2048,7 @@ _as_dir() {
 		_ctr="/sys/class/net/$AS_WAN/statistics/tx_bytes"
 		set -- -4 --post-file="$AS_TMP/up" "$AS_ULU"
 	fi
-	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/fail"
+	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/fail" "$AS_TMP/rate"
 	AS_PIDS=""
 	# A LibreSpeed server from the list is looked up again by every fetch:
 	# checked again before each part, so a name that now answers with a LAN
@@ -2053,7 +2058,7 @@ _as_dir() {
 		case "$_dd:$AS_DLU:$AS_ULU" in
 			"down:$AS_LSDL:"*|"up:"*":$AS_LSUL")
 				if ! _as_pub "$AS_LSH"; then
-					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_NOW=0
+					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_NOW=0; AS_VAR=""
 					AS_FAIL="the LibreSpeed server $AS_LSH no longer has only internet addresses"
 					AS_FCNT=$((AS_STREAMS * 3))
 					return 0
@@ -2091,6 +2096,8 @@ _as_dir() {
 			ping -q -c "$AS_SECS" -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1 6>&- &
 			_pp=$!; AS_PP=$_pp
 		fi
+		# Each second after the warm-up, for the spread (AS_VAR).
+		[ "$_i" -gt 2 ] && echo "$AS_NOW" >> "$AS_TMP/rate"
 		AS_PROG=$((_i * 100 / (AS_SECS + 2)))
 		_as_save
 		_as_over "$_bs" "$_now" "$_cap" && break
@@ -2121,7 +2128,11 @@ _as_dir() {
 		AS_FAIL=$(tail -n 1 "$AS_TMP/fail")
 		AS_FCNT=$(($(wc -l < "$AS_TMP/fail")))
 	fi
-	[ "$_gone" = 0 ] || { AS_KBPS=0; AS_FAIL="$AS_WAN went down or was made again during the test"; }
+	# How much the rate moved from second to second after the warm-up: the
+	# standard deviation as a % of the mean (Headroom), 3 seconds at least:
+	# a fast line reaches test_mb in about 5 s.
+	AS_VAR=$(awk '{ n++; s += $1; q += $1 * $1 } END { if (n < 3 || s <= 0) exit; m = s / n; v = q / n - m * m; if (v < 0) v = 0; printf "%.0f\n", sqrt(v) * 100 / m }' "$AS_TMP/rate" 2>/dev/null)
+	[ "$_gone" = 0 ] || { AS_KBPS=0; AS_VAR=""; AS_FAIL="$AS_WAN went down or was made again during the test"; }
 	AS_NOW=0
 }
 
@@ -2226,10 +2237,10 @@ _as_why() {
 _as_take() {
 	if [ "$1" = down ]; then
 		AS_DN=$AS_KBPS; AS_CD=$AS_CPU; AS_SD=$AS_SIRQ; AS_PD=$AS_PING; AS_FD=$AS_FAIL; AS_FCD=$AS_FCNT
-		AS_MD=$AS_SQMAX; AS_RD=$AS_DROP; AS_LD=$(_as_limit "$AS_DN" "$AS_CD"); AS_SDN=$2
+		AS_MD=$AS_SQMAX; AS_RD=$AS_DROP; AS_LD=$(_as_limit "$AS_DN" "$AS_CD"); AS_SDN=$2; AS_VD=$AS_VAR
 	else
 		AS_UP=$AS_KBPS; AS_CU=$AS_CPU; AS_SU=$AS_SIRQ; AS_PU=$AS_PING; AS_FU=$AS_FAIL; AS_FCU=$AS_FCNT
-		AS_MU=$AS_SQMAX; AS_RU=$AS_DROP; AS_LU=$(_as_limit "$AS_UP" "$AS_CU"); AS_SUP=$2
+		AS_MU=$AS_SQMAX; AS_RU=$AS_DROP; AS_LU=$(_as_limit "$AS_UP" "$AS_CU"); AS_SUP=$2; AS_VU=$AS_VAR
 	fi
 }
 
@@ -2579,7 +2590,7 @@ autosetup_speedtest() {
 	AS_FR=""; AS_FN=""; AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FITB=0
 	AS_FUR=""; AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""
 	AS_SDN=$AS_SRVH; AS_SUP=$AS_SRVH; AS_LSH=""; AS_LSDL=""; AS_LSUL=""; AS_LSN=""; AS_LSOWN=0; _AS_LSTRY=""
-	_AS_WAS=0; _AS_NOFIT=0
+	_AS_WAS=0; _AS_NOFIT=0; AS_VD=""; AS_VU=""
 	trap '_as_end' EXIT
 	trap 'exit 1' INT TERM
 	# A closed SSH session must not end the test with shaping off.
@@ -2850,6 +2861,47 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	if [ "$_src" = "the speeds given" ] && [ "$_dn" = 0 ] && [ "$_up" = 0 ]; then
 		_pfo=1; _z="the Ping Filter only: nothing is shaped"
 	fi
+	# The line type (step 1's list, line=): picked, else ADSL / VDSL from the
+	# DSL modem, Mobile from a mobile WAN protocol, else Ethernet.
+	local _lt="${AS_LINE:-auto}" _ltw="" _hs="" _hsw="" _vd _vu _vm
+	case "$_lt" in
+		fibre|cable|vdsl|adsl|mobile|sat) _ltw=" (picked)" ;;
+		*) case "$AS_DSL" in
+			atm) _lt=adsl ;;
+			ptm) _lt=vdsl ;;
+			*) case "$AS_PROTO" in
+				qmi|mbim|ncm|modemmanager|3g|wwan) _lt=mobile; _ltw=" (detected)" ;;
+				*) _lt=ether ;;
+			   esac ;;
+		   esac ;;
+	esac
+	# Headroom: more room on a line whose speed moves all the time (mobile,
+	# satellite); else from how steady a fresh speed test found the line,
+	# each direction measured from the test server and not held by the CPU
+	# (a CPU-held direction's spread is the CPU's, a LibreSpeed server's its
+	# own). Between steady_pct and jumpy_pct: none suggested. The rates and
+	# the queue check below use the Headroom suggested.
+	if [ "$_pfo" = 0 ]; then
+		case "$_lt" in
+			mobile|sat)
+				_hs=$(_as_num headroom_mobile 80); _hsw="the line's speed changes all the time: more room below it" ;;
+			*)
+				if [ "$_src" = "the speed test" ]; then
+					_vd=$(_as_kv var_down "$AS_RUN"); _vu=$(_as_kv var_up "$AS_RUN")
+					if _isnum "$_vd" && _isnum "$_vu" &&
+					   [ "$(_as_kv limit_down "$AS_RUN")" != router ] && [ "$(_as_kv limit_up "$AS_RUN")" != router ] &&
+					   [ "$(_as_kv src_down "$AS_RUN")" != librespeed ] && [ "$(_as_kv src_up "$AS_RUN")" != librespeed ]; then
+						_vm=$_vd; [ "$_vu" -gt "$_vm" ] && _vm=$_vu
+						if [ "$_vm" -le "$(_as_num steady_pct 5)" ]; then
+							_hs=$(_as_num headroom_steady 95); _hsw="the line held steady in the speed test (varied ${_vm}%): more of it can be shaped"
+						elif [ "$_vm" -ge "$(_as_num jumpy_pct 15)" ]; then
+							_hs=$(_as_num headroom_jumpy 85); _hsw="the line's speed moved in the speed test (varied ${_vm}%): more room below it"
+						fi
+					fi
+				fi ;;
+		esac
+	fi
+	if _isnum "$_hs" && [ "$_hs" -ge 50 ] && [ "$_hs" -le 100 ]; then _hr=$_hs; else _hs=""; fi
 	# The line rates as they will be suggested (never over the WAN port),
 	# shaped (_nd / _nu): the queue is picked for them, and the rate rows
 	# follow what it holds. _mx: the faster line rate.
@@ -2987,7 +3039,13 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 		# change, not suggested.
 		_q=$(uci -q get "$UCI_CFG.hfsc.game_qdisc")
 		_as_keepv hfsc.game_qdisc "${_q:-sfq}" "the Gaming class's queue (HFSC / HTB): sfq takes turns by flow, so a second flow cannot crowd the game"
-		_as_keepv settings.bw_headroom "$_hr" "the share of the line shaped, so the queue builds here and not at the ISP"
+		if [ -z "$_hs" ]; then
+			_as_keepv settings.bw_headroom "$_hr" "the share of the line shaped, so the queue builds here and not at the ISP"
+		elif [ "$(uci -q get "$UCI_CFG.settings.bw_headroom")" = "$_hs" ]; then
+			_as_keepv settings.bw_headroom "$_hs" "$_hsw"
+		else
+			_as_sug settings.bw_headroom "$_hs" "$_hsw"
+		fi
 		# TCP MSS clamp: only where auto clamps (the shaped upload at or under
 		# mss_max_kbps), so only shown there.
 		_v=$(_as_cfg settings.mss_max_kbps 3000)
@@ -3040,19 +3098,30 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	fi
 	if [ "$_pfo" = 0 ]; then
 		# Overhead: the bytes each packet carries on the wire besides IP
-		# (tc-cake: ethernet 38, bridged-ptm 22; ATM 44 when the encapsulation is
-		# unknown); PPPoE adds 8, a VLAN tag 4.
-		case "$AS_DSL" in
-			atm) _ll=atm;      _oh=44; _w="ADSL (ATM)" ;;
-			ptm) _ll=ethernet; _oh=22; _w="VDSL (PTM)" ;;
-			*)   _ll=ethernet; _oh=38; _w="Ethernet" ;;
+		# (tc-cake: ethernet 38, bridged-ptm 22, docsis 18; ATM 44 when the
+		# encapsulation is unknown); PPPoE adds 8, a VLAN tag 4. MPU: DOCSIS
+		# 64, else the Ethernet frame's 84.
+		case "$_lt" in
+			adsl)   _ll=atm;      _oh=44; _w="ADSL (ATM)" ;;
+			vdsl)   _ll=ethernet; _oh=22; _w="VDSL (PTM)" ;;
+			cable)  _ll=ethernet; _oh=18; _w="Cable (DOCSIS)" ;;
+			fibre)  _ll=ethernet; _oh=38; _w="Fibre / Ethernet" ;;
+			mobile) _ll=ethernet; _oh=38; _w="Mobile (4G / 5G)" ;;
+			sat)    _ll=ethernet; _oh=38; _w="Satellite" ;;
+			*)      _ll=ethernet; _oh=38; _w="Ethernet" ;;
 		esac
 		if [ "$_ll" = ethernet ]; then
 			[ "$AS_PROTO" = pppoe ] && { _oh=$((_oh + 8)); _w="$_w + PPPoE"; }
 			[ "$AS_VLAN" = yes ] && { _oh=$((_oh + 4)); _w="$_w + VLAN"; }
 		fi
-		_as_sug settings.linklayer "$_ll" "$_w line"
-		_as_sug settings.overhead "$_oh" "$_w: bytes each packet carries on the wire besides IP"
+		_as_sug settings.linklayer "$_ll" "$_w line$_ltw"
+		_as_sug settings.overhead "$_oh" "$_w$_ltw: bytes each packet carries on the wire besides IP"
+		_v=$(uci -q get "$UCI_CFG.cake.mpu")
+		if [ "$_lt" = cable ]; then
+			_as_sug cake.mpu 64 "$_w$_ltw: the smallest frame DOCSIS sends"
+		elif [ "$_v" = 64 ]; then
+			_as_sug cake.mpu 84 "$_w$_ltw: the smallest Ethernet frame on the wire"
+		fi
 	fi
 	# Small routers: Ping Filter Lite, a shorter server list, fewer flash writes.
 	if uci -q get "$UCI_CFG.pingfilter" >/dev/null; then
@@ -3116,14 +3185,24 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 # -p, after the speeds or alone: the router check's lines first, so LuCI
 # needs one run, not two. (An older backend takes the speeds and leaves -p.)
 autosetup_suggest() {
-	local _tmp _p=0
-	[ "${1:-}" = -p ] && { _p=1; shift; }
-	[ "${3:-}" = -p ] && _p=1
+	local _tmp _p=0 _a _d="" _u=""
+	AS_LINE=auto
+	for _a in "$@"; do
+		case "$_a" in
+			-p) _p=1 ;;
+			line=*) AS_LINE=${_a#line=} ;;
+			*) if [ -z "$_d" ]; then _d=$_a; else _u=$_a; fi ;;
+		esac
+	done
+	case "$AS_LINE" in
+		auto|fibre|cable|vdsl|adsl|mobile|sat) ;;
+		*) err "line type '$AS_LINE' unknown (auto fibre cable vdsl adsl mobile sat)"; return 1 ;;
+	esac
 	_as_probe
 	_tmp=$(mktemp /tmp/qos-ex-sugg.XXXXXX 2>/dev/null) || { err "no temp file"; return 1; }
 	# When they were made (uptime, s): apply refuses them an hour on, and
 	# LuCI hands it back (at=) so it applies only the ones it showed.
-	{ echo "sugg_at=$(($(_as_up100) / 100))"; _as_suggest "$@"; } > "$_tmp"
+	{ echo "sugg_at=$(($(_as_up100) / 100))"; _as_suggest "$_d" "$_u"; } > "$_tmp"
 	[ "$_p" = 0 ] || _as_probe_out
 	cat "$_tmp"
 	mv -f "$_tmp" "$AS_SUGG"
@@ -3185,6 +3264,7 @@ _as_ok() {
 			_isnum "$2" && [ "$2" -le 100000000 ] && return 0 ;;
 		settings.bw_headroom) _isnum "$2" && [ "$2" -ge 50 ] && [ "$2" -le 100 ] && return 0 ;;
 		settings.overhead)   _isnum "$2" && [ "$2" -le 256 ] && return 0 ;;
+		cake.mpu)        _isnum "$2" && [ "$2" -le 256 ] && return 0 ;;
 		pingfilter.max_servers) _isnum "$2" && [ "$2" -ge 50 ] && [ "$2" -le 2000 ] && return 0 ;;
 		pingfilter.persist_interval) _isnum "$2" && [ "$2" -ge 60 ] && [ "$2" -le 86400 ] && return 0 ;;
 	esac
@@ -3402,10 +3482,11 @@ Usage: qos-ex.sh autosetup COMMAND
   hw               The hardware fingerprint and whether setup is done
   speedtest        Measure the line (stops shaping while it runs)
   result           The last speed test
-  suggest [D U] [-p]
+  suggest [D U] [line=TYPE] [-p]
                    Suggested settings; D U = line speeds in kbps, else the
                    speed test (under an hour old) or the DSL sync rate;
-                   -p: the probe lines first
+                   TYPE = auto fibre cable vdsl adsl mobile sat (overhead,
+                   MPU, Headroom); -p: the probe lines first
   apply [all | steering | KEY ...]
                    Apply the last suggestions (all leaves packet steering out);
                    dev=<mac> / low=<mac> (repeatable) set the gaming /
