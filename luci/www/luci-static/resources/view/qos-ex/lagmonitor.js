@@ -317,7 +317,7 @@ return view.extend({
 			if (!dev || inList('gaming')) return E('span', { 'class': 'qos-ex-muted' }, _('A download filled the line'));
 			if (inList('lowprio')) return E('span', { 'class': 'qos-ex-muted' }, _('Already Low priority'));
 			return E('button', { 'class': 'cbi-button qx-mini', 'click': function() { view.makeLow(dev); } },
-				_('Make %s Low priority').format(dev.name));
+				[ _('Make %s Low priority').format(dev.name) ]);
 		case 'isp':
 			return E('span', { 'class': 'qos-ex-muted' }, _("Your provider's network"));
 		default:
@@ -358,7 +358,11 @@ return view.extend({
 			return;
 		}
 		var S = d.samples || [], ev = (d.events || []).slice().reverse(), lost = d.lost || {};
-		var srv = last(S, 7), sms = last(S, 8);
+		// The server in play and its ping, from the newest sample: after a
+		// match the server column reads "-" and no older ping shows.
+		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
+		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
+			if (S[si][8] != null) { sms = S[si][8]; break; }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
@@ -383,8 +387,8 @@ return view.extend({
 				E('td', { 'class': 'td' }, when(e[0])),
 				E('td', { 'class': 'td right' }, (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
 				E('td', { 'class': 'td right' }, Math.max(0, e[1] - e[0]) + ' s'),
-				E('td', { 'class': 'td' }, CAUSE[e[9]] || e[9]),
-				E('td', { 'class': 'td' }, dev ? dev.name : (e[11] && e[11] !== '-' ? e[11] : '\u2014')),
+				E('td', { 'class': 'td' }, [ CAUSE[e[9]] || e[9] ]),
+				E('td', { 'class': 'td' }, [ dev ? dev.name : (e[11] && e[11] !== '-' ? e[11] : '\u2014') ]),
 				E('td', { 'class': 'td' }, e[10] === 1 ? _('yes') : e[10] === 0 ? _('no') : '\u2014'),
 				E('td', { 'class': 'td' }, [ view.fix(e) ])
 			]);

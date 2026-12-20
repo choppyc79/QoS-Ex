@@ -111,18 +111,30 @@ function proChain(tabs, defs, open) {
 		if (i) el.appendChild(E('span', { 'class': 'pro-wire', 'aria-hidden': 'true' }));
 		el.appendChild(b);
 	});
+	// k: the stop to show as current (none given: keep it). A section with
+	// an invalid field is marked: qos-ex.css hides LuCI's own tab mark.
+	var cur = '';
 	function mark(k) {
+		if (k != null) cur = k;
 		defs.forEach(function(d) {
 			var r = d[2](), b = nodes[d[0]];
 			b.querySelector('.pro-node-v').textContent = r[0];
 			b.querySelector('.pro-node-s').textContent = r[1];
-			b.classList.toggle('cur', d[0] === k);
+			b.classList.toggle('cur', d[0] === cur);
+			b.classList.toggle('err', d[0] !== 'tools' && !!(el.parentNode &&
+				el.parentNode.querySelector('[data-qx-sec="' + d[0] + '"] .cbi-input-invalid')));
 		});
 	}
 	mark('');
 	Array.prototype.forEach.call(tabs.childNodes, function(p) {
 		p.addEventListener('cbi-tab-active', function() { setTimeout(function() { if (p.getAttribute('data-tab') === 'tools') mark('tools'); }, 0); });
 	});
+	// LuCI updates its tab mark (data-errors) as fields turn valid or not.
+	setTimeout(function() {
+		var menu = el.parentNode && el.parentNode.querySelector(':scope > .cbi-tabmenu');
+		if (menu && window.MutationObserver)
+			new MutationObserver(function() { mark(); }).observe(menu, { subtree: true, attributes: true, attributeFilter: [ 'data-errors' ] });
+	}, 0);
 	el.qxMark = mark;
 	return el;
 }
@@ -437,7 +449,8 @@ return view.extend({
 				function pos(k) { var v = g(k); return v != null && v !== '' && parseFloat(v) !== 0; }
 				return proChain(tabs, [
 					[ 'devices', _('Devices'), function() {
-						var n = L.toArray(g('pf_devices')).filter(function(v) { return String(v).trim() !== ''; }).length;
+						// As the Ping Filter counts them: ticked and still Gaming.
+						var n = h.pfDevIps().length;
 						return [ n + ' ' + _('watched'), '' ]; } ],
 					[ 'mode', _('Mode'), function() {
 						var bm = String(g('block_mode') || 'ping'), th = parseInt(g('threshold_ms'), 10) || 0, pc = parseInt(g('ping_catch_ms'), 10) || 0;
@@ -517,6 +530,14 @@ return view.extend({
 				resultBox
 			])
 		];
+	},
+
+	// LuCI's own save, then the chain shows the values saved.
+	handleSave: function(ev) {
+		return this.super('handleSave', [ ev ]).then(function() {
+			var c = document.querySelector('#maincontent .pro-chain');
+			if (c && c.qxMark) c.qxMark();
+		});
 	}
 
 	// Save & Apply is LuCI's stock flow on purpose. The commit fires the

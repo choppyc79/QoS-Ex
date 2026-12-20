@@ -1022,7 +1022,7 @@ function buildRules(view, scope, loaded) {
 	var pre = E('pre', {
 		'class': 'qos-ex-pre',
 		'style': 'max-height:60vh;overflow:auto;margin:0;white-space:pre'
-	}, [ rsText || rsEmpty ]);
+	}, [ rsText || '\u2026' ]);
 
 	// Outside the scroll box, so a paused pane never looks hung.
 	var rsHint = E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:11px;margin-left:8px' });
@@ -1084,7 +1084,9 @@ return view.extend({
 			// The full report: the live WAN and LAN devices are not in the
 			// poll snapshot (state), only in status.
 			st,
-			h.rpcSafe(h.callRuleset()),
+			// The live ruleset: fetched when its fold is opened (refreshRs),
+			// not on every visit (a full nft list, its sets included).
+			null,
 			// The devices to pick from: not the router itself, and nothing
 			// on the WAN side of the live WAN device.
 			h.lanHints(st.then(function(r) { return (/^wan_live=(\S+)/m.exec((r && r.output) || '') || [])[1] || ''; }))

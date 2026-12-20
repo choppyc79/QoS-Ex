@@ -15,6 +15,7 @@ function glance(items) {
 	}));
 }
 function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
+function lookName(t) { return ({ 'default': 'QoS-Ex', pro: 'QoS-Ex Pro', luci: 'LuCI' })[t] || t; }
 
 // Theme (Network > QoS-Ex > System > Theme): the look of the QoS-Ex pages.
 // A pick is saved at once (ui_theme: qos-ex.settings.theme, no Save & Apply,
@@ -55,9 +56,10 @@ return view.extend({
 		view.mods = E('div', { 'class': 'pro-mods' });
 		view.modNote = E('div', { 'class': 'qx-sub' });
 		view.grid = E('div', { 'class': 'qx-th-grid', 'role': 'radiogroup', 'aria-label': _('Theme') });
+		view.inUse = E('span', {}, [ lookName(h.themeName()) ]);
 		var head = h.pageHead(_('Theme'), null, {});
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head,
-			glance([ [ _('In use'), ({ 'default': 'QoS-Ex', pro: 'QoS-Ex Pro', luci: 'LuCI' })[h.themeName()] || h.themeName() ] ]),
+			glance([ [ _('In use'), view.inUse ] ]),
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Theme'),
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' },
@@ -82,6 +84,7 @@ return view.extend({
 
 	paint: function() {
 		var view = this, cur = h.themeName();
+		if (view.inUse) view.inUse.textContent = lookName(cur);
 		dom.content(view.grid, THEMES.map(function(t) {
 			var on = t.id === cur, btn;
 			if (t.soon)
@@ -144,6 +147,9 @@ return view.extend({
 			h.qxLook(id);
 			return h.uciReload();
 		}).then(function() {
+			// Light or dark (data-qx-dark) is read from the page's colours:
+			// read again under the new look, not left from the old one.
+			h.qxTheme();
 			h.notifyOk(_('Theme saved'));
 		}, function() {
 			h.notifyErr(_('Could not save the theme'));

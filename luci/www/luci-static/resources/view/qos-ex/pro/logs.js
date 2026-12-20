@@ -132,15 +132,18 @@ return view.extend({
 		var lv = this.lvl || 'all', isE = function(l) { return /\[ERR|\bERROR\b|\bFAILED\b/.test(l); }, isW = function(l) { return /\[WARN|\bwarn(ing)?\b/i.test(l); };
 		var whole = t;
 		if (lv !== 'all') t = t.split('\n').filter(function(l) { return isE(l) || (lv === 'warn' && isW(l)); }).join('\n') || _('(no matching lines)');
-		if (pre.__qxTxt === t) return;
-		pre.__qxTxt = t;
+		// The counts are of the whole log, whatever the filter shows: they
+		// are updated before the early return on an unchanged view.
 		var cn = document.getElementById('qos-ex-logcount-' + src) || this.el['qos-ex-logcount-' + src];
-		if (cn) {
-			var ne = 0, nw = 0;
-			whole.split('\n').forEach(function(l) { if (/\[ERR|\bERROR\b|\bFAILED\b/.test(l)) ne++; else if (/\[WARN|\bwarn(ing)?\b/i.test(l)) nw++; });
+		var ne = 0, nw = 0;
+		if (cn) whole.split('\n').forEach(function(l) { if (/\[ERR|\bERROR\b|\bFAILED\b/.test(l)) ne++; else if (/\[WARN|\bwarn(ing)?\b/i.test(l)) nw++; });
+		if (cn && cn.__qxK !== ne + '/' + nw) {
+			cn.__qxK = ne + '/' + nw;
 			dom.content(cn, [ E('span', { 'class': 'label pf-pill ' + (ne ? 'off' : 'on') }, ne + ' ' + _('errors')),
 				' ', E('span', { 'class': 'label pf-pill' + (nw ? ' off' : '') }, nw + ' ' + _('warnings')) ]);
 		}
+		if (pre.__qxTxt === t) return;
+		pre.__qxTxt = t;
 		// [ERR ] lines in red, [WARN] in amber; the rest as they are.
 		dom.content(pre, t.split('\n').map(function(l, i, a) {
 			var c = /\[ERR|\bERROR\b|\bFAILED\b/.test(l) ? 'qx-log-err' : /\[WARN|\bwarn(ing)?\b/i.test(l) ? 'qx-log-warn' : null;

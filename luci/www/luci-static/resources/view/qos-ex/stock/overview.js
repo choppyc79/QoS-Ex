@@ -86,14 +86,6 @@ var CHECKS = [
 function pfProfile(j) {
 	return h.pfModeText(j, true);
 }
-// Gaming traffic sparkline: the EF game flows' rate (both directions) over
-// the window (ctIngest).
-function rateSpark(G) {
-	return h.qxSpark((G || []).map(function(x) { return x.dn + x.up; }), function(hi) {
-		return _('Gaming traffic over the last %d minutes, peak %s').format(WIN / 60, h.fmtRate(hi));
-	});
-}
-
 // Game stream rows: the Flows table's columns, no detail row.
 function fmtBits(n) { return n ? h.fmtRate(n * 8) : '0'; }
 function updn(up, dn, fmt) {
@@ -205,16 +197,15 @@ return view.extend({
 		]);
 
 		// ---- Live tiles: static nodes, values written in place each paint.
-		// Download / Upload are arc gauges (rate against the shaped rate,
-		// h.qxGauge) with the figure inside the arc; the wide Gaming tile
-		// keeps its sparkline.
+		// Download / Upload are plain progress bars (rate against the shaped
+		// rate, plainBar) beside the figure; the wide Gaming tile has
+		// no bar (no shaped rate to set it against) and no sparkline.
 		view.tv = {};
 		view.gq = {};
 		function tile(id, label, wide) {
 			view.tv[id] = E('strong', {}, '\u2014');
 			view.tv[id + 's'] = E('span', { 'class': 'qos-ex-muted' });
-			if (wide) view.tv[id + 'm'] = E('div', { 'class': 'qx-tile-spark' });
-			else view.gq[id] = plainBar();
+			if (!wide) view.gq[id] = plainBar();
 			return E('tr', { 'data-k': id }, [ E('th', {}, label), E('td', {}, view.tv[id]), E('td', {}, view.tv[id + 's']),
 				E('td', {}, wide ? '' : view.gq[id].svg) ]);
 		}
@@ -242,7 +233,7 @@ return view.extend({
 			view.macMap = Object.assign(h.hintMacMap(r), view.macMap);
 			view.paint();
 		}).catch(function() {});
-		h.callUpdateCheck(0).then(function(r) { view.upd = r || null; view.paint(); }).catch(function() {});
+		h.callUpdateCheck().then(function(r) { view.upd = r || null; view.paint(); }).catch(function() {});
 		// Set up on other hardware (a config restored onto a new router),
 		// only when Auto Setup recorded the hardware. The router judges it
 		// (hw_changed: RAM may move a little with a new kernel), asked once
@@ -599,8 +590,6 @@ return view.extend({
 		h.setText(tv.gm, gl ? h.fmtRate(gl.dn + gl.up) : '—');
 		h.setText(tv.gms, pfo ? _('not shaped') : !running ? _('shaper off') : !gl ? _('measuring…')
 			: '↓ ' + h.fmtRate(gl.dn) + ' · ↑ ' + h.fmtRate(gl.up) + ' · EF');
-		var gsig = G.length + ':' + (gl ? gl.t : 0);
-		if (tv.gmm.__sig !== gsig) { tv.gmm.__sig = gsig; dom.content(tv.gmm, rateSpark(G)); }
 
 		// ---- Game stream: EF-marked UDP flows (the Flows rows, no detail).
 		var gset = {};

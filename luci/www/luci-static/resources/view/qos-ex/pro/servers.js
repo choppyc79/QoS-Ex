@@ -254,7 +254,8 @@ return view.extend({
 			ro.open = (view._open === r.ip);
 			var d = h.pfSrvRow(r, ro), cells = d.cells;
 			// The bar: the ping against the limit (the catch in distance mode),
-			// else a 200 ms scale; the colour is the verdict of that ping.
+			// else a 200 ms scale; the colour is the server's state (allowed,
+			// blocked, or neither yet), as the filter judged it.
 			var lim = view.blockMode === 'distance' ? (view.pingCatch | 0) : (view.thr | 0), full = lim > 0 ? lim * 1.25 : 200;
 			d.cls = (d.cls || '') + ' pro-lobby st-' + r.state;
 			d.sig = d.sig + '\u0001' + lim;
@@ -263,7 +264,8 @@ return view.extend({
 				if (r.ping > 0 && tds[4]) {
 					var i = E('i');
 					i.style.width = Math.max(2, Math.min(100, r.ping * 100 / full)).toFixed(0) + '%';
-					i.style.background = 'var(--qx-' + (lim > 0 ? (r.ping <= lim ? 'good' : 'bad') : (r.ping <= 80 ? 'good' : r.ping <= 150 ? 'ok' : 'bad')) + ')';
+					i.style.background = 'var(--qx-' + (/^(allowed|whitelist)$/.test(r.state) ? 'good'
+						: /^(blocked|blacklist)$/.test(r.state) ? 'bad' : 'ok') + ')';
 					tds[4].appendChild(E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]));
 				}
 				return tds;

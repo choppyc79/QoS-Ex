@@ -585,9 +585,9 @@ return view.extend({
 				var gname = ord.indexOf('Gaming') >= 0 ? 'Gaming' : (ord.length ? ord[0] : ''), gd = (last && gname) ? delayOf(last, gname) : null;
 				var pct = shaped > 0 ? Math.min(100, cur * 100 / shaped) : 0;
 				function big(label, val, sub, col) {
-					return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, label),
-						E('div', { 'class': 'pro-ping-n pro-hn', 'style': col ? 'color:' + col : '' }, val),
-						sub ? E('div', { 'class': 'qx-sub' }, sub) : '' ]);
+					return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, [ label ]),
+						E('div', { 'class': 'pro-ping-n pro-hn', 'style': col ? 'color:' + col : '' }, [ val ]),
+						sub ? E('div', { 'class': 'qx-sub' }, [ sub ]) : '' ]);
 				}
 				h.morphKids(P.hero, [
 					big(_('In use'), h.fmtRate(cur), shaped > 0 ? pct.toFixed(0) + '% ' + _('of') + ' ' + h.fmtRate(shaped) : ''),

@@ -300,7 +300,7 @@ return view.extend({
 		}
 		function check(force) {
 			btnChk.disabled = true;
-			return h.rpcSafe(h.callUpdateCheck(force ? 1 : 0), {}).then(function(r) {
+			return h.rpcSafe(force ? h.callUpdateCheckNow() : h.callUpdateCheck(), {}).then(function(r) {
 				upd = r._err ? { error: r._err } : r;
 				if (!force && !r._err) { cbAuto.checked = !r.off; cbAuto.disabled = false; }
 				if (!r._err && !updating) selBr.disabled = false;
@@ -336,25 +336,33 @@ return view.extend({
 		// run's (one from SSH writes none), so its end is the router's
 		// running flag, and the reload shows how it went.
 		function follow(resumed) {
-			var fails = 0, t = window.setInterval(function() {
+			// One call at a time: a slow router's reply can take longer than
+			// the 2 s between polls, and two replies with @@RC= each ended
+			// the update (the end painted twice, the reload scheduled twice).
+			var fails = 0, wait = false, done = false, t = window.setInterval(function() {
 				if (!document.body.contains(updProg)) { window.clearInterval(t); return; }
+				if (wait || done) return;
+				wait = true;
 				h.callUpdateLog().then(function(r) {
+					wait = false;
+					if (done) return;
 					var out = (r && r.output) || '', m = /@@RC=(\d+)/.exec(out), p = progOf(out);
 					if (fails >= 3) dom.content(updNote, E('span', { 'class': 'qos-ex-muted' },
 						resumed ? _('An update is running…') : _('Updating — do not close this page…')));
 					fails = 0;
 					if (resumed) {
 						if (r && r.running) { if (!m) paintProg(p[0], p[1]); return; }
-						window.clearInterval(t);
+						window.clearInterval(t); done = true;
 						window.location.reload();
 						return;
 					}
 					if (!m) { paintProg(p[0], p[1]); return; }
-					window.clearInterval(t);
+					window.clearInterval(t); done = true;
 					luciUpd = luciUpd || /QoS-Ex-luci v[0-9.]+ installed|ok {2}LuCI app v/.test(out);
 					finish(m[1] === '0' ? _('Update finished.')
 						: _('The update failed (exit %s); its log is on').format(m[1]), m[1] === '0');
 				}).catch(function() {
+					wait = false;
 					if (++fails === 3) dom.content(updNote, E('span', { 'class': 'qos-ex-warn-text' },
 						_('No answer from the router — waiting for it…')));
 				});
