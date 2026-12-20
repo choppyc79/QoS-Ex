@@ -384,8 +384,8 @@ as_result() {
 # The @@COUNTERS@@ block for `counters` and `live`: the live library the
 # install sliced from the backend (lib live.sh) with the values the start
 # stamp recorded, so a poll parses no 200 KB script. The backend answers as
-# before when the stamp or the library is missing (an older backend, or the
-# shaper is off).
+# before when the stamp carries no QDISC= (an older backend) or the library
+# is missing; no stamp at all = not shaping.
 emit_counters() {
 	_st=/var/run/qos-ex-started; _ll=/usr/lib/qos-ex/live.sh
 	# The Ping Filter only (both rates 0): nothing shaped, so no queue to read
@@ -394,20 +394,29 @@ emit_counters() {
 		printf '@@COUNTERS@@\nts=%s\nul_kbps=0\ndl_kbps=0\npf_only=1\n@@COUNTERS_END@@\n' "$(date +%s)"
 		return 0
 	fi
+	# No start stamp = not shaping: no queue is QoS-Ex's, so none is read
+	# (another shaper's showed as ours) and no backend runs each poll.
+	if [ ! -f "$_st" ]; then
+		printf '@@COUNTERS@@\nts=%s\nul_kbps=0\ndl_kbps=0\n@@COUNTERS_END@@\n' "$(date +%s)"
+		return 0
+	fi
 	if [ -s "$_st" ] && [ -f "$_ll" ] && grep -q '^QDISC=' "$_st"; then
 		# The sliced block reads the variables set here.
 		# shellcheck disable=SC2034
 		(
-			QDISC=""; CAKE_PRIO=""; WAN=""; IFB=""; DL_ON=wan; UPLOAD_KBPS=0; DOWNLOAD_KBPS=0; SHAPE_UP=1
+			QDISC=""; CAKE_PRIO=""; WAN=""; IFB=""; DL_ON=wan; UPLOAD_KBPS=0; DOWNLOAD_KBPS=0; SHAPE_UP=1; SHAPE_DN=1
 			while IFS='=' read -r _k _v; do
 				case "$_v" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
 				case "$_k" in
 					QDISC) QDISC=$_v ;; PRIO) CAKE_PRIO=$_v ;; WAN) WAN=$_v ;; IFB) IFB=$_v ;;
 					DLON) DL_ON=$_v ;; UL) UPLOAD_KBPS=$_v ;; DL) DOWNLOAD_KBPS=$_v ;; UP) SHAPE_UP=$_v ;;
+					DN) SHAPE_DN=$_v ;;
 				esac
 			done < "$_st"
 			case "$QDISC" in cake|hfsc|htb) ;; *) exit 1 ;; esac
-			[ -n "$WAN" ] && [ -n "$IFB" ] || exit 1
+			# Download not shaped: the stamp names no IFB (shaper 3.3.1.4).
+			[ "$SHAPE_DN" = 0 ] && IFB=""
+			[ -n "$WAN" ] && { [ -n "$IFB" ] || [ "$SHAPE_DN" = 0 ]; } || exit 1
 			# shellcheck disable=SC1090 # the sliced block, written by install
 			. "$_ll" 2>/dev/null || exit 1
 			stats_counters
@@ -422,16 +431,17 @@ emit_counters() {
 # picks the reader: HFSC / HTB skip the JSON probe, which only ever finds
 # CAKE. No stamp (or one without QDISC=): each device is probed.
 emit_tc() {
-	_w=""; _i=""; _k=""; _m=""
-	[ -f /var/run/qos-ex-started ] && while IFS='=' read -r _a _b; do
+	_w=""; _i=""; _k=""; _m=""; _s=0
+	[ -f /var/run/qos-ex-started ] && _s=1 && while IFS='=' read -r _a _b; do
 		case "$_a" in WAN) _w=$_b ;; IFB) _i=$_b ;; QDISC) _k=$_b ;; MODE) _m=$_b ;; esac
 	done < /var/run/qos-ex-started
 	[ -n "$_w" ] || _w=$(uci -q get "$UCI_PKG".settings.wan 2>/dev/null)
-	[ -n "$_i" ] || _i="ifb-$_w"
 	case "$_w$_i" in ''|*[!A-Za-z0-9._@-]*) printf '{"error":"bad interface name"}'; return 1 ;; esac
-	# The Ping Filter only: no queue of ours on either device.
-	if [ "$_m" = pf ]; then
-		printf '{"wan":"%s","ifb":"","pf_only":true,"egress":{"qdisc":[],"text":""},"ingress":{"qdisc":[],"text":""}}' "$_w"
+	# Not shaping (no start stamp) or the Ping Filter only: no queue of ours
+	# on either device (another shaper's would show as ours).
+	if [ "$_s" = 0 ] || [ "$_m" = pf ]; then
+		_p=""; [ "$_m" = pf ] && _p=',"pf_only":true'
+		printf '{"wan":"%s","ifb":""%s,"egress":{"qdisc":[],"text":""},"ingress":{"qdisc":[],"text":""}}' "$_w" "$_p"
 		return 0
 	fi
 	tcj() {
@@ -461,7 +471,10 @@ emit_tc() {
 			END { printf "\"" }'
 		printf '}'
 	}
-	printf '{"wan":"%s","ifb":"%s","egress":%s,"ingress":%s}' "$_w" "$_i" "$(tcdev "$_w")" "$(tcdev "$_i")"
+	# Download not shaped: the stamp names no IFB (shaper 3.3.1.4).
+	_in='{"qdisc":[],"text":""}'
+	[ -n "$_i" ] && _in=$(tcdev "$_i")
+	printf '{"wan":"%s","ifb":"%s","egress":%s,"ingress":%s}' "$_w" "$_i" "$(tcdev "$_w")" "$_in"
 }
 
 case "$1" in
@@ -483,6 +496,7 @@ case "$1" in
 	"pf_status":    {},
 	"pf_servers":   { "peek": false },
 	"pf_telemetry": { "ip": "" },
+	"lagmon":       { "hourly": false },
 	"pf_action":    { "verb": "", "ip": "", "ms": 0 },
 	"pf_text":      { "verb": "", "ip": "" },
 	"pf_run":       { "verb": "", "ip": "" },
@@ -495,6 +509,7 @@ case "$1" in
 	"update_cfg":   { "on": false },
 	"update_branch": { "branch": "" },
 	"ui_theme":     { "theme": "" },
+	"ui_modules":   { "modules": "" },
 	"update_run":   {},
 	"update_log":   {},
 	"uninstall_run": {},
@@ -792,6 +807,22 @@ EOL
 					|| json_err "could not save the setting"
 				printf '{"ok":true,"theme":"%s"}\n' "$th"
 				;;
+			# Which Overview modules the Pro theme shows: a space-separated list of
+			# known names, 3 to 6 of them, each once. Saved like ui_theme.
+			ui_modules)
+				read_params
+				json_get_var mods modules 2>/dev/null
+				_n=0; _seen=" "
+				for _m in $mods; do
+					case "$_m" in bloat|traffic|radar|flows|servers|queue) ;; *) json_err "unknown module" ;; esac
+					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
+					_seen="$_seen$_m "; _n=$((_n + 1))
+				done
+				[ "$_n" -ge 3 ] && [ "$_n" -le 6 ] || json_err "pick 3 to 6 modules"
+				uci -q set "$UCI_PKG".settings.pro_modules="${_seen# }" && uci -q commit "$UCI_PKG" \
+					|| json_err "could not save the setting"
+				printf '{"ok":true}\n'
+				;;
 			# One-click upgrade: fetch the current QoS-Ex-install.sh and run it detached
 			# (it downloads and verifies all three scripts, then installs the
 			# ones whose content changed). A LuCI app install reloads rpcd and
@@ -996,6 +1027,38 @@ EOL
 					'{'*'}') printf '%s\n' "$out" ;;
 					*) printf '{"servers":[],"ts":0,"threshold":0,"enabled":0,"activity":"idle"}\n' ;;
 				esac
+				;;
+			lagmon)
+				# Lag Monitor's ring files (lagmon.sh, the shaper's LAGMON
+				# block writes them; keep the columns in step), read here: no
+				# backend run. Numbers or null; "x" (lost) is -1; words are
+				# checked, anything else reads "-". The hourly lines (30 days)
+				# only when asked: the page asks now and then, not each poll.
+				read_params
+				json_get_var _hy hourly 2>/dev/null
+				_lm=/var/run/qos-ex-lagmon
+				_hf=/dev/null; case "$_hy" in 1|true) _hf="$_lm/hourly" ;; esac
+				_le=$(uci -q get qos-ex.lagmon.enabled)
+				_st=""; { read -r _st < "$_lm/status"; } 2>/dev/null
+				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_hf"; } 2>/dev/null |
+				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" '
+					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
+					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
+					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
+					function row(t,   s, i) { s = "["; for (i = 1; i <= NF; i++) s = s (i > 1 ? "," : "") ((i in t) ? w($i) : n($i)); return s "]" }
+					BEGIN { sec = "s"; S[8] = 1; E[10] = 1; E[12] = 1; X[0] = 0 }
+					$0 == "@@E" { sec = "e"; next }
+					$0 == "@@H" { sec = "h"; next }
+					sec == "s" { s = s (s != "" ? "," : "") row(S); next }
+					sec == "e" && NF >= 12 { e = e (e != "" ? "," : "") row(E); next }
+					sec == "h" { h = h (h != "" ? "," : "") row(X); next }
+					END {
+						it = kv("int") + 0; ts = kv("ts") + 0
+						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
+						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"int\":%d,\"base\":%s,\"open\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), it, n(kv("base")), kv("open") + 0
+						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web")
+						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
+					}'
 				;;
 			pf_telemetry)
 				read_params

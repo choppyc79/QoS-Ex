@@ -5,7 +5,94 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.3.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+Current: **LuCI app 1.5.4.9 · Ping Filter 2.2.0.2 · shaper 3.3.1.9**
+
+## LuCI app 1.5.4.9
+
+- New: Live → Lag Monitor has a Browsing ping beside the Downloads ping: a tile and a grey line in the chart, the ping in the default class (1:13 / Best Effort), where browsing and streaming go. The Downloads line is now red (Bulk).
+
+## Shaper 3.3.1.9
+
+- New: Lag Monitor also pings the internet in the default class (1:13 with HFSC / HTB, the Best Effort tin with CAKE), both ways, so it shows what browsing and streaming feel beside a big download (Bulk) and the game. One more ping process. Its average is kept in the minute and hour lines, and its peak in each lag spike. Older lines read as no figure.
+
+## LuCI app 1.5.4.8
+
+- Changed: Live → Lag Monitor's Downloads ping tile now says Bulk class: the ping it shows travels in the Bulk class (shaper 3.3.1.8).
+
+## Shaper 3.3.1.8
+
+- Changed: Lag Monitor's downloads ping now travels in the Bulk class (LE: 1:15 with HFSC / HTB, the Bulk tin with CAKE), both ways, where QoS-Ex puts big downloads. It was in the default class (1:13 / Best Effort), so it missed the queue a big download builds.
+
+## LuCI app 1.5.4.7
+
+- Fixed: with the download rate at 0 (upload shaped only), Live → Stats could show another shaper's download queue as QoS-Ex's, and the Status → Overview box ran the full shaper script on every refresh. Only the upload is read now.
+- Fixed: with shaping stopped, the QoS-Ex box and Live → Stats no longer read another shaper's queues, and the box no longer runs the shaper script every 5 seconds.
+
+## LuCI app 1.5.4.6
+
+- Fixed: the Pro radar sweep turned about the wrong point and swung outside the radar. It now turns about the centre, where your home is.
+
+## LuCI app 1.5.4.5
+
+- Fixed: the Pro radar sweep still stood still on some browsers. It is now turned by the radar's own SVG animation instead of the stylesheet, so a cached stylesheet or a reduced-motion setting cannot stop it. It is still only drawn while a gaming device plays.
+
+## LuCI app 1.5.4.4
+
+- Fixed: the Pro radar sweep stood still during a match. The radar is redrawn each time a ping changes, and every redraw started the turn again at the top. The sweep now keeps its own clock, so it keeps turning, whether the server is inside the home radius or outside it.
+
+## LuCI app 1.5.4.3
+
+- Changed: no orange left in the Pro theme. Card title bars, the banner edge, hover glows and the module picker use the teal accent again. Server pings stay green, yellow and red.
+
+## LuCI app 1.5.4.2
+
+- Changed: Pro buttons look as they did before 1.5.3.9 (no orange main button).
+
+## LuCI app 1.5.4.1
+
+- Changed: the active tab in the Pro theme is teal again, as before 1.5.3.9.
+
+## LuCI app 1.5.4.0
+
+- Changed: the Pro radar sweeps only while a gaming device is playing on a game server, and is hidden the rest of the time. It also turns when your system asks for reduced motion, because it is a status light.
+
+## LuCI app 1.5.3.9
+
+- Added: in the Pro theme, System → Theme has an Overview modules list. Tick which cards the Overview shows: Bufferbloat, Traffic stats, Radar, Gaming flow, Best servers and Gaming queue. Keep between 3 and 6 on. The choice is saved on the router, so it holds for every browser. Now playing and the Shaper / Ping Filter controls always show.
+- Changed: the Pro look is more of a gaming console. Darker panels with a lit top edge, an orange accent on tabs, card titles and main buttons (teal and green stay for live data), bigger figures, angular buttons and a faint grid behind the page.
+
+## LuCI app 1.5.3.8
+
+- Added: in the Pro theme, the Overview radar has a sweep: a line turns round your home once every 6 seconds with a fading trail behind it. It stays still if your system asks for reduced motion.
+
+## LuCI app 1.5.3.7
+
+- Changed: Lag Monitor's Prime Time says what its bars are (the average game ping for each hour of the day), with a ms scale, a key for the best, worst and other hours, and each hour's figure on hover. The chart is drawn at the card's width, so its labels are no longer stretched.
+
+## LuCI app 1.5.3.6
+
+- Changed: in the Pro theme, System → Maintenance puts Diagnostics on the left and Auto Setup, Settings backup and Danger zone in a column on its right. Diagnostics is as tall as that column, so the boxes line up. On a narrow screen they stack.
+
+## LuCI app 1.5.3.5
+
+- Fixed: with Lag Monitor on and QoS-Ex off, Live → Lag Monitor said "Starting…" for good. It now says Lag Monitor runs only while QoS-Ex is on.
+- Fixed: when the router did not answer the page's first request, Lag Monitor showed as off with a Turn on button. It now says there is no answer yet and keeps asking.
+- Fixed: "Make … Low priority" was offered for a Gaming device added by its address rather than its MAC.
+- Changed: the page fetches the 30 days behind Prime Time every 5 minutes, not every second.
+
+## Shaper 3.3.1.7
+
+- Fixed: Lag Monitor logged lag spikes during Auto Setup's speed test as "line full". It no longer looks for spikes while the test runs.
+- Fixed: a lag spike open when the line dropped stayed open until the line came back, with a long, wrong duration. It now ends at its last reading.
+- Changed: during a lag spike, Lag Monitor reads the router's connection list at most once every 10 s.
+
+## LuCI app 1.5.3.4
+
+- New: **Live → Lag Monitor**: game ping, downloads ping and gateway live, each lag spike with its cause (router CPU, QoS-Ex queue, line full, ISP network, past the ISP) and a fix, and **Prime Time**, the best and worst hours to play.
+
+## Shaper 3.3.1.6
+
+- New: Lag Monitor. The router pings its gateway and the internet in the Gaming class, and the internet in the default class, and logs each lag spike with its cause, the busiest device and whether a match was on. Its history (spikes, one line an hour, 30 days) is saved once an hour. Settings in the new `lagmon` section; Auto Setup turns it on (every second on a high-end router, every 5 s on a mid-range one), not on a low-spec router.
 
 ## LuCI app 1.5.3.3
 

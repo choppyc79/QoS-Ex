@@ -517,6 +517,7 @@ return baseclass.extend({
 	// a page is watching.
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
+	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly' ] }),
 	callPfAction:  rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
 	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ] }),
 	// pf_run is pf_text's mutating half. Same {"output":"..."} shape, but it
@@ -537,6 +538,7 @@ return baseclass.extend({
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
 	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
+	callUiModules:   rpc.declare({ object: 'qos-ex', method: 'ui_modules', params: [ 'modules' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
 	callUninstallRun: rpc.declare({ object: 'qos-ex', method: 'uninstall_run' }),
@@ -1607,6 +1609,16 @@ return baseclass.extend({
 	// this browser is used until the config answers (pageHead runs this
 	// again once it has). Default sets no attribute.
 	THEMES: [ 'default', 'pro', 'luci' ],
+	// The Pro Overview's modules, in the order they sit on the page. The
+	// user picks MOD_MIN to MOD_MAX of them (settings.pro_modules); unset = all.
+	MODULES: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
+	MOD_MIN: 3, MOD_MAX: 6,
+	proModules: function() {
+		var v = '', self = this;
+		try { v = String(uci.get('qos-ex', 'settings', 'pro_modules') || ''); } catch (e) { v = ''; }
+		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
+		return (l.length >= this.MOD_MIN && l.length <= this.MOD_MAX) ? l : this.MODULES.slice();
+	},
 	themeName: function() {
 		var t = null, s = null;
 		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }

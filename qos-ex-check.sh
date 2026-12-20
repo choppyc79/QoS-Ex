@@ -586,6 +586,39 @@ pf_blk_extra() {
 		| while read -r _ip; do case "$_bl" in *" $_ip "*) ;; *) printf '%s ' "$_ip" ;; esac; done
 }
 
+# Lag Monitor (shaper 3.3.1.6): the slice, its fw4 include, the procd
+# instance, fresh readings, the marking table and the flash caps.
+lagmon() {
+	sec "Lag Monitor"
+	_L=/var/run/qos-ex-lagmon
+	[ -f /usr/lib/qos-ex/lagmon.sh ] && pass "lagmon.sh sliced from the shaper ($(lines /usr/lib/qos-ex/lagmon.sh) lines)" \
+		|| fail "no /usr/lib/qos-ex/lagmon.sh (the shaper's install writes it)"
+	grep -q 'include "/var/run/qos-ex-lagmon/\*.nft"' /usr/share/nftables.d/ruleset-post/qos-ex.nft 2>/dev/null \
+		&& pass "the fw4 include brings the Lag Monitor table back" || fail "the fw4 include has no Lag Monitor line"
+	_e=$(uci -q get qos-ex.lagmon.enabled)
+	[ "$_e" = 1 ] || { info "Lag Monitor is off (lagmon.enabled=${_e:-unset})"; return 0; }
+	case "$(uci -q get qos-ex.settings.enabled)" in
+		1|[Yy][Ee][Ss]|[Oo][Nn]|[Tt][Rr][Uu][Ee]|[Ee][Nn][Aa][Bb][Ll][Ee][Dd]) ;;
+		*) info "QoS-Ex is off: Lag Monitor waits for it"; return 0 ;;
+	esac
+	if ubus call service list '{"name":"qos-ex"}' 2>/dev/null | grep -q '"lagmon"'; then pass "procd runs the lagmon instance"
+	else fail "procd has no lagmon instance (service not started, or an older init script)"; fi
+	_s=""; { read -r _s < "$_L/status"; } 2>/dev/null
+	_ts=$(echo "$_s" | sed -n 's/.* ts=\([0-9]*\).*/\1/p') _iv=$(echo "$_s" | sed -n 's/.* int=\([0-9]*\).*/\1/p')
+	if [ -n "$_ts" ] && [ -n "$_iv" ] && [ $(($(date +%s) - _ts)) -le $((3 * _iv + 10)) ]; then
+		pass "readings are fresh: $(echo "$_s" | sed 's/ ts=.*//')"
+	else fail "no fresh readings in $_L/status (${_s:-none})"; fi
+	[ "$(lines "$_L/samples")" -gt 0 ] && info "$(lines "$_L/samples") readings in RAM, $(lines "$_L/events") lag spikes, $(lines "$_L/hourly") hours"
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip length 128' \
+		&& pass "the Gaming-class marking table is loaded" || fail "the Gaming-class marking table is not loaded"
+	for _f in events:330 hourly:792; do
+		_n=$(lines "/etc/qos-ex/lagmon/${_f%:*}")
+		[ "$_n" -le "${_f#*:}" ] && pass "flash ${_f%:*}: $_n lines (cap ${_f#*:})" || fail "flash ${_f%:*}: $_n lines, over the cap ${_f#*:}"
+	done
+	[ -s "$_L/events" ] && info "last spike: $(tail -n 1 "$_L/events")"
+	return 0
+}
+
 pingfilter() {
 	sec "Ping Filter"
 	"$PFB" status > "$T/pf" 2>&1
@@ -1083,6 +1116,42 @@ test_try() {
 	[ "$(pfk hold_active)" = "$h0" ] && pass "the new-server hold as before (hold_active=$h0)" || fail "hold_active=$(pfk hold_active), was $h0"
 }
 
+# Puts lagmon.enabled back after test_lagmon.
+lm_back() {
+	[ -f "$T/lm" ] || return 0
+	read -r _v < "$T/lm"; rm -f "$T/lm"
+	if [ "$_v" = - ]; then uci -q delete qos-ex.lagmon.enabled; else uci set qos-ex.lagmon.enabled="$_v"; fi
+	uci commit qos-ex
+	return 0
+}
+
+test_lagmon() {
+	sec "TEST lagmon: Lag Monitor on for up to 30 s (put back after)"
+	[ -f /usr/lib/qos-ex/lagmon.sh ] || { skip "no /usr/lib/qos-ex/lagmon.sh"; return; }
+	uci -q get qos-ex.lagmon >/dev/null || { skip "no lagmon section in the config"; return; }
+	if [ "$(uci -q get qos-ex.lagmon.enabled)" != 1 ]; then
+		echo "$(uci -q get qos-ex.lagmon.enabled || echo -)" > "$T/lm"
+		uci set qos-ex.lagmon.enabled=1; uci commit qos-ex
+	fi
+	_i=0 _n=0
+	while [ "$_i" -lt 30 ]; do
+		sleep 1; _i=$((_i + 1))
+		_n=$(lines /var/run/qos-ex-lagmon/samples)
+		grep -q 'run=1' /var/run/qos-ex-lagmon/status 2>/dev/null && [ "$_n" -ge 3 ] && break
+	done
+	[ "$_n" -ge 3 ] && pass "readings after $_i s ($_n)" || fail "$_n readings after $_i s"
+	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 100 ')" -ge 1 ] && pass "Gaming-class ping running" || fail "no Gaming-class ping (-s 100)"
+	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 64 ')" = 1 ] && pass "Bulk-class ping running" || fail "no Bulk-class ping (-s 64)"
+	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 80 ')" = 1 ] && pass "default-class ping running" || fail "no default-class ping (-s 80)"
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip dscp set ef' && pass "pings marked EF by inet qos_ex_lagmon" \
+		|| fail "inet qos_ex_lagmon not loaded"
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep 'ip length 92' | grep -q 'priority set 1:15' \
+		&& pass "downloads ping marked LE, Bulk class (shaper 3.3.1.8)" || fail "downloads ping not marked for the Bulk class"
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep 'ip length 108' | grep -q 'priority set 1:13' \
+		&& pass "browsing ping marked CS0, default class (shaper 3.3.1.9)" || fail "browsing ping not marked for the default class"
+	lm_back
+}
+
 test_redial() {
 	sec "TEST redial (the internet drops a few seconds)"
 	ubus call network.interface.wan status >/dev/null 2>&1 || { skip "no network interface 'wan' (netifd)"; return; }
@@ -1203,11 +1272,11 @@ main() {
 	# The Ping Filter only (both rates 0): no queue or rule set to check.
 	if [ "$(sv MODE)" = pf ]; then pfonly
 	else nftables; queues; dscp_restore; ef_fixes; ctmark; fi
-	hook; counters; app_calls; gameflows; pingfilter; logs
+	hook; counters; app_calls; gameflows; pingfilter; lagmon; logs
 	for a in "$@"; do
 		case "$a" in
 			match) match ;;
-			reload|burst|restart|ifb|branch|redial|rules|queue|pfonly|try|update|speedtest|speedfallback) "test_$a" ;;
+			reload|burst|restart|ifb|branch|redial|rules|queue|pfonly|try|update|speedtest|speedfallback|lagmon) "test_$a" ;;
 			debug) sec "Debug report (sanitized)"; cat "$T/debug" 2>/dev/null || "$Q" debug 2>&1 ;;
 			*) sec "Unknown argument: $a" ;;
 		esac
@@ -1220,7 +1289,7 @@ main() {
 # then renamed into place: a fixed /tmp name is anyone's to plant. A run
 # that is interrupted keeps what it had written.
 T=$(mktemp -d /tmp/qos-ex-check.XXXXXX) || { echo "mktemp failed"; exit 1; }
-trap 'rates_back; try_back; [ -f "$T/rv" ] && uci -q revert qos-ex.autosetup.test_url; mv -f "$T/report" "$OUT" 2>/dev/null; rm -rf "$T"' EXIT
+trap 'rates_back; try_back; lm_back; [ -f "$T/rv" ] && uci -q revert qos-ex.autosetup.test_url; mv -f "$T/report" "$OUT" 2>/dev/null; rm -rf "$T"' EXIT
 trap 'exit 1' INT TERM
 main "$@" 2>&1 | tee "$T/report"
 mv -f "$T/report" "$OUT" && { echo; echo "Saved to $OUT"; }

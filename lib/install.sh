@@ -205,6 +205,15 @@ config autosetup 'autosetup'
 	option rules_mid 'adaptive'
 	option rules_high 'adaptive'
 
+config lagmon 'lagmon'
+	option enabled '0'
+	option interval '5'
+	option target ''
+	option thr_ms '30'
+	option full_pct '60'
+	option bad_n '3'
+	option good_n '5'
+
 config ips 'ips'
 UCIEOF
 	# One emitter for the pingfilter defaults: install and top-up agree.
@@ -557,6 +566,16 @@ start_service() {
 	# Supervised, auto-respawning PingFilter daemon. The daemon self-gates
 	# on UCI enabled + prereqs: when off/unconfigured it idles cheaply, so
 	# procd never hot-loops respawning a process that quits immediately.
+	# Lag Monitor: parks itself unless lagmon.enabled and the main switch
+	# are on (it re-reads the config), so procd never hot-loops it.
+	if [ -f $QX_LAGMON ]; then
+		procd_open_instance lagmon
+		procd_set_param command /bin/sh $QX_LAGMON
+		procd_set_param respawn 3600 5 0
+		procd_set_param stdout 0
+		procd_set_param stderr 1
+		procd_close_instance
+	fi
 	[ -x /usr/sbin/qos-ex-pf.sh ] || return \$_qos_ex_start_rc
 	procd_open_instance pingfilter
 	procd_set_param command /usr/sbin/qos-ex-pf.sh _daemon_supervised
@@ -674,6 +693,9 @@ install_init() {
 	{ echo "# QoS-Ex live counters, sliced from $dst at install (### LIVE markers); not edited by hand."
 	  sed -n '/^### LIVE BEGIN/,/^### LIVE END/p' "$dst"; } | _stage_write "$QX_LIVE" 644 ||
 		ui_bad "could not write $QX_LIVE (the Live pages read the backend instead)"
+	{ echo "# QoS-Ex Lag Monitor, sliced from $dst at install (### LAGMON markers); not edited by hand."
+	  sed -n '/^### LAGMON BEGIN/,/^### LAGMON END/p' "$dst"; } | _stage_write "$QX_LAGMON" 644 ||
+		ui_bad "could not write $QX_LAGMON (Lag Monitor does not run)"
 	emit_init_script "$dst" | _stage_write /etc/init.d/$SVC_NAME 755 || {
 		ui_bad "could not write /etc/init.d/$SVC_NAME"; return 1; }
 	# install_all sets _QOS_EX_AUTO=0 when autostart was off before.
@@ -1243,7 +1265,8 @@ uninstall_all() {
 		fi
 		rm -rf /etc/qos-ex 2>/dev/null
 	fi
-	rm -rf "$NFT_DIR" "$PF_RUN_DIR" "$PF_SIG" "$RELOAD_PEND" "$LOCK_FILE" "$MASTER_LOCK" 2>/dev/null
+	rm -rf "$NFT_DIR" "$PF_RUN_DIR" "$PF_SIG" "$RELOAD_PEND" "$LOCK_FILE" "$MASTER_LOCK" /var/run/qos-ex-lagmon 2>/dev/null
+	nft delete table inet qos_ex_lagmon 2>/dev/null
 	# "$RUN_LOG".*: the trim stages through a mktemp suffix. The rpcd shim's
 	# state cache, update check, run and its two locks, the LuCI installer's
 	# lock, the speed test's result and lock, the package's first-run log and
@@ -1257,7 +1280,7 @@ uninstall_all() {
 	ui_ok "init, hotplug, config, caches and logs removed"
 
 	self="$(resolve_self_path)"
-	rm -f "$QOS_EX_BIN" "$QX_LIB" "$QX_LIVE" 2>/dev/null
+	rm -f "$QOS_EX_BIN" "$QX_LIB" "$QX_LIVE" "$QX_LAGMON" 2>/dev/null
 	rmdir "${QX_LIB%/*}" 2>/dev/null
 	rm -f /root/QoS-Ex-PF.sh /root/QoS-Ex-luci-app.sh /root/qos-ex-luci.tar.gz /root/QoS-Ex-install.sh /root/qos-ex-check.sh 2>/dev/null
 	# Generic names: only when they are ours (the fetcher was install.sh until
@@ -1360,12 +1383,14 @@ sysup_keep_del() {
 # ruleset on each start, restart and reload, so a firewall stop + start (`fw4
 # flush` deletes every nft table) puts the shaper's table back. It names the
 # rule sets loaded this boot ($NFT_DIR, tmpfs): a glob that matches nothing
-# (stopped, not started yet) loads nothing and is not an error. Fixed text,
+# (stopped, not started yet) loads nothing and is not an error. The second
+# line brings back Lag Monitor's marking table (lm_nft). Fixed text,
 # written only when it differs (flash).
 FW4_INC="/usr/share/nftables.d/ruleset-post/qos-ex.nft"
 install_fw4_include() {
 	local _l _t=""
-	_l="include \"$NFT_DIR/qos_ex_*.nft\""
+	_l="include \"$NFT_DIR/qos_ex_*.nft\"
+include \"/var/run/qos-ex-lagmon/*.nft\""
 	[ "$(cat "$FW4_INC" 2>/dev/null)" = "$_l" ] && return 0
 	mkdir -p "${FW4_INC%/*}" 2>/dev/null
 	# Not *.nft until the rename: fw4 loads only those.
@@ -1521,9 +1546,11 @@ stage_files() {
 	fi
 	{ echo "# QoS-Ex live counters, sliced from $QOS_EX_BIN at install (### LIVE markers); not edited by hand."
 	  sed -n '/^### LIVE BEGIN/,/^### LIVE END/p' "$self"; } | _stage_write "$r$QX_LIVE" 644 || return 1
+	{ echo "# QoS-Ex Lag Monitor, sliced from $QOS_EX_BIN at install (### LAGMON markers); not edited by hand."
+	  sed -n '/^### LAGMON BEGIN/,/^### LAGMON END/p' "$self"; } | _stage_write "$r$QX_LAGMON" 644 || return 1
 	emit_init_script "$QOS_EX_BIN" | _stage_write "$r/etc/init.d/$SVC_NAME" 755 || return 1
 	emit_hotplug "$QOS_EX_BIN" "/etc/init.d/$SVC_NAME" | _stage_write "$r/etc/hotplug.d/iface/99-$SVC_NAME" 755 || return 1
-	printf 'include "%s/qos_ex_*.nft"\n' "$NFT_DIR" > "$r$FW4_INC" && chmod 644 "$r$FW4_INC"
+	printf 'include "%s/qos_ex_*.nft"\ninclude "/var/run/qos-ex-lagmon/*.nft"\n' "$NFT_DIR" > "$r$FW4_INC" && chmod 644 "$r$FW4_INC"
 }
 
 ################################################################################
@@ -1544,7 +1571,7 @@ AS_BAK="/etc/qos-ex/autosetup.bak"         # the config before the last apply
 AS_STEER_BAK="/etc/qos-ex/autosetup.steering"
 # The only keys apply writes: rpcd passes the user's choice through. Those
 # _as_ok names also take a value of the user's (key=value).
-AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.bw_headroom settings.qdisc settings.nft_mode settings.linklayer settings.overhead settings.download_on settings.lan settings.mss settings.live_refresh hfsc.default_qdisc hfsc.game_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
+AS_KEYS="settings.wan settings.download_kbps settings.upload_kbps settings.bw_headroom settings.qdisc settings.nft_mode settings.linklayer settings.overhead settings.download_on settings.lan settings.mss settings.live_refresh lagmon.enabled lagmon.interval hfsc.default_qdisc hfsc.game_qdisc pingfilter.lite pingfilter.max_servers pingfilter.persist_interval network.packet_steering"
 # Left blank by Reset to defaults until Auto Setup picks them (apply) or
 # Manual setup takes the defaults (skip); the top-up skips them meanwhile.
 AS_BLANK="settings.wan settings.download_kbps settings.upload_kbps settings.qdisc settings.nft_mode settings.linklayer settings.overhead pingfilter.lite"
@@ -3003,6 +3030,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	else _w=1; _why="$_tn router"; fi
 	if [ "${_q:-1}" = "$_w" ]; then _as_keep settings.live_refresh "$_why"
 	else _as_sug settings.live_refresh "$_w" "$_why"; fi
+	_as_lagmon_row
 	[ "$_lim" = router ] &&
 		_as_note "The router's CPU held the speed test back (busiest core ${_busy}%): the suggested line speeds are what the router managed, and the line may be faster. Shaping takes CPU too: if Live -> Stats shows drops or the ping rises, lower the rates."
 	if [ -n "$_fnone" ]; then
@@ -3125,6 +3153,21 @@ _as_testing() {
 # Ping Filter is set up on its own (its pages' setup card), never here.
 # A value of the user's for key $1 (apply key=value): $2 must be one the
 # shaper takes there.
+# Lag Monitor by rating: off on a low-spec router (its pings cost CPU there),
+# on otherwise, every second on a high-end router, every 5 s on mid-range.
+_as_lagmon_row() {
+	uci -q get "$UCI_CFG.lagmon" >/dev/null || return 0
+	local _e _i _w
+	if [ "$AS_TIER" = low ]; then _e=0; _w="low-spec router: its pings would take CPU"
+	else _e=1; _w="$_tn router"; fi
+	if [ "$(uci -q get "$UCI_CFG.lagmon.enabled")" = "$_e" ]; then _as_keep lagmon.enabled "$_w"
+	else _as_sug lagmon.enabled "$_e" "$_w"; fi
+	[ "$_e" = 1 ] || return 0
+	if [ "$AS_TIER" = high ]; then _i=1; else _i=5; fi
+	if [ "$(uci -q get "$UCI_CFG.lagmon.interval")" = "$_i" ]; then _as_keep lagmon.interval "$_w: a reading every $_i s"
+	else _as_sug lagmon.interval "$_i" "$_w: a reading every $_i s"; fi
+}
+
 _as_ok() {
 	case "$1" in
 		settings.qdisc)      case "$2" in cake|hfsc|htb) return 0 ;; esac ;;
@@ -3133,6 +3176,8 @@ _as_ok() {
 		settings.download_on) case "$2" in wan|lan) return 0 ;; esac ;;
 		settings.mss)        case "$2" in auto|off) return 0 ;; esac ;;
 		settings.live_refresh) case "$2" in 1|2|5|10) return 0 ;; esac ;;
+		lagmon.enabled)      case "$2" in 0|1) return 0 ;; esac ;;
+		lagmon.interval)     case "$2" in 1|2|5|10|30) return 0 ;; esac ;;
 		hfsc.default_qdisc)  case "$2" in sfq|fq_codel) return 0 ;; esac ;;
 		hfsc.game_qdisc)     case "$2" in sfq|fq_codel|pfifo|bfifo) return 0 ;; esac ;;
 		pingfilter.lite)     case "$2" in 0|1) return 0 ;; esac ;;

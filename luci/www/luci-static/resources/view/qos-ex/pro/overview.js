@@ -66,11 +66,29 @@ function drawRadar(box, j, view) {
 			if (parent) parent.appendChild(n);
 			return n;
 		}
-		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg', 'role': 'img',
+		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg' + (playIp ? ' live' : ''), 'role': 'img',
 			'aria-label': _('Radar of the servers around your home') });
 		[ 0.25, 0.5, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
 		el('line', { 'x1': C, 'y1': C - RR, 'x2': C, 'y2': C + RR, 'class': 'pro-radar-ring' }, svg);
 		el('line', { 'x1': C - RR, 'y1': C, 'x2': C + RR, 'y2': C, 'class': 'pro-radar-ring' }, svg);
+		// The sweep: a line turning round the home with a fading trail behind it.
+		// The radar is redrawn whenever a ping moves, which would restart the turn at
+		// the top each time: the sweep keeps one clock (a negative delay) instead.
+		var sw = el('g', { 'class': 'pro-radar-sweep' }, svg), N = 14, STEP = 3.5;
+		// Turned by SVG's own animation, not CSS: no stylesheet or reduced-motion setting
+		// can stop it, and it is only drawn while a gaming device plays.
+		if (playIp) {
+			sw.style.display = 'inline';
+			el('animateTransform', { 'attributeName': 'transform', 'type': 'rotate', 'from': '0 ' + C + ' ' + C, 'to': '360 ' + C + ' ' + C,
+				'dur': '6s', 'begin': '-' + ((Date.now() % 6000) / 1000).toFixed(2) + 's', 'repeatCount': 'indefinite' }, sw);
+		}
+		for (var si = 0; si < N; si++) {
+			var a0 = -(si + 1) * STEP * Math.PI / 180, a1 = -si * STEP * Math.PI / 180;
+			el('path', { 'class': 'pro-radar-trail', 'style': 'opacity:' + (0.34 * (1 - si / N)).toFixed(3),
+				'd': 'M' + C + ' ' + C + 'L' + (C + RR * Math.sin(a0)).toFixed(1) + ' ' + (C - RR * Math.cos(a0)).toFixed(1) +
+					'A' + RR + ' ' + RR + ' 0 0 1 ' + (C + RR * Math.sin(a1)).toFixed(1) + ' ' + (C - RR * Math.cos(a1)).toFixed(1) + 'Z' }, sw);
+		}
+		el('line', { 'x1': C, 'y1': C, 'x2': C, 'y2': C - RR, 'class': 'pro-radar-beam' }, sw);
 		if (rad) {
 			var rr = Math.min(1, rad / scale) * RR;
 			el('circle', { 'cx': C, 'cy': C, 'r': rr, 'class': 'pro-radar-rad' }, svg);
@@ -401,10 +419,18 @@ return view.extend({
 		h.pollWhile(head, function() { return view.poll(); },
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
 
-		var b = view.boxes;
+		// The modules the user picked (System > Theme): Now playing and the
+		// controls are always there; the rest follow settings.pro_modules.
+		var b = view.boxes, mods = h.proModules(), on = function(m) { return mods.indexOf(m) >= 0; };
+		var side = [ on('flows') ? b.flows : null, on('servers') ? b.servers : null ].filter(Boolean);
+		var rest = [];
+		if (on('radar') && side.length) rest.push(E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, side) ]));
+		else if (on('radar')) rest.push(b.radar);
+		else if (side.length) rest.push(E('div', { 'class': 'pro-col' }, side));
+		if (on('queue')) rest.push(b.cls);
 		return E([], [ head, b.alert, b.setup,
-			E('div', { 'class': 'qx-hero pro-hero' }, [ b.now, b.bloat, ctl ]),
-			tiles, E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, [ b.flows, b.servers ]) ]), b.cls ]);
+			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
+			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
 	},
 
 	// One live sample. Counters are cumulative: the first sample, or a

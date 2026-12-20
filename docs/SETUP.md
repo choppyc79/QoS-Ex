@@ -238,6 +238,8 @@ run Auto Setup (**Shape the line…** on the Overview).
 3. Start a large download and open **Live → Stats**. The download fills
    its class, while the delay of Gaming (the Voice tin under CAKE) stays
    flat. That is shaping working.
+4. **Live → Lag Monitor** keeps watching: each lag spike, its cause and a fix.
+   Auto Setup turns it on, except on a low-spec router.
 
 What each class and mark means: [How QoS-Ex sorts
 traffic](LUCI-GUIDE.md#how-qos-ex-sorts-traffic).
@@ -647,3 +649,19 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `cake_max_mbit` | `500` | With no queue check, on a router that is not x86, a line faster than this many Mbit (either way) gets HFSC instead of CAKE: CAKE shapes each direction on one CPU core. `0` = off |
 | `bloat_ok_ms` | `5` | After a speed test, a line whose ping rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
 | `rules_low` / `rules_mid` / `rules_high` | `simple` / `adaptive` / `adaptive` | The rule set suggested for each kind of router: `simple`, `advanced` or `adaptive` |
+
+### `lagmon` — Lag Monitor
+
+| Option | Default | Meaning |
+|---|---|---|
+| `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex is on |
+| `interval` | `5` | Seconds between readings: 1, 2, 5, 10 or 30. Auto Setup sets 1 on a high-end router, 5 on a mid-range one |
+| `target` | *(empty)* | The internet address to ping; empty = `autosetup.ping_host` (1.1.1.1) |
+| `thr_ms` | `30` | A lag spike: the game ping this many ms over its lowest of the last hour |
+| `full_pct` | `60` | A spike counts as "line full" when the line carried this % of the shaped rate |
+| `bad_n` / `good_n` | `3` / `5` | Readings over the line that start a spike / normal readings that end it |
+
+It pings the gateway and the internet in the Gaming class, and the internet
+in the default and Bulk classes, so the page shows what a game, browsing
+and a big download each feel. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
+hour (30 days).
