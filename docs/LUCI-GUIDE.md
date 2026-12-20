@@ -194,7 +194,10 @@ satellite line has to be picked.
 
 **Bufferbloat, unshaped** grades how far your ping rose under load with
 shaping off, alongside the idle and loaded pings. This delay under load is
-what QoS-Ex is there to remove.
+what QoS-Ex is there to remove. The test also times small web requests to
+the test server, as line tests such as Waveform do, because some lines let
+ping through a queue that holds everything else; the larger rise is graded,
+and the tile says "web requests" when that is the one shown.
 
 | Grade | Ping rise under load |
 |---|---|
@@ -282,8 +285,9 @@ start** when nothing needs to change, and just **Apply** or **Finish**
 while the shaper is already running. The Overview opens when it is done.
 
 When the speed test found that no queue keeps up with your line on this
-router, or that the line kept its ping under full load without shaping (it
-rose less than 5 ms each way, `bloat_ok_ms`, at the line's own speed), a row
+router, or that the line kept its ping under full load without shaping (the
+ping and the web requests both rose less than 5 ms each way, `bloat_ok_ms`,
+at the line's own speed), a row
 says so with a **Use Ping Filter only** button.
 
 **Packet steering** spreads the work of receiving packets over the CPU
