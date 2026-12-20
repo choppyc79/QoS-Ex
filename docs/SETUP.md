@@ -651,7 +651,7 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `cake_max_mbit` | `500` | With no queue check, on a router that is not x86, a line faster than this many Mbit (either way) gets HFSC instead of CAKE: CAKE shapes each direction on one CPU core. `0` = off |
 | `steady_pct` / `jumpy_pct` | `5` / `15` | After a speed test, a line whose speed moved this % or less from second to second (the larger of the two directions) gets `headroom_steady` suggested; this % or more gets `headroom_jumpy` |
 | `headroom_steady` / `headroom_jumpy` / `headroom_mobile` | `95` / `85` / `80` | The Headroom Auto Setup suggests for a steady line, a line whose speed moved, and a mobile or satellite line |
-| `bloat_ok_ms` | `5` | After a speed test, a line whose ping rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
+| `bloat_ok_ms` | `5` | After a speed test, a line whose ping and web requests rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
 | `rules_low` / `rules_mid` / `rules_high` | `simple` / `adaptive` / `adaptive` | The rule set suggested for each kind of router: `simple`, `advanced` or `adaptive` |
 
 ### `lagmon` — Lag Monitor
