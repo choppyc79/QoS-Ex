@@ -5,7 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.3 · Ping Filter 2.2.0.2 · shaper 3.3.2.1**
+Current: **LuCI app 1.5.5.4 · Ping Filter 2.2.0.2 · shaper 3.3.2.2**
+
+## LuCI app 1.5.5.4
+
+- Fixed: Auto Setup's **Bufferbloat, unshaped** grade could read A+ on a line with heavy bufferbloat, where the line lets ping through its queue. It now grades the larger rise of the ping and of small web requests, and says "web requests" when that is the one shown.
+
+## Shaper 3.3.2.2
+
+- Fixed: the speed test also times small web requests to the test server, idle and under load (`lat_idle`, `lat_down`, `lat_up` in the result, half a request's time so it reads like a ping). Some lines let ping through while everything else waits, so the ping alone could show no bufferbloat.
+- Fixed: Auto Setup no longer says a line keeps its ping under full load (and offers **Ping Filter only**) when its web requests rose under load.
 
 ## Shaper 3.3.2.1
 
