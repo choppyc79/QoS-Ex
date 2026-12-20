@@ -148,14 +148,24 @@ function size(mb) {
 	mb = +mb || 0;
 	return mb >= 1024 ? +(mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
 }
-// The ping's rise under load over the idle ping, graded as line tests grade
-// bufferbloat: A+ under 5 ms, A under 30, B 60, C 200, D 400, else F.
+// The rise under load over idle, graded as line tests grade bufferbloat:
+// A+ under 5 ms, A under 30, B 60, C 200, D 400, else F. Two readings: the
+// router's ping and small web requests to the test server (shaper 3.3.2.2:
+// a line can let ping through a queue that holds the rest). The larger
+// rise counts; the tile shows that reading's figures.
 function bloat(r) {
-	var i = +r.ping_idle, d = +r.ping_down, u = +r.ping_up;
-	if (!(i > 0) || !(d > 0 || u > 0)) return null;
-	var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-	return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
-		band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor' };
+	var b = null;
+	[ [ 'ping', r.ping_idle, r.ping_down, r.ping_up ], [ 'web', r.lat_idle, r.lat_down, r.lat_up ] ].forEach(function(p) {
+		var i = +p[1], d = +p[2], u = +p[3];
+		if (!(i > 0) || !(d > 0 || u > 0)) return;
+		var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
+		if (!b || x > b.x) b = { src: p[0], x: x, idle: p[1], down: p[2], up: p[3] };
+	});
+	if (!b) return null;
+	var x = b.x;
+	b.grade = x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F';
+	b.band = x < 30 ? 'good' : x < 200 ? 'ok' : 'poor';
+	return b;
 }
 // A test result as fresh as suggest takes it: under an hour old (now= is
 // the router's uptime when the shim read the file, at= when it was written).
@@ -562,9 +572,9 @@ return view.extend({
 		h.setText(view.fitBox, !s && res.phase === 'done' ? fitText(res) : '');
 		view.bl.grade.className = 'qx-grade' + (b ? ' ' + b.band : '');
 		h.setText(view.bl.grade, b ? b.grade : '—');
-		h.setText(view.bl.big, s ? _('Measuring…') : b ? _('%s ms idle').format(res.ping_idle) : _('Measured by the speed test'));
+		h.setText(view.bl.big, s ? _('Measuring…') : b ? _('%s ms idle').format(b.idle) : _('Measured by the speed test'));
 		var a = age(res);
-		h.setText(view.bl.sub, b ? [ _('%s ms downloading').format(res.ping_down || '?'), _('%s ms uploading').format(res.ping_up || '?'),
+		h.setText(view.bl.sub, b ? [ _('%s ms downloading').format(b.down || '?'), _('%s ms uploading').format(b.up || '?'), b.src === 'web' ? _('web requests') : '',
 			a >= 0 ? (a < 60 ? _('just now') : a < 3600 ? _('%d min ago').format(Math.round(a / 60)) : _('over an hour ago')) : '' ].filter(Boolean).join(' · ')
 			: s ? '' : _('QoS-Ex keeps the ping low under load.'));
 	},
