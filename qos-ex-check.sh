@@ -1213,6 +1213,12 @@ test_speedtest() {
 		*[!0-9]*) fail "var_down=$v is not a number" ;;
 		*) pass "the result keeps how much the rate moved: download ${v}% (shaper 3.3.2.0)" ;;
 	esac
+	# Shaper 3.3.2.2: small web requests timed beside the ping (a line can
+	# let ping through a queue that holds the rest).
+	v=$(sed -n 's/^lat_idle=//p' "$R")
+	if ! grep -q '^lat_idle=' "$R"; then fail "no lat_idle= in the result (shaper 3.3.2.2 times web requests)"
+	elif [ -z "$v" ]; then info "no web request to the test server answered (lat_idle empty): the grade uses the ping"
+	else pass "web requests timed: $(grep -E '^(ping|lat)_(idle|down|up)=' "$R" | tr '\n' ' ')(shaper 3.3.2.2)"; fi
 	if [ "$(uci -q get qos-ex.autosetup.fit_check)" = 0 ]; then
 		info "the queue check is off (autosetup.fit_check 0)"
 	elif grep -qE '^fit_(cake|hfsc|htb)=(pass|fail),' "$R"; then
