@@ -17,7 +17,7 @@ setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 | [Ping Filter](#ping-filter) | Dashboard · Map · Servers · Settings | Watch and filter the game servers your devices connect to |
 | [Live](#live) | Stats · Flows | See what the shaper is doing right now |
 | [Setup](#setup) | Line · Devices & Ports · Queue · Rules | Change how your line is shaped |
-| [System](#system) | Status · Logs · Maintenance | Check health, read logs, update, back up and reset |
+| [System](#system) | Status · Logs · Maintenance · Theme | Check health, read logs, update, back up and reset, change the look |
 
 Changes take effect in one of two ways:
 
@@ -925,3 +925,55 @@ Server history is not in the file.
   needed stay, and flow offloading goes back to how it was before QoS-Ex.
   LuCI then logs you out; when you log back in, QoS-Ex is gone from the
   menu.
+
+### Theme
+
+The look of the QoS-Ex pages. Pick one and it is saved at once: no
+**Save & Apply**, and the shaper is not touched. The pages change without a
+reload, and the pick applies to every browser on the router.
+
+- **QoS-Ex** (default) — the look the app has always had. Soft cards and a
+  teal accent, light or dark with your LuCI theme.
+- **QoS-Ex Pro** — a dark gaming look: black base, square corners, upper-case
+  labels, fixed-width numbers, LED-segment meters, neon accents, and a banner
+  that lights up while you are in a match. It is dark whichever theme LuCI
+  uses. Some pages are laid out differently from the default ones:
+  - **Overview** — a big ping, a bufferbloat grade, segment meters for the
+    rates, a radar of the servers around your home beside the Gaming flow, and
+    a Best servers card (the lowest-ping servers let in), and a Traffic by
+    class card. A dot on the radar is allowed, a dashed ring is
+    held or would block, a cross is blocked. It has no queue, glance or health
+    cards: Stats, Setup and Status show those.
+  - **Ping Filter → Dashboard** — a big ping for the server in play, the mode
+    as the headline, segment meters, and a score bar in the ladder.
+  - **Ping Filter → Servers** — a server lobby with a state mark and a ping bar
+    on every row.
+  - **Live → Stats** — a row of big figures per direction (rate in use, peak,
+    gaming delay, drops) and class cards with a segment meter.
+  - **Live → Flows** — a row of big figures (flows, download, upload, gaming
+    flows) and flow rows edged in their class colour.
+  - **Setup** — a row of four stops across the top (Line, Devices, Queue,
+    Rules) with each one's value now; click one to open its tab. Each section
+    is a panel, one option to a row: the name on the left, the control and its
+    help on the right.
+  - **Ping Filter → Settings** — the same layout as Setup: a row of four
+    stops (Devices, Mode, Home, Tools) with each one's value now, which jump to
+    their section, and a panel of rows for each section.
+  - **System → Maintenance** — the checks and updates, backup and reset cards
+    two to a row.
+  - **Auto Setup** — the steps as numbered panels, green when done and lit when
+    current.
+  - **System → Status** — Health first, the checks as a grid of LEDs.
+  - **System → Logs** — a filter for all lines, warnings and errors, or errors
+    only, and error and warning counts on each log.
+
+  The Theme page is the same as in the default theme, in the Pro look. Class
+  colours are the same in both themes.
+- **LuCI Theme** — the plain LuCI look, as a stock package would have it:
+  flat boxes with a thin border, no glow, gauges or accent colours, and state
+  colours from LuCI's own theme. The **Overview** and **Ping Filter →
+  Dashboard** are laid out as plain cards, tables and progress bars; the other
+  pages are the same pages as in the default theme, in the plain look.
+
+A theme changes only the QoS-Ex pages. LuCI's menu, header and other pages keep
+the theme chosen in **System → System → Language and Style**.

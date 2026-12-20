@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.1.4"
+VERSION="1.5.3.3"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="e8121ab251a5ca8b96cb2c7ddb02d2d372470c598e98406d739ffb1ed205a601"
+LUCI_TAR_SHA="83b948bb673c7d779dd1bb924c9117157ee1df324adaaac3ecc1c6bafdf60d3b"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -345,11 +345,11 @@ install_css() {
 install_views() {
 	local v="www/luci-static/resources/view/$APP" cb="${VTOK:-$VERSION}" f d bad=0
 	N_VIEWS=0
-	mkdir -p "$VIEW_DIR/pingfilter"
-	for f in "$SRC/$v"/*.js "$SRC/$v"/pingfilter/*.js; do
+	mkdir -p "$VIEW_DIR/pingfilter" "$VIEW_DIR/router" "$VIEW_DIR/pro" "$VIEW_DIR/stock"
+	for f in "$SRC/$v"/*.js "$SRC/$v"/pingfilter/*.js "$SRC/$v"/router/*.js "$SRC/$v"/pro/*.js "$SRC/$v"/stock/*.js; do
 		[ -f "$f" ] || continue
 		d="$VIEW_DIR/${f#"$SRC/$v/"}"
-		sed -e "s/__CACHEBUST__/$cb/g" -e "s/__VERSION__/v$VERSION/g" "$f" > "$d"
+		sed -e "s/__CACHEBUST__/$cb/g" -e "s/__VERSION__/v$VERSION/g" -e "s/__VTOK__/${VTOK}/g" "$f" > "$d"
 		if wrote "$d"; then N_VIEWS=$((N_VIEWS + 1)); else bad=$((bad + 1)); fi
 	done
 	return "$bad"
@@ -405,12 +405,13 @@ tokenize_views() {
 	[ -n "$VTOK" ] || return 0
 	[ -d "$VIEW_DIR" ] || return 0
 
-	# 1. Point every view's `require view.qos-ex._helpers` at the tokened module.
+	# 1. Point every `require view.qos-ex.<module> as <name>` (the helpers,
+	#    a router's two pages, the Pro kit) at the tokened module.
 	#    (_helpers.js itself has no such require, so skip it.)
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
 		[ -f "$f" ] || continue
 		case "$f" in */_helpers.js) continue ;; esac
-		sed -i "s#view\.qos-ex\._helpers as h#view.qos-ex._helpers_${VTOK} as h#g" "$f" || return 1
+		sed -i "s#\(require view\.qos-ex\.[A-Za-z0-9_.]*\) as #\1_${VTOK} as #g" "$f" || return 1
 	done
 
 	# 2. Rename the shared helpers baseclass first.
@@ -419,7 +420,7 @@ tokenize_views() {
 	fi
 
 	# 3. Rename every remaining view, preserving its subdirectory.
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
 		[ -f "$f" ] || continue
 		d=$(dirname "$f"); b=$(basename "$f" .js)
 		case "$b" in _helpers_*) continue ;; esac   # already tokened in step 2
@@ -432,7 +433,8 @@ tokenize_views() {
 	#    that are not there. Both numbers are measured (a fixed 15 through
 	#    1.2.8.3 made a new view an install failure).
 	_ntok=0
-	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/pingfilter/*_"$VTOK".js; do
+	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/pingfilter/*_"$VTOK".js \
+	         "$VIEW_DIR"/router/*_"$VTOK".js "$VIEW_DIR"/pro/*_"$VTOK".js "$VIEW_DIR"/stock/*_"$VTOK".js; do
 		[ -f "$f" ] && _ntok=$((_ntok + 1))
 	done
 	[ "$_ntok" -gt 0 ] && [ "$_ntok" -eq "$N_VIEWS" ] || {
@@ -440,8 +442,12 @@ tokenize_views() {
 		return 1
 	}
 	_nmenu=$(grep -c "\"path\": \"qos-ex/[^\"]*_${VTOK}\"" "$MENU_DIR/luci-app-qos-ex.json" 2>/dev/null)
-	[ "$((${_nmenu:-0} + 1))" -eq "$_ntok" ] || {
-		ui_warn "menu names ${_nmenu:-0} tokenised views, $((_ntok - 1)) are on disk - views will 404"
+	_nrout=0
+	for f in "$VIEW_DIR"/router/*_"$VTOK".js; do
+		[ -f "$f" ] && _nrout=$((_nrout + 1))
+	done
+	[ "${_nmenu:-0}" -eq "$_nrout" ] || {
+		ui_warn "menu names ${_nmenu:-0} tokenised views, $_nrout routers are on disk - views will 404"
 		return 1
 	}
 	return 0

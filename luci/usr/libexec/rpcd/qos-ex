@@ -494,6 +494,7 @@ case "$1" in
 	"update_check": { "force": false, "inst": false },
 	"update_cfg":   { "on": false },
 	"update_branch": { "branch": "" },
+	"ui_theme":     { "theme": "" },
 	"update_run":   {},
 	"update_log":   {},
 	"uninstall_run": {},
@@ -779,6 +780,17 @@ EOL
 					|| json_err "could not save the setting"
 				rm -f /var/run/qos-ex-update.json
 				printf '{"ok":true,"branch":"%s"}\n' "$br"
+				;;
+			# The look of the QoS-Ex pages, default or pro (luci is not built
+			# yet). Direct uci commit like update_cfg: no reload_config, the
+			# shaper ignores this key and must not restart for it.
+			ui_theme)
+				read_params
+				json_get_var th theme 2>/dev/null
+				case "$th" in default|pro|luci) ;; *) json_err "the theme must be default, pro or luci" ;; esac
+				uci -q set "$UCI_PKG".settings.theme="$th" && uci -q commit "$UCI_PKG" \
+					|| json_err "could not save the setting"
+				printf '{"ok":true,"theme":"%s"}\n' "$th"
 				;;
 			# One-click upgrade: fetch the current QoS-Ex-install.sh and run it detached
 			# (it downloads and verifies all three scripts, then installs the

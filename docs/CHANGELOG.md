@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+Current: **LuCI app 1.5.3.3 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
+
+## LuCI app 1.5.3.3
+
+- Fixed: the QoS-Ex Pro pages showed settings at the top (update branch, queue, rule set, theme) as page markup, so a crafted value in the config could run script in the LuCI session. They are shown as plain text now.
 
 ## Shaper 3.3.1.5
 
@@ -47,9 +51,56 @@ Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
 - Fixed: the debug report could show a LAN device's IPv6 address on lines whose prefix is written with `::`.
 - Changed: the status the pages ask for every few seconds takes less CPU.
 
+## LuCI app 1.5.3.2
+
+- Changed: **QoS-Ex Pro** Ping Filter Settings has the same layout as Setup. A row of four stops (Devices, Mode, Home, Tools) shows the value of each now and jumps to its section; the sections are panels with one option to a row. The options, saving and applying are the default page's.
+
+## LuCI app 1.5.3.1
+
+- Changed: **QoS-Ex Pro** Setup is rebuilt for easier navigation. A row of four stops across the top (Line, Devices, Queue, Rules) shows the value of each now and is the tab bar. Each section is a panel with one row per option: the name on the left, the control and its help on the right. The gaming class section wears the gaming colour. The options, saving and applying are the default Setup's.
+
 ## Shaper 3.3.1.1
 
 - Fixed: after a package upgrade that changed the LuCI app, rpcd could be left without the `qos-ex` object, so every QoS-Ex page showed "Object not found" until rpcd was restarted. The upgrade now checks the object is there after the reload and restarts rpcd if it is not.
+
+## LuCI app 1.5.3.0
+
+- Fixed: a QoS-Ex tab clicked after another tab did not draw its page again under a theme that swaps pages in place (Footstrap). The page was made once and kept, so a second visit showed nothing new. The page is now drawn on every visit.
+- Fixed: under **QoS-Ex Pro**, Setup showed every option, including the ones LuCI hides (the fq_codel and sfq values with Leaf tuning on Auto, the other queue type's options). Hidden options stay hidden.
+- Changed: under **QoS-Ex Pro**, the Devices list on Setup takes the whole row. Each device is its name over its address and MAC, in two columns on a wide screen, so nothing is cut short.
+
+## LuCI app 1.5.2.9
+
+- Changed: **QoS-Ex Pro** Setup and Ping Filter Settings lay each section out as tiles, one option to a tile with its label above it. The options, saving and applying are the default pages'.
+- Changed: **QoS-Ex Pro** Maintenance. The versions card is full width, and the checks and updates, backup and reset cards sit two to a row.
+- Changed: **QoS-Ex Pro** Auto Setup. The steps are numbered panels: a finished step has a green edge, the current one is lit.
+
+## LuCI app 1.5.2.8
+
+- Changed: **QoS-Ex Pro** Stats. Each direction opens with a row of big figures: the rate in use against the shaped rate, the peak, the gaming class delay and the drops.
+- Changed: **QoS-Ex Pro** Flows. A row of big figures above the table: flows shown, download, upload, and the gaming flows with their rate, packets a second and share of traffic.
+
+## LuCI app 1.5.2.7
+
+- Changed: **QoS-Ex Pro** Overview. A Best servers card (the lowest-ping servers the Ping Filter lets in, with a ping bar, the one in play marked) sits under Gaming flow, so the column beside the radar is filled.
+- Changed: **QoS-Ex Pro** Status. Health comes first, with the checks as a grid of LEDs under a larger verdict.
+- Changed: **QoS-Ex Pro** Logs. A filter above the logs shows all lines, warnings and errors, or errors only, in a console look. The counts in each title stay those of the whole log.
+
+## LuCI app 1.5.2.6
+
+- Fixed: under **QoS-Ex Pro**, Auto Setup, Maintenance and Theme showed "view.extend is not a function" (1.5.2.4 and 1.5.2.5). Their glance strip sat above the page's `require` lines, so LuCI never loaded the view class. The three pages open again.
+
+## LuCI app 1.5.2.5
+
+- Changed: the **QoS-Ex Pro** radar moved from the Ping Filter Map to the Overview, beside the Gaming flow. The Overview no longer has the Gaming queue, At a glance and Health & updates cards (Stats, Setup and Status show the same); the update notice stays in the banner. The Map is the map only.
+
+## LuCI app 1.5.2.4
+
+- Added: **QoS-Ex Pro** Auto Setup, Maintenance and Theme pages, their own. Each opens with a glance strip: Auto Setup shows the shaper, queue and rule set; Maintenance the update branch, shaper, Ping Filter and theme; Theme the one in use. The steps, updates and picker are the default pages'.
+
+## LuCI app 1.5.2.3
+
+- Added: the **LuCI Theme** on System → Theme, the plain LuCI look. Flat boxes with a thin border, no glow, gauges or accent colours, state colours from LuCI's own theme. The Overview and the Ping Filter Dashboard are laid out as stock cards, tables and progress bars; the other pages are the shared pages in the plain look. The pick is saved at once, as for the other themes.
 
 ## Shaper 3.3.1.0
 
@@ -76,6 +127,39 @@ Current: **LuCI app 1.5.1.4 · Ping Filter 2.2.0.2 · shaper 3.3.1.5**
 ## Shaper 3.3.0.8
 
 - Added: Adaptive can lift video calls and screen share from a device that is not a gaming device. Set `advanced.udp_call_avgpkt` (try `1256`; 0 = off, the default) and steady UDP whose average packet is above `udp_small_avgpkt` and no bigger than that goes to the call class: Video under CAKE, Voice (CS4) under HFSC / HTB. It stays under `advanced.udp_call_kbps` (4000) each way and never more than a quarter of the shaped line; a flow that stays over it for a second or two is held in Default for 5 s. With the option off the rule set is unchanged.
+
+## LuCI app 1.5.2.2
+
+- Added: **QoS-Ex Pro** Status and Logs pages, their own. Logs: each log card counts its error and warning lines beside its title. Status: the Health verdict is larger. Auto Setup, Maintenance and Theme use the shared pages under Pro, in the Pro look.
+
+## LuCI app 1.5.2.1
+
+- Added: **QoS-Ex Pro** Setup and Ping Filter Settings pages, their own. Each opens with a glance strip: Setup shows the download and upload rates, the queue and the rule set; Settings shows the mode, its limit and Ping Catch. The forms, tabs, Save and Apply are the default pages'.
+
+## LuCI app 1.5.2.0
+
+- Added: **QoS-Ex Pro** Live pages, their own. Stats: each class card also has a segment meter of its rate against its own peak, in the class colour. Flows: every flow row is edged in its class colour. Data, filters and controls are the default pages'.
+
+## LuCI app 1.5.1.9
+
+- Added: **QoS-Ex Pro** Map and Servers pages, their own. The Map has a radar above the map: every located server at its distance and bearing from home, the home radius dashed, the server in play pulsing. A dot is allowed, a dashed ring held or would block, a cross blocked, so the state reads without colour. Servers is a server lobby: a state mark and a ping bar on every row. The map, filters, lists and actions are the default pages'.
+
+## LuCI app 1.5.1.8
+
+- Added: **QoS-Ex Pro** Ping Filter Dashboard, its own page. A big ping for the server in play with its grade, the Ping Filter's mode as the headline of its state card, LED-segment meters for Ping now and Allowed, and a quality ladder with a score bar under each grade. The switch, mode cards, controls and data are the default Dashboard's.
+
+## LuCI app 1.5.1.7
+
+- Added: **QoS-Ex Pro** Overview, its own page (not a restyle). A big ping (your game server's in a match, else the idle ping from the last speed test), a bufferbloat grade ring from that test, LED-segment Download and Upload meters, and a **Traffic by class** card in the same class colours as the default theme. The shaper and Ping Filter switches, the game stream, the gaming queue and the health card are as on the default Overview. The other Pro pages are still the default pages in the Pro styling until each is built.
+
+## LuCI app 1.5.1.6
+
+- Changed: every QoS-Ex page now opens through a small router that picks the page of the theme saved on **System → Theme**. **QoS-Ex** (default) opens the same pages as before, unchanged. This is the base for building a full page set for **QoS-Ex Pro**: until a Pro page exists, Pro shows the default page with the Pro styling.
+
+## LuCI app 1.5.1.5
+
+- Added: **System → Theme**, a new tab for the look of the QoS-Ex pages. Pick **QoS-Ex** (the look the app has always had, and still the default) or **QoS-Ex Pro**. A pick is saved at once, with no Save & Apply, and the pages change without a reload. It applies to every browser on the router. **LuCI Theme** (the plain LuCI look) is listed as coming soon and cannot be picked yet. Only the QoS-Ex pages change: LuCI's own menu, header and other pages keep the theme you chose in LuCI.
+- Added: **QoS-Ex Pro**, a dark gaming look. Black base whatever LuCI's theme is, square corners, upper-case labels, fixed-width numbers, LED-segment meters, neon accents, status pills with an LED dot, and a banner that lights up while you are in a match. It uses system fonts only and fetches nothing.
 
 ## LuCI app 1.5.1.4
 

@@ -96,6 +96,9 @@
 // a reverse proxy prefix. Hardcoding it made every view render unstyled
 // behind a 404 nobody would see on such a box.
 var CSS_HREF = L.resource('qos-ex/qos-ex.css') + '?v=__CACHEBUST__';
+var ROUTED = {};
+var VTOK = '__VTOK__';
+if (/^__/.test(VTOK)) VTOK = '';
 (function() {
 	if (typeof document === 'undefined' || !document.head) return;
 	if (document.querySelector('link[href="' + CSS_HREF + '"]')) return;
@@ -533,6 +536,7 @@ return baseclass.extend({
 	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'force', 'inst' ] }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
+	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
 	callUninstallRun: rpc.declare({ object: 'qos-ex', method: 'uninstall_run' }),
@@ -1590,11 +1594,67 @@ return baseclass.extend({
 		}
 		document.body.classList.add('qx-app');
 		set();
+		this.qxLook();
 		if (window.matchMedia && !this.qxWatch) {
 			this.qxWatch = true;
 			var mq = window.matchMedia('(prefers-color-scheme: dark)');
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
+	},
+	// The look of the QoS-Ex pages (System > Theme): qos-ex.settings.theme,
+	// default, pro or luci, as data-qx-theme on <html>; qos-ex.css restyles from
+	// it. A page's first paint has no config yet, so the last name seen in
+	// this browser is used until the config answers (pageHead runs this
+	// again once it has). Default sets no attribute.
+	THEMES: [ 'default', 'pro', 'luci' ],
+	themeName: function() {
+		var t = null, s = null;
+		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
+		if (s && typeof s === 'object') {
+			// The config is loaded: an unset option is the default.
+			t = this.THEMES.indexOf(s.theme) < 0 ? 'default' : s.theme;
+			try { window.localStorage.setItem('qosex:theme', t); } catch (e) {}
+		} else {
+			try { t = window.localStorage.getItem('qosex:theme'); } catch (e) { t = null; }
+		}
+		return this.THEMES.indexOf(t) < 0 ? 'default' : t;
+	},
+	qxLook: function(name) {
+		var root = document.documentElement, t = name || this.themeName();
+		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
+		if (t === 'default') root.removeAttribute('data-qx-theme');
+		else root.setAttribute('data-qx-theme', t);
+	},
+	// One page, three looks (System > Theme). Every menu entry opens a router
+	// (view/qos-ex/router/<page>.js), which opens the page of the saved
+	// theme: QoS-Ex (default) is the page of that name, QoS-Ex Pro the page
+	// under view/qos-ex/pro/ and LuCI Theme the page under view/qos-ex/stock/
+	// once built (a page with none shows the default page, styled by
+	// qos-ex.css for the theme). LuCI wants a view for a menu entry, and a
+	// view starts itself when it is loaded: the router is one whose start is
+	// this call, and the page it loads starts as it would on its own, with
+	// its own load, render, footer and handlers.
+	// The install token ('__VTOK__' is filled in on the router; empty when
+	// the files are not tokenised) is part of every module name.
+	routeView: function(page, pro, stock) {
+		var self = this, seen = ROUTED;
+		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
+			var t = self.themeName(), name = 'view.qos-ex.' + page;
+			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
+			else if (t === 'luci' && stock) name = 'view.qos-ex.stock.' + stock;
+			var mod = VTOK ? name + '_' + VTOK : name;
+			// L.require makes a view page once and keeps it: the first visit draws
+			// the page as it loads, a later visit (a tab clicked after another,
+			// under a theme that swaps pages in place) would get the kept one and
+			// draw nothing. So the page is drawn again.
+			return L.require(mod).then(function(page) {
+				var again = !!seen[mod];
+				seen[mod] = true;
+				if (again && page && typeof page.__init__ === 'function' && typeof page.render === 'function')
+					return page.__init__();
+				return page;
+			});
+		}).catch(function(e) { L.error(e); });
 	},
 	appBar: function() {
 		var self = this, bar = document.getElementById('qos-ex-appbar');

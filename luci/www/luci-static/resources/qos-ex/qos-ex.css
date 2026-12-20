@@ -1763,3 +1763,400 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .qx-pfctl > select { width: auto; min-width: 0; }
 /* Dashboard: the state card beside Now playing. */
 .pf2-status .pf-devbox { min-height: 0; max-height: 74px; margin-top: 4px; font-size: 12px; }
+
+/* THEMES (LuCI app 1.5.1.5). System > Theme saves qos-ex.settings.theme and
+ * h.qxLook sets it as data-qx-theme on <html>: no attribute = the default
+ * look above; "pro" = QoS-Ex Pro below. A theme is a block of the app's own
+ * --qx-* names plus a few rules scoped to :root[data-qx-theme] body.qx-app,
+ * so nothing outside QoS-Ex changes. Pro is dark whatever LuCI's theme is. */
+
+/* The theme picker (System > Theme). */
+.qx-th-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 8px; }
+@media (max-width: 900px) { .qx-th-grid { grid-template-columns: minmax(0, 1fr); } }
+.qx-th { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--qx-line); border-radius: 8px; background: var(--qx-soft); }
+.qx-th.on { border-color: var(--qx-acc); box-shadow: 0 0 0 1px var(--qx-acc); }
+.qx-th.soon { opacity: .6; }
+.qx-th-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: bold; }
+.qx-th-tag { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: normal; box-shadow: inset 0 0 0 1px var(--qx-line); color: var(--text-color-medium, #808080); }
+.qx-th-btn { margin-top: auto; align-self: flex-start; }
+.qx-th-sk { display: flex; flex-direction: column; gap: 8px; height: 130px; padding: 14px; box-sizing: border-box; overflow: hidden; }
+.qx-th-l { display: block; width: 34px; height: 6px; border-radius: 3px; background: #8fa3b8; opacity: .7; }
+.qx-th-n { font-size: 40px; line-height: 1; font-weight: 500; }
+.qx-th-m { display: block; height: 8px; text-decoration: none; }
+.qx-th-m > s { display: block; width: 48%; height: 100%; text-decoration: none; }
+.qx-th-p { display: flex; gap: 6px; margin-top: auto; }
+.qx-th-p > i { display: block; width: 46px; height: 12px; }
+.qx-th-sk-default { background: #1a2330; border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+.qx-th-sk-default .qx-th-n { color: #2dd4bf; }
+.qx-th-sk-default .qx-th-m { background: #27364a; border-radius: 4px; overflow: hidden; }
+.qx-th-sk-default .qx-th-m > s { background: #2dd4bf; }
+.qx-th-sk-default .qx-th-p > i { background: #1b7f4a; border-radius: 6px; }
+.qx-th-sk-pro { background: #0b0f14; border: 1px solid #243041; border-radius: 2px; }
+.qx-th-sk-pro .qx-th-n { color: #22f2a0; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-weight: 700; text-shadow: 0 0 16px rgba(34, 242, 160, .4); }
+.qx-th-sk-pro .qx-th-m { background: repeating-linear-gradient(90deg, #1c2735 0 6px, transparent 6px 8px); }
+.qx-th-sk-pro .qx-th-m > s { background: #22f2a0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+.qx-th-sk-pro .qx-th-p > i { border: 1px solid #243041; }
+.qx-th-sk-luci { background: #222; border: 1px solid #444; border-radius: 3px; }
+.qx-th-sk-luci .qx-th-n { color: #d4d4d4; }
+.qx-th-sk-luci .qx-th-m { background: #2b2b2b; border: 1px solid #444; border-radius: 3px; }
+.qx-th-sk-luci .qx-th-m > s { background: #3b9fd0; }
+.qx-th-sk-luci .qx-th-p > i { background: #3a8fb0; border-radius: 3px; }
+
+/* QoS-Ex Pro: a dark gaming look. Square corners, a 1 px line, upper-case
+ * letter-spaced labels, fixed-width numbers, LED-segment meters, neon
+ * accents. System fonts only (nothing is fetched). */
+:root[data-qx-theme="pro"] {
+	--qx-acc: #19d3c5;
+	--qx-acc-2: #22f2a0;
+	--qx-good: #22f2a0;
+	--qx-ok: #ffb020;
+	--qx-bad: #ff7a7a;
+	--qx-line: #243041;
+	--qx-soft: #121821;
+	--qx-panel: #121821;
+	--qx-sheen: transparent;
+}
+:root[data-qx-theme="pro"] body.qx-app {
+	--background-color-high: #121821;
+	--background-color-medium: #0f151d;
+	--background-color-low: #0b0f14;
+	--text-color-high: #e6edf3;
+	--text-color-medium: #94a3b8;
+	--text-color-low: #64748b;
+	--border-color-high: #243041;
+	--border-color-medium: #243041;
+	--border-color-low: #1c2735;
+	background: #0b0f14;
+	color: #e6edf3;
+}
+:root[data-qx-theme="pro"] body.qx-app #maincontent,
+:root[data-qx-theme="pro"] body.qx-app .main-right,
+:root[data-qx-theme="pro"] body.qx-app #view { background: #0b0f14; color: #e6edf3; }
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-card,
+:root[data-qx-theme="pro"] body.qx-app .qx-tile,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile,
+:root[data-qx-theme="pro"] body.qx-app .qx-th {
+	background: #121821;
+	border: 1px solid #243041;
+	border-radius: 4px;
+	box-shadow: none;
+}
+:root[data-qx-theme="pro"] body.qx-app .qx-th.on { border-color: #22f2a0; box-shadow: 0 0 18px rgba(34, 242, 160, .16); }
+:root[data-qx-theme="pro"] body.qx-app .qx-now {
+	background: linear-gradient(135deg, #121821 55%, #0f2a2a);
+	border-color: #1d4d4a;
+	box-shadow: none;
+}
+:root[data-qx-theme="pro"] body.qx-app .qx-now.playing {
+	background: linear-gradient(135deg, #121821 55%, #0f2f29);
+	border-color: #22f2a0;
+	box-shadow: 0 0 32px rgba(34, 242, 160, .14);
+}
+/* The banner: flat, a left accent line, lit in a match. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar {
+	background: #0f151d;
+	border: 1px solid #243041;
+	border-left: 3px solid #19d3c5;
+	border-radius: 3px;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar:has(.label.pf-pill.active) {
+	background: linear-gradient(90deg, #0f2a24, #0f151d 60%);
+	border-color: #22f2a0;
+	box-shadow: 0 2px 24px rgba(34, 242, 160, .22);
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .qos-ex-hdr-title { letter-spacing: .04em; }
+/* Labels and tabs. */
+:root[data-qx-theme="pro"] body.qx-app .qx-label,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-l {
+	font-weight: 600;
+	letter-spacing: .14em;
+}
+:root[data-qx-theme="pro"] body.qx-app #tabmenu .tabs > li > a,
+:root[data-qx-theme="pro"] body.qx-app .cbi-tabmenu > li > a {
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+}
+/* Numbers. */
+:root[data-qx-theme="pro"] body.qx-app .qx-big,
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-v,
+:root[data-qx-theme="pro"] body.qx-app .qx-now-ping {
+	font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+	font-weight: 700;
+}
+:root[data-qx-theme="pro"] body.qx-app .qx-big.good { text-shadow: 0 0 18px color-mix(in srgb, var(--qx-good) 40%, transparent); }
+/* Status pills: outlined, with an LED dot, square. */
+:root[data-qx-theme="pro"] body.qx-app .label.pf-pill,
+:root[data-qx-theme="pro"] body.qx-app .label.pf-badge,
+:root[data-qx-theme="pro"] body.qx-app .label.pf-score {
+	border-radius: 3px;
+	text-transform: uppercase;
+	letter-spacing: .08em;
+	font-weight: 600;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .label.pf-pill {
+	background: transparent;
+	color: #e6edf3;
+	box-shadow: inset 0 0 0 1px #243041;
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .label.pf-pill::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--pf-c);
+	box-shadow: 0 0 6px var(--pf-c);
+}
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .label.pf-pill:has(.qx-sdot)::before { display: none; }
+/* Meters as LED segments: the track and the lit part share one pattern. */
+:root[data-qx-theme="pro"] body.qx-app .qx-meter {
+	height: 8px;
+	border-radius: 0;
+	background: repeating-linear-gradient(90deg, #1c2735 0 6px, transparent 6px 8px);
+}
+:root[data-qx-theme="pro"] body.qx-app .qx-meter > i {
+	-webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+	mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+/* Buttons in QoS-Ex's own pages. */
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-scope .cbi-button {
+	border-radius: 3px;
+	text-transform: uppercase;
+	letter-spacing: .08em;
+	font-size: 12px;
+	font-weight: 600;
+}
+:root[data-qx-theme="pro"] body.qx-app .qx-switch { border-radius: 4px; }
+:root[data-qx-theme="pro"] body.qx-app .qx-switch > .qx-knob { border-radius: 2px; }
+
+/* QoS-Ex Pro pages (view/qos-ex/pro/*.js). The page layouts are the Pro
+ * pages' own; these are their parts. Class colours are the app's own
+ * (h.classColor), the same as in the default theme. */
+.pro-hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .7fr) minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
+@media (max-width: 1000px) { .pro-hero { grid-template-columns: minmax(0, 1fr); } }
+.pro-hero > .qos-ex-card { margin: 0; }
+.pro-now { display: flex; flex-direction: column; gap: 6px; }
+.pro-ping { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; line-height: .95; font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pro-ping-n { font-size: 84px; color: var(--qx-good); }
+.pro-ping-u { font-size: 20px; color: var(--text-color-medium, #808080); }
+.pro-ping.idle .pro-ping-n { color: var(--text-color-high, inherit); }
+.pro-ping.ok .pro-ping-n { color: var(--qx-ok); }
+.pro-ping.poor .pro-ping-n { color: var(--qx-bad); }
+.pro-ping.none .pro-ping-n { color: var(--text-color-medium, #808080); }
+.pro-stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 8px; }
+.pro-stat { min-width: 0; }
+.pro-stat .qx-big { margin-top: 6px; }
+.pro-bloat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.pro-ring { display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 7px solid var(--qx-good); font-size: 40px; font-weight: 700; font-family: ui-monospace, "SF Mono", Consolas, monospace; color: var(--qx-good); }
+.pro-ring.ok { border-color: var(--qx-ok); color: var(--qx-ok); }
+.pro-ring.poor { border-color: var(--qx-bad); color: var(--qx-bad); }
+.pro-ring.none { border-color: var(--qx-line); color: var(--text-color-medium, #808080); }
+.pro-tile { display: flex; flex-direction: column; gap: 10px; }
+.pro-seg { position: relative; height: 18px; overflow: hidden; background: repeating-linear-gradient(90deg, var(--qx-line) 0 6px, transparent 6px 8px); }
+.pro-seg > i { display: block; width: 0; height: 100%; background: var(--qx-acc); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); transition: width .6s; }
+.pro-seg-s { height: 12px; }
+.pro-cls-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.pro-cls-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 17em); gap: 14px; align-items: center; }
+.pro-cls-n { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
+.pro-cls-v { text-align: right; font-size: 12px; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .pro-seg > i { transition: none; } }
+/* Pro Ping Filter Dashboard. */
+.pro-ping .qx-grade { margin-left: auto; align-self: center; width: 54px; height: 54px; font-size: 24px; font-family: inherit; }
+.pro-mode { font-size: 22px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.pro-dhero > .qos-ex-card { margin: 0; }
+.pf2-ladder .pro-seg-s { margin-top: 6px; min-width: 70px; }
+/* Pro Map radar and Servers lobby. */
+.pro-radar { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pro-radar-svg { width: 100%; max-width: 560px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--qx-acc) 10%, transparent), transparent 70%); }
+.pro-radar-ring { fill: none; stroke: var(--qx-line); stroke-width: 1; }
+.pro-radar-rad { fill: color-mix(in srgb, var(--qx-acc) 6%, transparent); stroke: var(--qx-acc); stroke-width: 2; stroke-dasharray: 6 6; }
+.pro-radar-txt { font-size: 11px; letter-spacing: .12em; fill: var(--text-color-medium, #808080); font-weight: 600; }
+.pro-radar-txt.rad { fill: var(--qx-acc); }
+.pro-radar-txt.home { fill: var(--text-color-high, currentColor); }
+.pro-radar-txt.play { fill: var(--qx-good); }
+.pro-radar-home { fill: var(--text-color-high, currentColor); }
+.pro-radar-box { fill: var(--background-color-low, #000); stroke: var(--qx-good); stroke-width: 1; }
+.pro-radar-play { animation: pro-radar-p 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pro-radar-p { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pro-radar-play { animation: none; opacity: .6; } }
+.pro-radar-key { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; }
+.pro-radar-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.pro-k-ok { background: var(--qx-good); }
+.pro-k-held { border: 2px dashed var(--qx-ok); box-sizing: border-box; }
+.pro-lobby td:first-child::before { content: "\25CF"; margin-right: 8px; color: var(--qx-good); }
+.pro-lobby.st-blocked td:first-child::before, .pro-lobby.st-blacklist td:first-child::before { content: "\2715"; color: var(--qx-bad); }
+.pro-lobby.st-held td:first-child::before, .pro-lobby.st-would td:first-child::before { content: "\25CC"; color: var(--qx-ok); }
+.pro-lobby.st-cached td:first-child::before { content: "\25CB"; color: var(--text-color-medium, #808080); }
+.pro-lobby td .pro-seg-s { margin-top: 4px; min-width: 60px; }
+/* Pro Live pages. */
+.qx-cc .pro-seg-s { margin: 4px 0; }
+tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transparent); }
+/* Pro glance strip (Setup, Ping Filter Settings). */
+.pro-glance { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.pro-glance .pro-stat { flex: 1 1 140px; }
+.pro-glance-v { font-family: var(--qx-mono); font-size: 20px; font-weight: 700; text-transform: uppercase; }
+/* Pro Logs and Status. */
+.pro-logcount { margin-left: 10px; }
+.pro-health-t .pf-pill { font-size: 14px; padding: 4px 12px; }
+
+/* ============================================================================
+ * LUCI THEME (System > Theme > LuCI Theme): the plain LuCI look. data-qx-theme
+ * is "luci" on <html>. Nothing is drawn that a stock LuCI package would not:
+ * flat boxes with a thin border and 3px corners, no sheen, glow, gauges,
+ * accent gradient or monospace numerals, and state colours from LuCI's own
+ * theme variables. The pages under view/qos-ex/stock/ are laid out as plain
+ * cards, tables and progress bars; the other pages are the shared ones.
+ * ==========================================================================*/
+:root[data-qx-theme="luci"] {
+	--qx-acc: var(--primary-color-high, #3b9fd0);
+	--qx-acc-2: var(--primary-color-high, #3b9fd0);
+	--qx-good: var(--success-color-medium, #5cb85c);
+	--qx-ok: var(--warn-color-medium, #f0ad4e);
+	--qx-bad: var(--error-color-medium, #d9534f);
+	--qx-line: var(--border-color-medium, #ccc);
+	--qx-soft: transparent;
+	--qx-panel: transparent;
+	--qx-sheen: transparent;
+	--qx-mono: inherit;
+}
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-card,
+:root[data-qx-theme="luci"] body.qx-app .qx-tile,
+:root[data-qx-theme="luci"] body.qx-app .qx-mode,
+:root[data-qx-theme="luci"] body.qx-app .qx-qp,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-tile,
+:root[data-qx-theme="luci"] body.qx-app .qx-cc,
+:root[data-qx-theme="luci"] body.qx-app .pf2-learn,
+:root[data-qx-theme="luci"] body.qx-app .qx-th,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-scope .cbi-map > .cbi-section {
+	background: none;
+	border: 1px solid var(--border-color-medium, #ccc);
+	border-radius: 3px;
+	box-shadow: none;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-now.playing,
+:root[data-qx-theme="luci"] body.qx-app .qx-th.on { box-shadow: none; border-color: var(--primary-color-high, #3b9fd0); }
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-appbar {
+	background: none;
+	border: 1px solid var(--border-color-medium, #ccc);
+	border-radius: 3px;
+	box-shadow: none;
+	padding: 8px 12px;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-big,
+:root[data-qx-theme="luci"] body.qx-app .qx-cc-rate,
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-tile-v,
+:root[data-qx-theme="luci"] body.qx-app .qx-now-ping { font-family: inherit; text-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-big { font-size: 20px; }
+:root[data-qx-theme="luci"] body.qx-app .qx-grade {
+	background: none; border: 0; box-shadow: none; width: auto; height: auto; border-radius: 0; font-size: 18px;
+}
+:root[data-qx-theme="luci"] body.qx-app .qx-meter { background: var(--background-color-low, #eee); border: 1px solid var(--border-color-medium, #ccc); border-radius: 3px; height: 18px; }
+:root[data-qx-theme="luci"] body.qx-app .qx-meter > i { background: var(--primary-color-high, #3b9fd0); border-radius: 0; box-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .label.pf-pill,
+:root[data-qx-theme="luci"] body.qx-app .label.pf-badge,
+:root[data-qx-theme="luci"] body.qx-app .label.pf-score { border-radius: 3px; box-shadow: none; text-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qos-ex-appbar .label.pf-pill::before { display: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-switch { border-radius: 3px; box-shadow: none; }
+:root[data-qx-theme="luci"] body.qx-app .qx-label { text-transform: none; letter-spacing: 0; font-weight: bold; }
+
+/* The stock pages' bars and tables: LuCI's own progress bar and key / value
+ * tables, nothing more. */
+.luci-bar { height: 16px; min-width: 80px; border: 1px solid var(--border-color-medium, #ccc); border-radius: 3px; background: var(--background-color-low, #eee); overflow: hidden; }
+.luci-bar > i { display: block; height: 100%; width: 0; background: var(--primary-color-high, #3b9fd0); }
+.luci-kv { width: 100%; border-collapse: collapse; }
+.luci-kv th, .luci-kv td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border-color-low, #e5e5e5); vertical-align: middle; }
+.luci-kv th { width: 22%; font-weight: normal; color: var(--text-color-medium, #666); }
+.luci-kv td.r, .luci-kv th.r { text-align: right; }
+/* Pro Overview: radar beside the gaming flow. */
+.pro-row2 { display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; gap: 12px; align-items: start; }
+.pro-row2 > .qos-ex-card { margin: 0; min-width: 0; }
+@media (max-width: 900px) { .pro-row2 { grid-template-columns: 1fr; } }
+/* Pro Overview: the right column beside the radar fills its height. */
+.pro-row2 { align-items: stretch; }
+.pro-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pro-col > .qos-ex-card { margin: 0; }
+.pro-col > .pro-best { flex: 1 1 auto; }
+.pro-best-list { display: flex; flex-direction: column; gap: 10px; }
+.pro-best-row { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr auto; gap: 12px; align-items: center; }
+.pro-best-row.play { box-shadow: inset 3px 0 0 var(--qx-good); padding-left: 8px; }
+.pro-best-n code { margin-left: 4px; opacity: .7; font-size: 11px; }
+.pro-best-n .pf-pill { margin-left: 6px; }
+.pro-best-ms { font-family: var(--qx-mono); min-width: 56px; text-align: right; }
+.pro-best-row .pro-seg { margin: 0; }
+/* Pro Status: LED grid; Logs: console. */
+.pro-leds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.pro-leds .qos-ex-check { border: 1px solid var(--qx-line); border-radius: 4px; padding: 8px 10px; background: var(--qx-panel); }
+.pro-leds .qos-ex-check.ok { box-shadow: inset 3px 0 0 var(--qx-good); }
+.pro-leds .qos-ex-check.bad { box-shadow: inset 3px 0 0 var(--qx-bad); }
+.pro-health-t { font-size: 20px; letter-spacing: .08em; text-transform: uppercase; }
+.pro-console .pro-lvl { margin: 0 0 12px; }
+.pro-console pre.qos-ex-pre { background: #05080c; border: 1px solid var(--qx-line); font-size: 12px; line-height: 1.5; }
+/* Pro Stats hero row. */
+.pro-stats-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 12px; }
+.pro-stats-hero .pro-hn { font-size: 26px; font-weight: 700; font-family: var(--qx-mono); line-height: 1.1; margin: 4px 0; }
+/* Pro form pages: Setup and Ping Filter Settings lay each section out as tiles. */
+.pro-form .cbi-section-node { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pro-form .cbi-section-node > .cbi-value { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 12px 14px; border: 1px solid var(--qx-line); border-left: 3px solid var(--qx-acc); border-radius: 4px; background: var(--qx-panel); min-width: 0; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-title { width: auto; float: none; padding: 0; text-align: left; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-field { margin: 0; width: 100%; }
+.pro-form .cbi-section-node > :not(.cbi-value) { grid-column: 1 / -1; }
+/* Pro Maintenance: two columns under the versions card. */
+.pro-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
+.pro-grid2 > .qos-ex-card { margin: 0; min-width: 0; }
+.pro-maint .qos-ex-card-err { border-color: var(--qx-bad); }
+/* Pro Auto Setup: steps as numbered panels. */
+.pro-steps .qx-as-n { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border: 1px solid var(--qx-acc); border-radius: 4px; font-family: var(--qx-mono); color: var(--qx-acc); }
+.pro-steps .qx-as-step.done { box-shadow: inset 3px 0 0 var(--qx-good); }
+.pro-steps .qx-as-step.done .qx-as-n { border-color: var(--qx-good); color: var(--qx-good); }
+.pro-steps .qx-as-step.cur { box-shadow: inset 3px 0 0 var(--qx-acc), 0 0 18px -8px var(--qx-acc); }
+.pro-steps .qx-as-title { text-transform: uppercase; letter-spacing: .08em; }
+.pro-form .cbi-section-node > .cbi-value > .cbi-value-title, .pro-form .cbi-section-node > .cbi-value > .cbi-value-field { flex: 0 0 auto; }
+/* Pro forms: an option LuCI hides (a dependency not met, or the queue type not in use) stays hidden. */
+.pro-form .cbi-section-node > .cbi-value.hidden,
+.pro-form .cbi-section-node > .cbi-value[hidden],
+.pro-form .cbi-section-node > .cbi-value[style*="display: none"],
+.pro-form .cbi-section-node > .cbi-value[style*="display:none"] { display: none !important; }
+/* Pro Devices: the list takes the whole row; a device is its name over its address and MAC. */
+.pro-form .cbi-section-node > .cbi-value:has(.qos-ex-dev) { grid-column: 1 / -1; border-left-width: 1px; }
+.pro-form .qos-ex-dev-rows { --qx-row: 4.2em; max-height: calc(var(--qx-row) * 8 + 2px); display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); align-content: start; }
+.pro-form .qos-ex-dev-row { grid-template-columns: minmax(0, 1fr) auto; }
+.pro-form .qos-ex-dev-row + .qos-ex-dev-row { border-top: 0; }
+.pro-form .qos-ex-dev-row { border-bottom: 1px solid var(--qx-line); }
+.pro-form .qos-ex-dev-id { display: block; }
+.pro-form .qos-ex-dev-name { font-weight: 700; font-size: 14px; }
+.pro-form .qos-ex-dev-sub { font-family: var(--qx-mono); font-size: 12px; }
+.pro-form .qos-ex-dev-q { max-width: 32em; }
+@media (max-width: 600px) { .pro-form .qos-ex-dev-rows { grid-template-columns: 1fr; --qx-row: 7em; } }
+/* Pro Setup: a signal chain on top (also the tab bar), each section a panel of label / control rows. */
+.pro-setup > .cbi-tabmenu { display: none; }
+.pro-chain { display: flex; align-items: stretch; gap: 0; margin: 0 0 16px; }
+.pro-chain .pro-node { all: unset; box-sizing: border-box; cursor: pointer; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid var(--qx-line); border-radius: 6px; background: var(--qx-panel); }
+.pro-chain .pro-node:hover { border-color: var(--qx-acc); }
+.pro-chain .pro-node:focus-visible { outline: 2px solid var(--qx-acc); outline-offset: 2px; }
+.pro-chain .pro-node.cur { border-color: var(--qx-acc); box-shadow: inset 0 3px 0 var(--qx-acc), 0 0 22px -10px var(--qx-acc); }
+.pro-node-k { font-size: 12px; opacity: .75; }
+.pro-node-v { font-family: var(--qx-mono); font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pro-node-s { font-size: 12px; opacity: .65; min-height: 1.2em; }
+.pro-chain .pro-wire { flex: 0 0 22px; align-self: center; height: 2px; background: var(--qx-line); position: relative; }
+.pro-chain .pro-wire::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--qx-line); border-right: 0; }
+.pro-form.pro-setup .cbi-section { --qx-sec: var(--qx-acc); margin: 0 0 16px; padding: 0; border: 1px solid var(--qx-line); border-radius: 6px; background: var(--qx-panel); overflow: hidden; }
+.pro-form.pro-setup .cbi-section > h3 { margin: 0; padding: 12px 18px; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; border-left: 4px solid var(--qx-sec); background: color-mix(in srgb, var(--qx-sec) 8%, transparent); }
+.pro-form.pro-setup .cbi-section-node { display: block; padding: 0; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value { display: grid; grid-template-columns: minmax(170px, 260px) minmax(0, 1fr); column-gap: 28px; align-items: start; margin: 0; padding: 12px 18px; border: 0; border-top: 1px solid var(--qx-line); border-radius: 0; background: none; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value > .cbi-value-title { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; padding: 6px 0 0; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value > .cbi-value-field { width: auto; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value:has(.qos-ex-dev) { grid-template-columns: minmax(0, 1fr); border-left: 0; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value:has(.qos-ex-dev) > .cbi-value-title { padding-bottom: 8px; }
+.pro-form.pro-setup .cbi-section-node > .cbi-value.hidden,
+.pro-form.pro-setup .cbi-section-node > .cbi-value[hidden] { display: none !important; }
+.pro-form.pro-setup .cbi-section-node > .cbi-tabmenu + *, .pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value:first-child { border-top: 1px solid var(--qx-line); }
+.pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value { display: grid; grid-template-columns: minmax(170px, 260px) minmax(0, 1fr); column-gap: 28px; padding: 12px 18px; margin: 0; border-top: 1px solid var(--qx-line); }
+.pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value > .cbi-value-title { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; padding: 6px 0 0; width: auto; float: none; text-align: left; }
+.pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value.hidden { display: none !important; }
+@media (max-width: 760px) {
+	.pro-chain { flex-wrap: wrap; gap: 8px; }
+	.pro-chain .pro-node { flex: 1 1 45%; }
+	.pro-chain .pro-wire { display: none; }
+	.pro-form.pro-setup .cbi-section-node > .cbi-value, .pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value { grid-template-columns: minmax(0, 1fr); }
+}
+.pro-setup .cbi-tabcontainer { padding: 0; }
