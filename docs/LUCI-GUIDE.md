@@ -186,6 +186,12 @@ check (speeds typed with no speed test in the last hour, or a check that
 could not run or measure), the queue follows the rating below, one step
 lighter after a test the CPU held back (CAKE → HFSC, HFSC → HTB).
 
+**Line type** (under the speeds): Auto, Fibre / Ethernet, Cable (DOCSIS),
+VDSL, ADSL, Mobile (4G / 5G) or Satellite. It sets the overhead, the MPU
+and, for Mobile or Satellite, a lower Headroom in step ③. Auto finds ADSL
+and VDSL on a router with its own DSL modem and a mobile WAN; a cable or
+satellite line has to be picked.
+
 **Bufferbloat, unshaped** grades how far your ping rose under load with
 shaping off, alongside the idle and loaded pings. This delay under load is
 what QoS-Ex is there to remove.
@@ -238,13 +244,18 @@ marked. Nothing is saved until step ⑥.
   holds here, each way. The pick is described above.
 - **Download** and **Upload** — the line speeds; the reason says the rate
   QoS-Ex will shape at once **Headroom** is taken off.
-- **Headroom** — the share of the line shaped (90% unless you set another).
+- **Headroom** — the share of the line shaped. After a speed test it
+  follows how much the line's speed moved from second to second: 95% when
+  it held steady (`steady_pct`), 85% when it moved a lot (`jumpy_pct`),
+  otherwise as it is (90% unless you set another). 80% on a mobile or
+  satellite line. Not after typed speeds, a direction the router's CPU held
+  back, or one measured from LibreSpeed below the WAN port's speed.
 - **Leaf queue** and **Gaming class queue** — with HFSC or HTB only: the
   queue inside the classes (sfq on a low-spec router, fq_codel otherwise)
   and the Gaming class's own (sfq).
 - **Download shaped on** — the IFB off the WAN, or the LAN device on a
   low-spec router with one LAN device.
-- **Link layer** and **Overhead** — from the line type (Ethernet, PPPoE,
+- **Link layer**, **Overhead** and **MPU** — from the line type (Ethernet, PPPoE,
   VLAN, DSL), when they need to change.
 - **TCP MSS clamp** — only on an upload shaped at 3 Mbit or less
   (`mss_max_kbps`), where it helps.

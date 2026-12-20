@@ -579,7 +579,7 @@ case "$1" in
 	"update_log":   {},
 	"uninstall_run": {},
 	"autosetup":    { "verb": "" },
-	"autosetup_run": { "verb": "", "keys": "", "down": "", "up": "" }
+	"autosetup_run": { "verb": "", "keys": "", "down": "", "up": "", "line": "" }
 }
 EOL
 		;;
@@ -980,9 +980,18 @@ EOL
 				case "$verb" in
 					suggest)
 						json_get_var _dn down 2>/dev/null; json_get_var _up up 2>/dev/null
+						json_get_var _ln line 2>/dev/null
 						case "$_dn$_up" in *[!0-9]*) json_err "bad speed" ;; esac
-						if [ -n "$_dn" ] && [ -n "$_up" ]; then emit_text "$QOS_EX_BIN" autosetup suggest "$_dn" "$_up" -p
-						else emit_text "$QOS_EX_BIN" autosetup suggest -p; fi
+						# The line type: -p first, so a shaper before 3.3.2.0 (which
+						# reads -p first or third) still takes it and leaves line=.
+						case "$_ln" in
+							''|auto) _ln="" ;;
+							fibre|cable|vdsl|adsl|mobile|sat) _ln="line=$_ln" ;;
+							*) json_err "bad line type" ;;
+						esac
+						# shellcheck disable=SC2086  # $_ln: one word or none
+						if [ -n "$_dn" ] && [ -n "$_up" ]; then emit_text "$QOS_EX_BIN" autosetup suggest -p "$_dn" "$_up" $_ln
+						else emit_text "$QOS_EX_BIN" autosetup suggest -p $_ln; fi
 						exit 0 ;;
 					speedtest)
 						command -v flock >/dev/null 2>&1 && ! flock -n /var/run/qos-ex-autosetup.lock true 2>/dev/null &&

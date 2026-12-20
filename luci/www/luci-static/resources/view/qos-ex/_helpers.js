@@ -549,7 +549,7 @@ return baseclass.extend({
 	// undo / skip (write ACL -- suggest saves the file apply reads, so a
 	// read-only session must not be able to rewrite it).
 	callAutosetup:    rpc.declare({ object: 'qos-ex', method: 'autosetup', params: [ 'verb' ] }),
-	callAutosetupRun: rpc.declare({ object: 'qos-ex', method: 'autosetup_run', params: [ 'verb', 'keys', 'down', 'up' ] }),
+	callAutosetupRun: rpc.declare({ object: 'qos-ex', method: 'autosetup_run', params: [ 'verb', 'keys', 'down', 'up', 'line' ] }),
 	// A progress bar in a modal, as Update now: steps [ label, %, fn ] run in
 	// turn (fn returns a promise) and the bar creeps towards each step's % while
 	// it runs. Then 100% Complete (plus the last step's text, if it returns
