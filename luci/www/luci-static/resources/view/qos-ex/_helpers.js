@@ -518,7 +518,17 @@ return baseclass.extend({
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
 	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly' ] }),
-	callPfAction:  rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
+	// pending: still running when the router stopped waiting (an x or a
+	// list pin waits on a Ping Filter scan): said once here, for every page;
+	// the next poll shows the result.
+	callPfActionRaw: rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
+	callPfAction:  function(verb, ip, ms) {
+		var self = this;
+		return this.callPfActionRaw(verb, ip, ms).then(function(r) {
+			if (r && r.ok && r.pending) self.notifyOk(_('Still working \u2014 the Ping Filter shows it when it is done'));
+			return r;
+		});
+	},
 	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ] }),
 	// pf_run is pf_text's mutating half. Same {"output":"..."} shape, but it
 	// is granted under the ACL's write section because these verbs change
