@@ -159,7 +159,7 @@ return view.extend({
 	act: function(verb, ip) {
 		var view = this;
 		return h.callPfAction(verb, ip, 0).then(function(r) {
-			if (r && r.ok) { h.notifyOk('✓ ' + (ip || verb)); return view.refetch().then(function() { return true; }); }
+			if (r && r.ok) { if (!r.pending) h.notifyOk('✓ ' + (ip || verb)); return view.refetch().then(function() { return true; }); }
 			h.notifyErr(_('Action failed') + (ip ? ': ' + ip : ''));
 			return false;
 		}).catch(function() { h.notifyErr(_('Action failed')); return false; });
