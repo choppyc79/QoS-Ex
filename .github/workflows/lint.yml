@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Lint: on every push to main or dev and on every pull request into main.
+# Lint: on every push to main or dev and on every pull request into main or dev.
 # Syntax under dash, bash --posix and BusyBox ash, shellcheck (errors
 # only, BusyBox dialect), the LuCI JS and JSON, the LuCI tarball and the
 # SHA256SUMS manifest. No secrets; reads the repo only.
@@ -10,7 +10,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
