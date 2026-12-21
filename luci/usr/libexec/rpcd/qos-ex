@@ -1121,7 +1121,7 @@ EOL
 					END {
 						it = kv("int") + 0; ts = kv("ts") + 0
 						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
-						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0
+						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,\"shaping\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0, (kv("noshape") != "1")
 						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp")
 						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
 					}'
