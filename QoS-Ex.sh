@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.3"
+VERSION="3.3.2.4"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4810,6 +4810,10 @@ lm_astest() {
 
 lm_num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
 
+# Shaping now: a start stamp that is not the Ping Filter only one. Lag
+# Monitor watches how the shaped line holds up, so it waits without one.
+lm_shaping() { [ -f "$LM_STAMP" ] && ! grep -q '^MODE=pf' "$LM_STAMP" 2>/dev/null; }
+
 # Settings: lagmon.*, the main switch, the WAN (start stamp first), the LAN.
 lm_conf() {
 	local u="uci -q -c $LM_CONFDIR" v
@@ -5174,7 +5178,7 @@ lm_run() {
 		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud"
 		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=${LM_UDPH:--} int=$LM_INT base=${LM_BASEV:--} ubase=${LM_UBASE:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
-		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ]; then
+		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ] || ! lm_shaping; then
 			return 0
 		fi
 		# A ping that ended (no route for a moment, a DHCP renew) and a
@@ -5199,9 +5203,13 @@ lm_main() {
 	while :; do
 		: > "$LM_RUN/.cfg"
 		lm_conf
-		if [ "$LM_ON" = 1 ]; then
+		if [ "$LM_ON" = 1 ] && lm_shaping; then
 			lm_run
 			lm_stop_pings; lm_nft del 2>/dev/null
+		elif [ "$LM_ON" = 1 ]; then
+			# On, but nothing shaped (stopped, Ping Filter only): wait for a start.
+			echo "en=1 run=0 noshape=1" > "$LM_RUN/status"
+			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ] && ! lm_shaping; do lm_nap 2; done
 		else
 			echo "en=0 run=0" > "$LM_RUN/status"
 			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ]; do lm_nap 2; done
