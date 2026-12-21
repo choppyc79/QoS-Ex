@@ -104,6 +104,8 @@ rb_secs() {
 # runs as a background job with every fd off rpcd's pipe, so it finishes
 # either way. Sets rc (its exit status) and pend (1 = still running when we
 # stopped waiting; rc is then 0 and the view polls state for the outcome).
+# The wait is on a sleeper the job stops when it ends, so a quick command
+# answers at once (a loop of whole-second sleeps made every call take 1 s).
 run_bounded() {
 	rb_secs
 	_rf=/var/run/qos-ex-act.$$
@@ -113,9 +115,9 @@ run_bounded() {
 		"$@" >/dev/null 2>&1; rc=$?; pend=0
 		return 0
 	fi
-	( "$@" >/dev/null 2>&1; _x=$?; [ -f "$_rf.w" ] && echo "$_x" > "$_rf" ) </dev/null >/dev/null 2>&1 &
-	_n=0
-	while [ "$_n" -lt "$_to" ] && [ ! -s "$_rf" ]; do sleep 1; _n=$((_n + 1)); done
+	sleep "$_to" >/dev/null 2>&1 & _sp=$!
+	( "$@" >/dev/null 2>&1; _x=$?; [ -f "$_rf.w" ] && { echo "$_x" > "$_rf"; kill "$_sp" 2>/dev/null; } ) </dev/null >/dev/null 2>&1 &
+	wait "$_sp" 2>/dev/null
 	rm -f "$_rf.w"
 	rc=0; pend=1
 	if [ -s "$_rf" ]; then read -r rc < "$_rf"; pend=0; fi
@@ -339,19 +341,21 @@ emit_text() {
 # emit_text for a command that may run long (a location check with the
 # internet down, a list action waiting on the Ping Filter's scan): what it
 # printed within rb_secs, and a line saying it goes on when it has not ended.
+# Waits as run_bounded does. The files sit in a folder of their own: once it
+# is removed, a job that ends late cannot leave its end marker behind.
 emit_capped() {
-	_cf=$(mktemp /var/run/qos-ex-txt.XXXXXX 2>/dev/null) || { emit_text "$@"; return; }
-	( "$@" > "$_cf" 2>&1; [ -e "$_cf" ] && : > "$_cf.d" ) </dev/null >/dev/null 2>&1 &
-	rb_secs; _n=0
-	while [ "$_n" -lt "$_to" ] && [ ! -e "$_cf.d" ]; do sleep 1; _n=$((_n + 1)); done
-	if [ -e "$_cf.d" ]; then
-		emit_text cat "$_cf"
+	_cd=$(mktemp -d /var/run/qos-ex-txt.XXXXXX 2>/dev/null) || { emit_text "$@"; return; }
+	rb_secs
+	sleep "$_to" >/dev/null 2>&1 & _sp=$!
+	( "$@" > "$_cd/out" 2>&1; { : > "$_cd/done"; } 2>/dev/null && kill "$_sp" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+	wait "$_sp" 2>/dev/null
+	if [ -e "$_cd/done" ]; then
+		emit_text cat "$_cd/out"
 	else
-		emit_text sh -c 'cat "$1"; printf "\n... still running after %s s: it goes on in the background\n" "$2"' sh "$_cf" "$_to"
+		emit_text sh -c 'cat "$1"; printf "\n... still running after %s s: it goes on in the background\n" "$2"' sh "$_cd/out" "$_to"
 	fi
-	# A job still running writes on to the file it opened; it is gone from
-	# /var/run already, and then leaves no end marker.
-	rm -f "$_cf" "$_cf.d"
+	# A job still running writes on to the file it opened, gone by then.
+	rm -rf "$_cd"
 }
 
 # Reply $1 with the release installed as its last key: the package's own
