@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.5 · Ping Filter 2.2.0.2 · shaper 3.3.2.3**
+Current: **LuCI app 1.5.5.6 · Ping Filter 2.2.0.2 · shaper 3.3.2.4**
+
+## LuCI app 1.5.5.6
+
+- Lag Monitor says it is waiting when nothing is shaped (Ping Filter only, or the shaper stopped).
+
+## Shaper 3.3.2.4
+
+- Lag Monitor runs only while QoS-Ex shapes the line: with both rates 0 (Ping Filter only), or the shaper stopped, it waits and starts again with the shaper.
 
 ## LuCI app 1.5.5.5
 
