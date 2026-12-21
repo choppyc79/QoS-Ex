@@ -5,7 +5,14 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.6 · Ping Filter 2.2.0.2 · shaper 3.3.2.4**
+Current: **LuCI app 1.5.5.7 · Ping Filter 2.2.0.2 · shaper 3.3.2.4**
+
+## LuCI app 1.5.5.7
+
+- Fixed: the Ping Filter's controls (sliders, mode cards, ×, Always allow / block, Try first, on / off) answered a second late every time; they answer as soon as the router is done again.
+- Fixed: an × or Always allow / block that is still running after 15 s (the Ping Filter was busy with a scan) no longer shows ✓; the page says it is still working, and the server's row changes when it is done.
+- Fixed: the QoS-Ex Pro Auto Setup page has the **Line type** list too, shows MPU by name, and marks a suggested Headroom.
+- Fixed: Auto Setup's **Line type** list is greyed while a speed test runs.
 
 ## LuCI app 1.5.5.6
 
