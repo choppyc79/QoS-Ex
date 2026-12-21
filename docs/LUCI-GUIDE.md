@@ -689,7 +689,7 @@ through a queue that holds everything else, and a game's traffic is UDP.
   (lower is better); hover a bar for its average and how many days it
   comes from.
 
-Off: one **Turn on** button. It runs only while QoS-Ex is on; Auto Setup
+Off: one **Turn on** button. It runs only while QoS-Ex shapes the line (not in Ping Filter only); Auto Setup
 turns it on, except on a low-spec router.
 
 ---
