@@ -612,6 +612,8 @@ return view.extend({
 	// under it (the router refuses one as well).
 	busy: function(on) {
 		this.btnTest.disabled = this.btnUse.disabled = !!on;
+		// A new line type asks for suggestions: not beside a speed test.
+		if (this.selLine) this.selLine.disabled = !!on;
 		[ this.btnApply, this.btnSteer ].forEach(function(b) { if (b) b.disabled = !!on; });
 		this.progBox.style.display = on ? '' : 'none';
 		if (on) { dom.content(this.lineErr, []); this.paintProg({}); }
