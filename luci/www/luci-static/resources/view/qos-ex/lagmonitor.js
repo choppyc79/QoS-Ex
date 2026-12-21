@@ -353,6 +353,14 @@ return view.extend({
 			]));
 			return;
 		}
+		// On, but the shaper is not running (Ping Filter only, or stopped).
+		if (d.enabled && d.shaping === 0) {
+			dom.content(view.root, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is waiting')),
+				E('p', {}, _('Nothing is shaped (Ping Filter only, or the shaper is stopped): Lag Monitor runs only while QoS-Ex shapes the line.'))
+			]));
+			return;
+		}
 		if (!d.enabled) {
 			kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is off')),
