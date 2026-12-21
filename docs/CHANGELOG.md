@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.7 · Ping Filter 2.2.0.2 · shaper 3.3.2.4**
+Current: **LuCI app 1.5.5.7 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
+
+## Shaper 3.3.2.5
+
+- Fixed: Lag Monitor logged a lag spike that was open when shaping stopped (a restart, Ping Filter only) as one spike lasting the whole stop. Such a spike is now dropped.
+- Fixed: after QoS-Ex's service was stopped (or during an upgrade), Live → Lag Monitor kept old readings and said it was starting. It now says it is waiting.
+- Fixed: a lag spike only the UDP reading saw is put down to the router's CPU, not the ISP, when the router's busiest core was busy (the UDP reading is a small program run each time, which a busy CPU holds back).
+- Fixed: the busiest device of a spike is found on every LAN-side network of the router (guest networks, any subnet size), not only the LAN's /24.
+- Fixed: out-of-range `lagmon` values (`interval`, `thr_ms`, `full_pct`, `bad_n`, `good_n`) are taken as the nearest allowed; `bad_n 0` opened a spike on the first high reading, `full_pct 0` called every spike "line full".
 
 ## LuCI app 1.5.5.7
 
