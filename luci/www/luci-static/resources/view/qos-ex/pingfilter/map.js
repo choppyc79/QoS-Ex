@@ -1357,7 +1357,7 @@ return view.extend({
 		h.callPfAction(verb, ip, 0).then(function(res) {
 			if (btn) { btn.disabled = false; btn.textContent = orig; }
 			if (res && res.ok) {
-				h.notifyOk(verb + ' \u2713 ' + ip);
+				if (!res.pending) h.notifyOk(verb + ' \u2713 ' + ip);
 				if (view.map && view.map.closePopup) view.map.closePopup();
 				view.refetch();
 			} else {
