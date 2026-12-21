@@ -5,7 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.4 · Ping Filter 2.2.0.2 · shaper 3.3.2.2**
+Current: **LuCI app 1.5.5.5 · Ping Filter 2.2.0.2 · shaper 3.3.2.3**
+
+## LuCI app 1.5.5.5
+
+- New: Lag Monitor shows a **Game, UDP** tile and a dashed line on its chart: a small UDP query in the Gaming class, beside the game ping. A lag spike the UDP reading caught shows its figures in the Ping column, marked UDP.
+
+## Shaper 3.3.2.3
+
+- New: Lag Monitor also times a small UDP query (a DNS lookup to 1.1.1.1, one an interval) in the Gaming class. Some lines let ping through a queue that holds everything else, so the pings alone could read flat while a game lagged. A spike now opens when the game ping or the UDP reading stays over its lowest of the last hour; a spike only the UDP reading saw is put down to the ISP's network.
+- New setting: `lagmon.udp_host` (default `1.1.1.1`, `off` = none).
 
 ## LuCI app 1.5.5.4
 
