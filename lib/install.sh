@@ -2683,7 +2683,7 @@ autosetup_speedtest() {
 			_as_fit down
 		fi
 	fi
-	AS_PHASE=done; AS_PROG=100
+	AS_PHASE="done"; AS_PROG=100
 	# Under 100 kbit either way: the test did not reach the server, or this
 	# is not the device the line is on. Fetches that kept failing: what
 	# crossed the WAN was other traffic. A download under 1/50 of the upload
@@ -2713,7 +2713,7 @@ autosetup_speedtest() {
 	fi
 	_as_save
 	_as_end
-	[ "$AS_PHASE" = done ] || { err "speed test: $AS_MSG"; return 1; }
+	[ "$AS_PHASE" = "done" ] || { err "speed test: $AS_MSG"; return 1; }
 	msg "speed test: download $(_as_mbit "$AS_DN") Mbit ($AS_LD limit, busiest core ${AS_CD}%), upload $(_as_mbit "$AS_UP") Mbit ($AS_LU limit, ${AS_CU}%)"
 	msg "speed test: ping ${AS_P0:-?} ms idle, ${AS_PD:-?} ms downloading, ${AS_PU:-?} ms uploading"
 	[ -z "$AS_MSG" ] || msg "speed test: $AS_MSG"
@@ -2891,7 +2891,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	# Line rates: typed, else a fresh speed test, else the DSL sync rate.
 	if _isnum "${1:-}" && _isnum "${2:-}"; then
 		_dn=$1; _up=$2; _src="the speeds given"
-	elif [ "$(_as_kv phase "$AS_RUN")" = done ] && _as_fresh; then
+	elif [ "$(_as_kv phase "$AS_RUN")" = "done" ] && _as_fresh; then
 		_dn=$(_as_kv down_kbps "$AS_RUN"); _up=$(_as_kv up_kbps "$AS_RUN"); _src="the speed test"
 		for _v in limit_down limit_up; do
 			[ "$(_as_kv "$_v" "$AS_RUN")" = router ] && _lim=router

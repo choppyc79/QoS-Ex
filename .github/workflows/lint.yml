@@ -51,7 +51,7 @@ jobs:
             busybox ash -n "$f" || { echo "::error file=$f::busybox ash -n"; rc=1; }
             # SC3038 (exec -a) and SC3045 (read -t): shellcheck's busybox
             # dialect still flags them; OpenWrt's BusyBox ash has both.
-            shellcheck -s busybox -S error -e SC3038,SC3045 -f gcc "$f" || rc=1
+            shellcheck -s busybox -S warning -e SC3038,SC3045 -f gcc "$f" || rc=1
           done
           exit $rc
       - name: luci
