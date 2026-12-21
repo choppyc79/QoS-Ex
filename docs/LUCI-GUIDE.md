@@ -665,21 +665,25 @@ and country.
 When your ping rose, by how much, why, and who was using the line. The
 router pings its gateway and the internet in the Gaming class (what a game
 feels), the internet in the default class (what browsing and streaming
-feel), and in the Bulk class (what a big download feels).
+feel), and in the Bulk class (what a big download feels). It also times a
+small UDP query in the Gaming class (**Game, UDP**): some lines let ping
+through a queue that holds everything else, and a game's traffic is UDP.
 
-- **Tiles**: Game ping, Browsing ping, Downloads ping, Gateway, and the server you are
+- **Tiles**: Game ping, Game UDP, Browsing ping, Downloads ping, Gateway, and the server you are
   playing on (from the Ping Filter, during a match).
-- **Last 5 minutes**: the four pings, with the line a spike has to cross.
-- **Lag spikes**: when the game ping stays 30 ms over its lowest of the last
-  hour. Each one shows its cause and a fix:
+- **Last 5 minutes**: the pings and the UDP reading (dashed), with the line a
+  spike has to cross.
+- **Lag spikes**: when the game ping, or the UDP reading, stays 30 ms over
+  its lowest of the last hour. The Ping column shows the UDP reading when it
+  rose more. Each one shows its cause and a fix:
   - **Router CPU**: the router could not keep up. **Run Auto Setup** picks a
     lighter queue.
   - **QoS-Ex queue**: the rates are set higher than the line gives.
     **Lower the rates** on Setup → Line.
   - **Line full**: a download filled the line. **Make … Low priority** moves
     the busiest device down (it asks first; QoS-Ex reloads its rules).
-  - **ISP network** (the gateway rose too) or **Past the ISP**: outside your
-    home; nothing to change here.
+  - **ISP network** (the gateway rose too, or only the UDP reading rose) or
+    **Past the ISP**: outside your home; nothing to change here.
 - **Prime Time**: the average game ping by hour of the day over 7 or 30
   days, with the best and the worst hour to play. Each bar is one hour
   (lower is better); hover a bar for its average and how many days it
