@@ -666,6 +666,9 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `full_pct` | `60` | A spike counts as "line full" when the line carried this % of the shaped rate |
 | `bad_n` / `good_n` | `3` / `5` | Readings over the line that start a spike / normal readings that end it |
 
+A value out of range is taken as the nearest one allowed: `interval` 1-60,
+`thr_ms` 1-1000, `full_pct` 1-100, `bad_n` / `good_n` 1-60.
+
 It pings the gateway and the internet in the Gaming class, and the internet
 in the default and Bulk classes, so the page shows what a game, browsing
 and a big download each feel. It also times a small UDP query in the Gaming
