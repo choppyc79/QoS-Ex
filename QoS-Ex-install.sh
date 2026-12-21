@@ -86,28 +86,32 @@ _vv() { if [ -n "$1" ] && [ "$1" != "$2" ]; then echo "v$1 -> v$2"; else echo "v
 # Without one, raw.githubusercontent.com: the API allows only 60 anonymous
 # calls an hour per internet address; raw has no such limit, but may serve
 # a file up to 5 min old after a push, and the manifest check refuses that.
-# wget first (uclient-fetch, BusyBox or GNU), then curl. The token goes to
-# them as a header argument, so it shows in the process list while a
-# download runs. $3 = attempts (default 2). On failure GET_ERR is the
-# downloader's last line.
+# curl first, its headers read from a file (curl -H @file), so the token is
+# not in the process list. wget (uclient-fetch, BusyBox or GNU) takes headers
+# only as arguments, so it is the fallback: used when curl is missing or
+# failed, and then the token does show in the process list for that request.
+# $3 = attempts (default 2). On failure GET_ERR is the downloader's last line.
 _get() {
 	case "$AUTH" in
 	Authorization*) _u="https://api.github.com/repos/$REPO/contents/$1?ref=$REF" ;;
 	*) _u="https://raw.githubusercontent.com/$REPO/$REF/$1" ;;
 	esac
 	_acc="Accept: application/vnd.github.raw"; GET_ERR=""; _try=0
+	_hf="$TMP/.hdr"
+	( umask 077; { [ -n "$AUTH" ] && printf '%s\n' "$AUTH"; printf '%s\n' "$_acc"; } > "$_hf" )
 	while [ "$_try" -lt "${3:-2}" ]; do
 		[ "$_try" -gt 0 ] && sleep 2
 		_try=$((_try + 1))
-		if [ -n "$HAVE_WGET" ]; then
-			wget -T 20 -O "$2" --header="$AUTH" \
-				--header="$_acc" "$_u" 2>"$TMP/.err" && return 0
-		fi
 		if [ -n "$HAVE_CURL" ]; then
 			curl -fsSL --connect-timeout 10 --max-time 120 -o "$2" \
-				-H "$AUTH" -H "$_acc" "$_u" 2>"$TMP/.err" && return 0
+				-H "@$_hf" "$_u" 2>"$TMP/.err" && { rm -f "$_hf"; return 0; }
+		fi
+		if [ -n "$HAVE_WGET" ]; then
+			wget -T 20 -O "$2" --header="$AUTH" \
+				--header="$_acc" "$_u" 2>"$TMP/.err" && { rm -f "$_hf"; return 0; }
 		fi
 	done
+	rm -f "$_hf"
 	GET_ERR=$(tail -n 1 "$TMP/.err" 2>/dev/null | tr -d '\r')
 	return 1
 }

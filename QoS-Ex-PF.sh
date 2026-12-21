@@ -1,5 +1,6 @@
 #!/bin/sh
 # shellcheck shell=dash
+# shellcheck disable=SC2046  # set -- $(...) splits on IFS=PF_US by design, with set -f
 # SPDX-License-Identifier: GPL-3.0-or-later
 # QoS-Ex Ping Filter — standalone backend, companion to QoS-Ex.sh. Discovery,
 # grading and enforcement logic live here in user space; the kernel does the

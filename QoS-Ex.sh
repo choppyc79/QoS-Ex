@@ -5458,6 +5458,7 @@ QX_LIB="/usr/lib/qos-ex/install.sh"
 # for the rpcd shim (lib/install.sh writes and removes it).
 # shellcheck disable=SC2034
 QX_LIVE="/usr/lib/qos-ex/live.sh"
+# shellcheck disable=SC2034  # read by lib/install.sh, which the shim sources
 QX_LAGMON="/usr/lib/qos-ex/lagmon.sh"
 _lib_install() {
 	local s d
@@ -5467,6 +5468,7 @@ _lib_install() {
 	[ ! -f "$_QX_LIB" ] && [ "${1:-}" = fetch ] && [ -f "$d/QoS-Ex-install.sh" ] &&
 		sh "$d/QoS-Ex-install.sh" -n </dev/null >/dev/null 2>&1
 	[ -f "$_QX_LIB" ] || { err "$_QX_LIB missing - run: sh /root/QoS-Ex-install.sh"; return 1; }
+	# shellcheck disable=SC1090  # the path is checked just above
 	. "$_QX_LIB"
 }
 

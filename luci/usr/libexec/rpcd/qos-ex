@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck disable=SC2154  # json_get_var sets the variables read here
 # rpcd shim for the qos-ex LuCI app (source: luci/usr/libexec/rpcd/qos-ex).
 # rpcd loads us, calls 'list' once at startup, then calls us again with the
 # method name as $2 and the request JSON on stdin.
@@ -141,15 +142,21 @@ gh_get() {
 	Authorization*) _u="https://api.github.com/repos/choppyc79/QoS-Ex/contents/$1?ref=$(upd_ref)" ;;
 	*) _u="https://raw.githubusercontent.com/choppyc79/QoS-Ex/$(upd_ref)/$1" ;;
 	esac
-	_a="Accept: application/vnd.github.raw"; _ge="/var/run/qos-ex-gh.err.$$"; _gr=1
-	if command -v wget >/dev/null 2>&1; then
+	# curl first, its headers from a mktemp file (curl -H @file): the token
+	# stays out of the process list. wget takes headers only as arguments,
+	# so it is the fallback (no curl, or curl failed).
+	_a="Accept: application/vnd.github.raw"; _gr=1
+	_ge=$(mktemp /var/run/qos-ex-gh.err.XXXXXX) || return 1
+	_gh=$(mktemp /var/run/qos-ex-gh.hdr.XXXXXX) || { rm -f "$_ge"; return 1; }
+	printf '%s\n%s\n' "$2" "$_a" > "$_gh"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --connect-timeout 8 --max-time 60 -H "@$_gh" "$_u" 2>"$_ge"; _gr=$?
+	fi
+	if [ "$_gr" != 0 ] && command -v wget >/dev/null 2>&1; then
 		wget -T 15 -O - --header="$2" --header="$_a" "$_u" 2>"$_ge"; _gr=$?
 	fi
-	if [ "$_gr" != 0 ] && command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 8 --max-time 60 -H "$2" -H "$_a" "$_u" 2>"$_ge"; _gr=$?
-	fi
 	GH_ERR=""; [ "$_gr" = 0 ] || GH_ERR=$(tail -n 1 "$_ge" 2>/dev/null | tr -d '\r"\\')
-	rm -f "$_ge" 2>/dev/null
+	rm -f "$_ge" "$_gh" 2>/dev/null
 	return "$_gr"
 }
 gh_auth() { _t=""; [ -r "$GH_TOKEN_FILE" ] && read -r _t < "$GH_TOKEN_FILE"; [ -n "$_t" ] && echo "Authorization: Bearer $_t"; }
