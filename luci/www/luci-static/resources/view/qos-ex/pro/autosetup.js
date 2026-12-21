@@ -65,6 +65,7 @@ var AS_NAMES = {
 	'settings.mss': _('TCP MSS clamp'),
 	'settings.linklayer': _('Link layer'),
 	'settings.overhead': _('Overhead'),
+	'cake.mpu': _('MPU'),
 	'settings.qdisc': _('Queue'),
 	'hfsc.default_qdisc': _('Leaf queue (HFSC / HTB)'),
 	'settings.nft_mode': _('Rule set'),
@@ -80,7 +81,7 @@ var AS_NAMES = {
 // up (3 Shaper, 4 Rules, 5 This router: any key not named), 6 Review.
 var STEP_KEYS = [ null, null,
 	[ 'settings.qdisc', 'settings.download_kbps', 'settings.upload_kbps', 'settings.bw_headroom', 'hfsc.default_qdisc',
-		'hfsc.game_qdisc', 'settings.download_on', 'settings.lan', 'settings.linklayer', 'settings.overhead', 'settings.mss' ],
+		'hfsc.game_qdisc', 'settings.download_on', 'settings.lan', 'settings.linklayer', 'settings.overhead', 'cake.mpu', 'settings.mss' ],
 	[ 'settings.nft_mode' ],
 	[ 'settings.wan', 'settings.live_refresh', 'pingfilter.lite', 'pingfilter.max_servers', 'pingfilter.persist_interval' ] ];
 // What a field can be set to; a key with neither is shown only.
@@ -99,9 +100,13 @@ var CHOICES = {
 };
 // A number typed in: Mbit (sent as kbps), or a plain number in a range.
 var INPUT = { 'settings.download_kbps': 'mbit', 'settings.upload_kbps': 'mbit',
-	'settings.overhead': [ 0, 256 ], 'pingfilter.max_servers': [ 50, 2000 ] };
+	'settings.overhead': [ 0, 256 ], 'cake.mpu': [ 0, 256 ], 'pingfilter.max_servers': [ 50, 2000 ] };
 // Shown to change, not suggested: no "suggested" mark.
-var NOSUG = { 'settings.bw_headroom': true, 'hfsc.game_qdisc': true };
+var NOSUG = { 'hfsc.game_qdisc': true };
+// The line types (step 1): overhead, MPU and Headroom follow the one picked.
+// Auto: ADSL / VDSL from a DSL modem, Mobile from a mobile WAN, else Ethernet.
+var LINE_TYPES = [ [ 'auto', _('Auto') ], [ 'fibre', _('Fibre / Ethernet') ], [ 'cable', _('Cable (DOCSIS)') ],
+	[ 'vdsl', _('VDSL') ], [ 'adsl', _('ADSL') ], [ 'mobile', _('Mobile (4G / 5G)') ], [ 'sat', _('Satellite') ] ];
 var RULES_WHY = {
 	adaptive: _('Decides once per connection: the default, light on the CPU.'),
 	simple: _('One class per connection (SimpleHFSCgamerscript): the lightest.'),
@@ -134,7 +139,8 @@ function shown(key, v) {
 	case 'settings.linklayer': return v === 'atm' ? _('ATM (ADSL)') : _('Ethernet');
 	case 'settings.mss': return v === 'off' ? _('off') : _('auto');
 	case 'settings.nft_mode': return h.nftModeDisplay(v);
-	case 'settings.overhead': return v + ' ' + _('bytes');
+	case 'settings.overhead':
+	case 'cake.mpu': return v + ' ' + _('bytes');
 	case 'settings.download_on': return v === 'lan' ? _('the LAN device') : _('the IFB off the WAN');
 	case 'settings.live_refresh': return _('every %s s').format(v);
 	case 'pingfilter.persist_interval': return _('every %s h').format(+(v / 3600).toFixed(1));
@@ -346,12 +352,25 @@ return view.extend({
 		view.btnUse = E('button', { 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(view, function() { return view.useTyped(); }) }, _('Confirm speeds'));
 		view.srcNote = E('div', { 'class': 'qx-sub qx-as-lead' });
+		// The line type: new suggestions once there are some.
+		view.lineType = view.lineType || 'auto';
+		view.selLine = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Line type'),
+			'change': function(ev) {
+				view.lineType = ev.target.value;
+				// Suggestions shown or on their way: ask again for this type.
+				if (view.sg || view.sgSeq) view.refresh();
+				view.paintSteps();
+			} }, LINE_TYPES.map(function(t) {
+				return E('option', { 'value': t[0], 'selected': t[0] === view.lineType ? '' : null }, t[1]);
+			}));
 		[ view.inDn, view.inUp ].forEach(function(b) { b.addEventListener('input', function() { view.paintSrc(); }); });
 		view.s1 = step(1, _('Line speed'), [
 			E('div', { 'class': 'qx-tiles qx-as-tiles' }, [ view.gd.el, view.gu.el, bloatTile ]),
 			view.fitBox, view.progBox, view.lineErr,
 			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or your own:')),
-				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]), view.srcNote ]);
+				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]), view.srcNote,
+			E('div', { 'class': 'qx-as-line' }, [ E('span', { 'class': 'qos-ex-muted' }, _('Line type:')), view.selLine,
+				E('span', { 'class': 'qx-sub' }, _('Sets overhead and Headroom; Auto when unsure.')) ]) ]);
 		view.devBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Finding devices…')));
 		view.nextBar = next(1, _('Set your consoles and gaming PCs to Gaming, then Next.'));
 		view.s2 = step(2, _('Devices'), [
@@ -471,14 +490,16 @@ return view.extend({
 		function v(k) { return f[k] ? f[k].val : uci.get('qos-ex', k.split('.')[0], k.split('.')[1]); }
 		switch (i) {
 		case 0:
+			var lt = '';
+			LINE_TYPES.forEach(function(t) { if (t[0] === view.lineType && t[0] !== 'auto') lt = ' · ' + t[1]; });
 			if (view.typed) {
 				var o = view.own();
 				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('manual') + ' (' +
-					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')';
+					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')' + lt;
 			}
 			var b = bloat(r);
 			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + ' · ' + _('auto (speed test)') +
-				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
+				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '') + lt;
 		case 1:
 			var n = { gaming: 0, lowprio: 0 };
 			Object.keys(view.pick || {}).forEach(function(m) { if (n[view.pick[m]] != null) n[view.pick[m]]++; });
@@ -605,6 +626,8 @@ return view.extend({
 	// under it (the router refuses one as well).
 	busy: function(on) {
 		this.btnTest.disabled = this.btnUse.disabled = !!on;
+		// A new line type asks for suggestions: not beside a speed test.
+		if (this.selLine) this.selLine.disabled = !!on;
 		[ this.btnApply, this.btnSteer ].forEach(function(b) { if (b) b.disabled = !!on; });
 		this.progBox.style.display = on ? '' : 'none';
 		if (on) { dom.content(this.lineErr, []); this.paintProg({}); }
@@ -738,8 +761,11 @@ return view.extend({
 	// line, or from the speeds typed in (kbps). An older shaper answers
 	// without the check: then it is asked for on its own.
 	refresh: function() {
-		var view = this, t = view.typed;
-		return h.rpcSafe(h.callAutosetupRun('suggest', '', t ? String(t.d) : '', t ? String(t.u) : '')).then(function(r) {
+		var view = this, t = view.typed, seq = view.sgSeq = (view.sgSeq || 0) + 1;
+		return h.rpcSafe(h.callAutosetupRun('suggest', '', t ? String(t.d) : '', t ? String(t.u) : '', view.lineType || 'auto')).then(function(r) {
+			// An answer to an older request (the line type changed meanwhile):
+			// the newer one paints.
+			if (seq !== view.sgSeq) return;
 			if (r._err) {
 				dom.content(view.sgBox, E('p', { 'class': 'qos-ex-muted' }, [ _('No suggestions') + ': ' + r._err ]));
 				return;
