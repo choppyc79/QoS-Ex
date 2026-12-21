@@ -7,9 +7,11 @@
 'require view.qos-ex._helpers as h';
 
 // Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router pings its
-// gateway and the internet in the Gaming class (what a game feels) and the
-// internet in the Bulk class (what big downloads feel) and the default class
-// (what browsing and streaming feel), and logs each lag
+// gateway and the internet in the Gaming class (what a game feels: a ping,
+// and a small UDP query as a game sends, since some lines let ping through
+// a queue that holds the rest) and the internet in the Bulk class (what big
+// downloads feel) and the default class (what browsing and streaming feel),
+// and logs each lag
 // spike with its cause. The data comes from the shim's `lagmon` method, which
 // reads the ring files of the lagmon procd instance (the shaper's LAGMON
 // block); the columns are those of its samples / events / hourly files.
@@ -40,7 +42,9 @@ function curve(pts, move) {
 }
 
 // The lines: [ label, sample column, colour class ].
-var LINES = [ [ _('Game'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ], [ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
+// The UDP query (col 10, shaper 3.3.2.3) draws dashed in the Gaming colour.
+var LINES = [ [ _('Game'), 2, 'Gaming' ], [ _('Game, UDP'), 10, 'Gaming', true ], [ _('Browsing'), 9, 'Default' ],
+	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
 
 var CAUSE = {
 	cpu:   _('Router CPU'),
@@ -77,7 +81,7 @@ function makeChart(H) {
 		node: E('div', { 'class': 'qos-ex-chart-wrap' }, [
 			E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Last 5 minutes')), ' ',
 				E('span', { 'class': 'qos-ex-muted' }, LINES.map(function(l) {
-					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), ' ', l[0] ]);
+					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) + (l[3] ? ';opacity:.55' : '') }), ' ', l[0] ]);
 				})) ]),
 			E('div', { 'class': 'qos-ex-ch-plot' }, [ svg ])
 		]) };
@@ -116,7 +120,8 @@ function paintChart(ch, S, base, thr) {
 			seg = [];
 		}
 		if (d) g.appendChild(svgEl('path', { 'd': d, 'fill': 'none', 'stroke': h.classColor(l[2]),
-			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round' }));
+			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round',
+			'stroke-dasharray': l[3] ? '4 3' : null }));
 	});
 	if (ref > 0 && ref <= sc.max) {
 		y = Y(ref).toFixed(1);
@@ -365,6 +370,7 @@ return view.extend({
 			if (S[si][8] != null) { sms = S[si][8]; break; }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
+			d.udp && d.udp !== '-' ? tile(_('Game, UDP'), ms(last(S, 10)), _('Gaming class') + ' \u00b7 ' + _('no answer %d').format(lost.udp || 0)) : '',
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
@@ -383,9 +389,12 @@ return view.extend({
 
 		var rows = ev.slice(0, 50).map(function(e) {
 			var dev = view.names[e[11]];
+			// The UDP query's rise when it was larger (shaper 3.3.2.3: cols 13-14).
+			var udp = e[13] != null && e[14] != null && (e[14] - e[13]) > (e[3] - (e[2] != null ? e[2] : e[3]));
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td' }, when(e[0])),
-				E('td', { 'class': 'td right' }, (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
+				E('td', { 'class': 'td right' }, udp ? e[13] + ' \u2192 ' + e[14] + ' ms UDP'
+					: (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
 				E('td', { 'class': 'td right' }, Math.max(0, e[1] - e[0]) + ' s'),
 				E('td', { 'class': 'td' }, [ CAUSE[e[9]] || e[9] ]),
 				E('td', { 'class': 'td' }, [ dev ? dev.name : (e[11] && e[11] !== '-' ? e[11] : '\u2014') ]),
