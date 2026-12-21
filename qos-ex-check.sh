@@ -604,6 +604,12 @@ lagmon() {
 	if ubus call service list '{"name":"qos-ex"}' 2>/dev/null | grep -q '"lagmon"'; then pass "procd runs the lagmon instance"
 	else fail "procd has no lagmon instance (service not started, or an older init script)"; fi
 	_s=""; { read -r _s < "$_L/status"; } 2>/dev/null
+	# Shaper 3.3.2.4: nothing shaped (Ping Filter only, stopped) = it waits.
+	if ! [ -f /var/run/qos-ex-started ] || grep -q '^MODE=pf' /var/run/qos-ex-started; then
+		[ "$_s" = "en=1 run=0 noshape=1" ] && pass "nothing shaped: Lag Monitor waits (shaper 3.3.2.4)" \
+			|| fail "nothing shaped, but Lag Monitor's status reads: ${_s:-none}"
+		return 0
+	fi
 	_ts=$(echo "$_s" | sed -n 's/.* ts=\([0-9]*\).*/\1/p') _iv=$(echo "$_s" | sed -n 's/.* int=\([0-9]*\).*/\1/p')
 	if [ -n "$_ts" ] && [ -n "$_iv" ] && [ $(($(date +%s) - _ts)) -le $((3 * _iv + 10)) ]; then
 		pass "readings are fresh: $(echo "$_s" | sed 's/ ts=.*//')"
