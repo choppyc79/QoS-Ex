@@ -658,7 +658,7 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 
 | Option | Default | Meaning |
 |---|---|---|
-| `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex is on |
+| `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex shapes the line, not in Ping Filter only |
 | `interval` | `5` | Seconds between readings: 1, 2, 5, 10 or 30. Auto Setup sets 1 on a high-end router, 5 on a mid-range one |
 | `target` | *(empty)* | The internet address to ping; empty = `autosetup.ping_host` (1.1.1.1) |
 | `udp_host` | `1.1.1.1` | A DNS resolver the game's UDP reading asks (one small query an interval, in the Gaming class); `off` = none |
