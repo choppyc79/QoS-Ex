@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.4"
+VERSION="3.3.2.5"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4707,14 +4707,16 @@ stats_counters() {
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
 # UDPONLY = 1: the UDP query rose over the line while the game ping did not.
-# A line that lets ping through its queue holds the rest there: the ISP's.
-#   lm_cause SIRQMAX SIRQ_LIM QDROP QBL_MS RXPCT TXPCT FULLPCT GWRISE THR UDPONLY
+# A line that lets ping through its queue holds the rest there: the ISP's,
+# unless the router's busiest core was at SIRQ_LIM in all (CPUBUSY): the UDP
+# query is a new process each time, which a busy CPU holds back.
+#   lm_cause SIRQMAX SIRQ_LIM QDROP QBL_MS RXPCT TXPCT FULLPCT GWRISE THR UDPONLY CPUBUSY
 lm_cause() {
 	[ -n "$1" ] && [ "$1" -ge "$2" ] && { echo cpu; return; }
 	{ [ -n "$3" ] && [ "$3" -gt 0 ]; } || { [ -n "$4" ] && [ "$4" -gt "$9" ]; } && { echo queue; return; }
 	{ [ -n "$5" ] && [ "$5" -ge "$7" ]; } || { [ -n "$6" ] && [ "$6" -ge "$7" ]; } && { echo full; return; }
 	[ -n "$8" ] && [ $(($8 * 2)) -gt "$9" ] && { echo isp; return; }
-	[ "${10:-0}" = 1 ] && { echo isp; return; }
+	[ "${10:-0}" = 1 ] && { { [ -n "${11:-}" ] && [ "${11}" -ge "$2" ] && echo cpu; } || echo isp; return; }
 	echo net
 }
 
@@ -4728,11 +4730,17 @@ lm_base() {
 	awk 'NR == 1 || $1 + 0 < m { m = $1 + 0 } END { if (NR) printf "%.0f\n", m }'
 }
 
-# The LAN address whose bytes grew most between two snapshots ("ip bytes").
-#   lm_busy SNAP_A SNAP_B LANPFX
+# The LAN address whose bytes grew most between two snapshots ("ip bytes"),
+# of the IPv4 subnets given ("net/len ...": every LAN-side one, lm_conf).
+#   lm_busy SNAP_A SNAP_B "NET/LEN ..."
 lm_busy() {
-	awk -v p="$3" 'FILENAME == ARGV[1] { a[$1] = $2; next }
-		index($1, p) == 1 { d = $2 - a[$1]; if (d > m) { m = d; ip = $1 } }
+	awk -v nets="$3" '
+		function n4(s,   q) { if (split(s, q, ".") != 4) return -1; return ((q[1] * 256 + q[2]) * 256 + q[3]) * 256 + q[4] }
+		BEGIN { k = split(nets, x, " ")
+			for (i = 1; i <= k; i++) { split(x[i], y, "/"); L[i] = 2 ^ (32 - (y[2] == "" ? 32 : y[2])); N[i] = int(n4(y[1]) / L[i]) } }
+		FILENAME == ARGV[1] { a[$1] = $2; next }
+		{ v = n4($1); if (v < 0) next
+			for (i = 1; i <= k; i++) if (int(v / L[i]) == N[i]) { d = $2 - a[$1]; if (d > m) { m = d; ip = $1 }; break } }
 		END { if (ip != "") print ip }' "$1" "$2" 2>/dev/null
 }
 
@@ -4809,6 +4817,13 @@ lm_astest() {
 }
 
 lm_num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
+# A whole number in MIN..MAX: not a number = DEFAULT, out of range = the
+# nearest end.
+lm_rng() { # VALUE DEFAULT MIN MAX
+	set -- "$(lm_num "$1" "$2")" "$2" "$3" "$4"
+	[ ${#1} -le 6 ] || { echo "$4"; return; }
+	if [ "$1" -lt "$3" ]; then echo "$3"; elif [ "$1" -gt "$4" ]; then echo "$4"; else echo "$1"; fi
+}
 
 # Shaping now: a start stamp that is not the Ping Filter only one. Lag
 # Monitor watches how the shaped line holds up, so it waits without one.
@@ -4820,11 +4835,11 @@ lm_conf() {
 	v=$($u get qos-ex.settings.enabled)
 	case "$v" in 1|[Yy][Ee][Ss]|[Oo][Nn]|[Tt][Rr][Uu][Ee]|[Ee][Nn][Aa][Bb][Ll][Ee][Dd]) LM_ON=1 ;; *) LM_ON=0 ;; esac
 	[ "$($u get qos-ex.lagmon.enabled)" = 1 ] || LM_ON=0
-	LM_INT=$(lm_num "$($u get qos-ex.lagmon.interval)" 5); [ "$LM_INT" -ge 1 ] || LM_INT=1
-	LM_THR=$(lm_num "$($u get qos-ex.lagmon.thr_ms)" 30)
-	LM_FULL=$(lm_num "$($u get qos-ex.lagmon.full_pct)" 60)
-	LM_BAD=$(lm_num "$($u get qos-ex.lagmon.bad_n)" 3)
-	LM_GOOD=$(lm_num "$($u get qos-ex.lagmon.good_n)" 5)
+	LM_INT=$(lm_rng "$($u get qos-ex.lagmon.interval)" 5 1 60)
+	LM_THR=$(lm_rng "$($u get qos-ex.lagmon.thr_ms)" 30 1 1000)
+	LM_FULL=$(lm_rng "$($u get qos-ex.lagmon.full_pct)" 60 1 100)
+	LM_BAD=$(lm_rng "$($u get qos-ex.lagmon.bad_n)" 3 1 60)
+	LM_GOOD=$(lm_rng "$($u get qos-ex.lagmon.good_n)" 5 1 60)
 	LM_SIRQ=$(lm_num "$($u get qos-ex.autosetup.fit_sirq_pct)" 80)
 	LM_TGT=$($u get qos-ex.lagmon.target)
 	[ -n "$LM_TGT" ] || LM_TGT=$($u get qos-ex.autosetup.ping_host)
@@ -4839,9 +4854,16 @@ lm_conf() {
 	esac
 	LM_WAN=$(sed -n 's/^WAN=//p' "$LM_STAMP" 2>/dev/null)
 	[ -n "$LM_WAN" ] || LM_WAN=$($u get qos-ex.settings.wan)
-	v=$($u get network.lan.ipaddr); v=${v%%/*}
-	LM_LANPFX=${v%.*}.
-	[ "$LM_LANPFX" != . ] || LM_LANPFX=192.168.
+	# The LAN side: every IPv4 subnet of the router but the WAN's (guest
+	# networks and any prefix length too).
+	LM_LANS=$(ip -4 -o addr show 2>/dev/null | awk -v w="$LM_WAN" '$3 == "inet" && $2 != w && $2 != "lo" { printf "%s%s", s, $4; s = " " }')
+	[ -n "$LM_LANS" ] || LM_LANS=192.168.0.0/16
+}
+
+# An open spike, dropped: a speed test or a stop of the shaper is no lag.
+lm_drop() {
+	[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
+	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0
 }
 
 # Spike state, back to nothing.
@@ -4890,12 +4912,14 @@ lm_snap() { # a|b
 	cp "$LM_STAT" "$LM_RUN/st.$1" 2>/dev/null
 }
 
-# The highest softirq share of any core between two /proc/stat copies.
+# The highest softirq share of any core between two /proc/stat copies, and
+# the highest busy share (all but idle and iowait): "SIRQ BUSY".
 lm_sirq() {
-	awk 'FILENAME == ARGV[1] { if ($1 ~ /^cpu[0-9]/) { t = 0; for (i = 2; i <= 9; i++) t += $i; a[$1] = t; s[$1] = $8 } next }
+	awk 'FILENAME == ARGV[1] { if ($1 ~ /^cpu[0-9]/) { t = 0; for (i = 2; i <= 9; i++) t += $i; a[$1] = t; s[$1] = $8; w[$1] = $5 + $6 } next }
 		$1 ~ /^cpu[0-9]/ && ($1 in a) { t = 0; for (i = 2; i <= 9; i++) t += $i
-			dt = t - a[$1]; if (dt > 0) { p = ($8 - s[$1]) * 100 / dt; if (p > m) m = p; k = 1 } }
-		END { if (k) printf "%.0f\n", m }' "$1" "$2" 2>/dev/null
+			dt = t - a[$1]; if (dt > 0) { p = ($8 - s[$1]) * 100 / dt; if (p > m) m = p
+				b = (dt - ($5 + $6 - w[$1])) * 100 / dt; if (b > bm) bm = b; k = 1 } }
+		END { if (k) printf "%.0f %.0f\n", m, bm }' "$1" "$2" 2>/dev/null
 }
 
 # The rates to judge "line full" by: the shaped rates, else the last speed
@@ -4932,9 +4956,9 @@ lm_track() { # as lm_step's arguments
 }
 
 lm_close() { # NOW
-	local now=$1 sq qd qb rxp txp gwr cause dev uo=0
+	local now=$1 sq cb qd qb rxp txp gwr cause dev uo=0
 	[ "$EV_B" = 1 ] || lm_snap b
-	sq=$(lm_sirq "$LM_RUN/st.a" "$LM_RUN/st.b")
+	sq=$(lm_sirq "$LM_RUN/st.a" "$LM_RUN/st.b"); cb=${sq#* }; sq=${sq%% *}
 	lm_rates
 	if [ -s "$LM_RUN/q.b" ]; then
 		# shellcheck disable=SC2046
@@ -4948,8 +4972,8 @@ lm_close() { # NOW
 	[ -n "$EV_GWB" ] && [ "$EV_GWP" -gt 0 ] && gwr=$((EV_GWP - EV_GWB))
 	# The UDP query over the line, the game ping not: the queue let ping by.
 	case "$EV_UB:$EV_BASE" in [0-9]*:[0-9]*) [ "$EV_UP" -gt $((EV_UB + LM_THR)) ] && [ "$EV_PEAK" -le $((EV_BASE + LM_THR)) ] && uo=1 ;; esac
-	cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR" "$uo")
-	dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANPFX")
+	cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR" "$uo" "$cb")
+	dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANS")
 	echo "$EV_START $now $EV_BASE $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP $EV_UB $EV_UP" >> "$LM_RUN/events"
 	logger -t QoS-Ex-lagmon "lag spike: ${EV_BASE} -> ${EV_PEAK} ms (UDP ${EV_UB} -> ${EV_UP} ms) for $((now - EV_START)) s, cause $cause" 2>/dev/null
 	rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
@@ -5032,8 +5056,7 @@ lm_step() {
 		LM_HR=$h
 	fi
 	if [ "$LM_PAUSE" = 1 ]; then
-		[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
-		LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0
+		lm_drop
 		return 0
 	fi
 	case "$3" in
@@ -5126,6 +5149,9 @@ lm_stop() {
 	lm_stop_pings
 	[ -n "$LM_SLP" ] && kill "$LM_SLP" 2>/dev/null
 	lm_nft del 2>/dev/null
+	# Not running now (a service stop, an upgrade): the page must not wait
+	# for readings from it.
+	echo "en=1 run=0 noshape=1" > "$LM_RUN/status" 2>/dev/null
 	lm_flush
 }
 
@@ -5208,9 +5234,11 @@ lm_main() {
 			lm_stop_pings; lm_nft del 2>/dev/null
 		elif [ "$LM_ON" = 1 ]; then
 			# On, but nothing shaped (stopped, Ping Filter only): wait for a start.
+			lm_drop
 			echo "en=1 run=0 noshape=1" > "$LM_RUN/status"
 			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ] && ! lm_shaping; do lm_nap 2; done
 		else
+			lm_drop
 			echo "en=0 run=0" > "$LM_RUN/status"
 			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ]; do lm_nap 2; done
 		fi
