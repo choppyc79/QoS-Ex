@@ -23,6 +23,7 @@ Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
 - Changed: the banner's settings (qdisc, mode, rate) are plain text so the state pills read first; the branch name shows what it is on hover.
 - Changed: the Gaming devices, Ping Filter, Health and Updates rows share the same label and link columns.
 - Changed: Live → Flows: Max rows has a label beside the refresh selector.
+- Fixed: under the QoS-Ex Pro theme the Download / Upload figures were drawn over the gauge arc; they now sit inside it (and smaller on a phone). The same gauge caption, Gaming flow port spacing and Flows "rows" label apply to the Pro and LuCI-look pages.
 - Fixed: muted text on a theme that does not define its own now meets WCAG AA contrast (it was 3.9:1 on white); the Pro theme's dimmest text is lighter.
 
 ## LuCI app 1.5.5.7
