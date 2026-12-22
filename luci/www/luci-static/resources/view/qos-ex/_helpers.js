@@ -1696,7 +1696,7 @@ return baseclass.extend({
 			return bar;
 		}
 		var pills = E('span', { 'class': 'qos-ex-hdr-pills' }), sig = null;
-		var ver = E('span', { 'class': 'qos-ex-hdr-tools qos-ex-muted' });
+		var ver = E('span', { 'class': 'qos-ex-hdr-tools qos-ex-muted', 'title': _('GitHub branch the last update installed') });
 		var page = E('span', { 'class': 'qx-hdr-page' }, MAIN[seg] || '');
 		page.hidden = !MAIN[seg];
 		// The release installed, beside the name: shown once a feed brings one.
@@ -1964,7 +1964,7 @@ return baseclass.extend({
 		if (ctl) ctl.after = o.after || null;
 		self.tabCtlPlace(bar, ctl || (o.tabctl ? self.tabCtl(bar, o.tabctl[0], o.tabctl[1], o.tabctl[2]) : null), row);
 		function pill(text, tip) {
-			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
+			return E('span', { 'class': 'label pf-pill info', 'title': tip }, [ text ]);
 		}
 		function paint(st) {
 			var out = [];

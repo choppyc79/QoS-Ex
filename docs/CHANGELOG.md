@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.7 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
+Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
 
 ## Shaper 3.3.2.5
 
@@ -14,6 +14,17 @@ Current: **LuCI app 1.5.5.7 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
 - Fixed: a lag spike only the UDP reading saw is put down to the router's CPU, not the ISP, when the router's busiest core was busy (the UDP reading is a small program run each time, which a busy CPU holds back).
 - Fixed: the busiest device of a spike is found on every LAN-side network of the router (guest networks, any subnet size), not only the LAN's /24.
 - Fixed: out-of-range `lagmon` values (`interval`, `thr_ms`, `full_pct`, `bad_n`, `good_n`) are taken as the nearest allowed; `bad_n 0` opened a spike on the first high reading, `full_pct 0` called every spike "line full".
+
+## LuCI app 1.5.5.8
+
+- Changed: the Overview's Download and Upload gauges name their share of the shaped rate in one unit ("<1% of 855 Mbit/s") instead of mixing kbit/s with Mbps.
+- Changed: Overview: the Now playing figures sit centred in their card, and the Gaming traffic tile keeps a baseline for its sparkline while it has no samples.
+- Changed: Overview's Gaming flow table keeps ports apart from the next address and shows them in the muted colour.
+- Changed: the banner's settings (qdisc, mode, rate) are plain text so the state pills read first; the branch name shows what it is on hover.
+- Changed: the Gaming devices, Ping Filter, Health and Updates rows share the same label and link columns.
+- Changed: Live → Flows: Max rows has a label beside the refresh selector.
+- Fixed: under the QoS-Ex Pro theme the Download / Upload figures were drawn over the gauge arc; they now sit inside it (and smaller on a phone). The same gauge caption, Gaming flow port spacing and Flows "rows" label apply to the Pro and LuCI-look pages.
+- Fixed: muted text on a theme that does not define its own now meets WCAG AA contrast (it was 3.9:1 on white); the Pro theme's dimmest text is lighter.
 
 ## LuCI app 1.5.5.7
 

@@ -270,7 +270,7 @@ return view.extend({
 		var head = h.pageHead(_('Flows'), null, { tabctl: [ 'live', 'flows',
 			E('span', { 'class': 'qx-pfctl' }, [ view.search,
 				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
-				capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ]) ] });
+				E('label', { 'class': 'qos-ex-chart-rate' }, [ _('rows'), capSel ]), E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh'), rateSel ]), resetBtn ]) ] });
 
 		// Class strip: flows and rate per class; a click filters the table.
 		// One delegated listener -- the chips themselves are morphed in place.

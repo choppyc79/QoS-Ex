@@ -583,7 +583,7 @@ return view.extend({
 			var S = LT.S[p[0]], s = S[S.length - 1], sh = (+LT.meta[p[2]] || 0) * 1000;
 			h.setText(tv[p[1]], s ? h.fmtRate(s.r) : '—');
 			h.setText(tv[p[1] + 's'], pfo ? _('not shaped') : !running ? _('shaper off') : p[3] === '0' ? _('not shaped')
-				: sh ? _('of %s Mbps').format(h.fmtMbps(sh / 1000)) : '');
+				: sh ? _('%s of %s Mbit/s').format(s && s.r / sh < 0.01 ? '<1%' : Math.round(s.r / sh * 100) + '%', h.fmtMbps(sh / 1000)) : '');
 			view.gq[p[1]].set(s && sh ? s.r / sh : 0);
 		});
 		var G = LT.G, gl = G[G.length - 1];
@@ -614,7 +614,7 @@ return view.extend({
 				: _('No game traffic right now; it shows once a gaming device plays.')) ];
 			// data-title: the theme's phone layout labels each stacked cell.
 			function td(i, v) { return E('td', { 'class': 'td' + (FCOLS[i][1] ? ' right' : ''), 'data-title': FCOLS[i][0] }, [ v ]); }
-			return [ title, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn' }, [
+			return [ title, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
 				E('tr', { 'class': 'tr table-titles' }, FCOLS.map(function(c) {
 					return E('th', { 'class': 'th' + (c[1] ? ' right' : ''), 'style': 'width:' + c[2] }, c[0]);
 				}))
