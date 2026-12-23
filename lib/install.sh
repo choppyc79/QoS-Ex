@@ -206,6 +206,7 @@ config autosetup 'autosetup'
 	option headroom_mobile '80'
 	option fallback '1'
 	option fallback_list 'https://librespeed.org/backend-servers/servers.php'
+	option speedtest_go '0'
 	option rules_low 'simple'
 	option rules_mid 'adaptive'
 	option rules_high 'adaptive'
@@ -2251,6 +2252,71 @@ _as_unbind() {
 	AS_BOUND=""
 }
 
+### speedtest-go (optional): the main reading of a direction from speedtest.net's
+### servers when the package is installed and autosetup.speedtest_go is 1
+### (off by default: speedtest.net's terms for unofficial clients are not
+### settled). Its JSON holds the user's IP and place, so only the two speed
+### fields are read, the file is deleted at once, and nothing of it is logged.
+
+_as_sgo_on() { [ "$(_as_num speedtest_go 0)" = 1 ] && command -v speedtest-go >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; }
+
+# One direction ($1 = down | up): AS_KBPS from dl_speed / ul_speed (bytes a
+# second in its JSON, so kbit/s = x * 8 / 1000; 0 and -1 are no result), the
+# busiest core and the packet drops over the whole run (its set-up counts: a
+# fast run reads a little lower than the built-in test's own window). False
+# with no usable reading: no WAN address, a run over 120 s, no number, or one
+# above the WAN port's speed. The spread is left empty.
+_as_sgo() {
+	local _src _f="$AS_TMP/sgo" _k _x _v _i=0 _c _t _ctr _a _b _pp=""
+	_src=$(ip -4 -o addr show dev "$AS_WAN" 2>/dev/null | awk '{ sub(/\/.*/, "", $4); if ($4 != "") { print $4; exit } }')
+	[ -n "$_src" ] || return 1
+	if [ "$1" = down ]; then _x=--no-upload; _k=dl_speed; else _x=--no-download; _k=ul_speed; fi
+	_t=$AS_STREAMS; [ "$_t" -gt 8 ] && _t=8
+	rm -f "$_f" "$AS_TMP/stop" "$AS_TMP/ping"
+	if [ "$1" = down ]; then _ctr="/sys/class/net/$AS_WAN/statistics/rx_bytes"; else _ctr="/sys/class/net/$AS_WAN/statistics/tx_bytes"; fi
+	{ read -r _a < "$_ctr"; } 2>/dev/null; _a=${_a:-0}
+	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu0"
+	cat /proc/net/softnet_stat > "$AS_TMP/sn0" 2>/dev/null
+	speedtest-go --json "$_x" --source "$_src" -t "$_t" > "$_f" 2>/dev/null 6>&- </dev/null &
+	AS_PIDS=$!
+	while [ "$_i" -lt 120 ] && kill -0 "$AS_PIDS" 2>/dev/null; do
+		sleep 1
+		_i=$((_i + 1))
+		# Its set-up (server list, its own pings) carries almost nothing: the
+		# loaded ping starts when the direction carries 20 Mbit/s, and runs
+		# to the end (SIGINT: ping prints its summary).
+		{ read -r _b < "$_ctr"; } 2>/dev/null; _b=${_b:-$_a}
+		if [ -z "$_pp" ] && [ "$(_as_kbps "$_a" "$_b" 100)" -ge 20000 ]; then
+			ping -q -c 100 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1 6>&- &
+			_pp=$!; AS_PP=$_pp
+		fi
+		_a=$_b
+		AS_PROG=$((_i * 100 / 120))
+		_as_save
+	done
+	if [ -n "$_pp" ]; then
+		kill -INT "$_pp" 2>/dev/null
+		wait "$_pp" 2>/dev/null
+	fi
+	AS_PP=""
+	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu1"
+	cat /proc/net/softnet_stat > "$AS_TMP/sn1" 2>/dev/null
+	# shellcheck disable=SC2086  # a PID
+	_as_kill $AS_PIDS
+	_v=$(jsonfilter -i "$_f" -e "@.servers[0].$_k" 2>/dev/null)
+	rm -f "$_f"
+	AS_KBPS=$(awk -v v="$_v" 'BEGIN { if (v + 0 > 0) printf "%.0f\n", v * 8 / 1000; else print 0 }')
+	[ "$AS_KBPS" -ge 100 ] || return 1
+	[ "$AS_SPEED" -gt 0 ] && [ "$AS_KBPS" -gt $((AS_SPEED * 1050)) ] && return 1
+	_c=$(_as_cpu_peak "$AS_TMP/cpu0" "$AS_TMP/cpu1")
+	AS_CPU=${_c%% *}; _c=${_c#* }; AS_SIRQ=${_c% *}; AS_SQMAX=${_c#* }
+	AS_DROP=$(($(_as_drops "$AS_TMP/sn1") - $(_as_drops "$AS_TMP/sn0")))
+	[ "$AS_DROP" -ge 0 ] || AS_DROP=0
+	AS_PING=""; [ -z "$_pp" ] || AS_PING=$(_as_ping "$AS_TMP/ping")
+	AS_LAT=""; AS_VAR=""; AS_FAIL=""; AS_FCNT=0; AS_NOW=0
+	return 0
+}
+
 ### LibreSpeed: the test server (test_url, Cloudflare's) first. A part of
 ### the test that gets almost nothing from it runs again from a LibreSpeed
 ### server, and that direction stays there for the rest of the test.
@@ -2296,6 +2362,16 @@ _as_take() {
 # traffic).
 _as_half() {
 	local _k _c
+	if _as_sgo_on; then
+		if _as_sgo "$1"; then
+			_as_take "$1" speedtest-go
+			# The queue check loads the line again, several times: not from
+			# a server that limits repeats (Cloudflare's 429).
+			_as_ls_use "$1" "the queue check" "speedtest-go measured the ${1}load" || :
+			return 0
+		fi
+		msg "speed test: speedtest-go gave no usable ${1}load reading: the built-in test"
+	fi
 	_as_dir "$1"
 	_as_take "$1" "$AS_SRVH"
 	if _as_bad && _as_ls_use "$1" "the ${1}load" "$(_as_why)"; then
