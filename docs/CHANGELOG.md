@@ -9,11 +9,11 @@ Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.7**
 
 ## Ping Filter 2.2.0.3
 
-- Added: **Auto Distance** (`pingfilter.auto_distance`, off by default). From watch only (Block by Ping, limit 0), a gaming device looking for or playing a game switches the filter to distance, and it goes back to watch after `auto_distance_wait` s idle (default 120). The switch is in memory only (UCI keeps your mode) and the re-grade keeps the server being played. A mode picked by hand wins until the next idle.
+- Added: **Auto Distance** (`pingfilter.auto_distance`, off by default). From watch only (Block by Ping, limit 0), traffic of 3 or more packets a second on the listed UDP ports (`auto_distance_ports`, default 3074, on either end of the console's flow) switches the filter to distance, and it goes back to watch after `auto_distance_wait` s without it (default 60), even if another game is running. The switch is in memory only (UCI keeps your mode) and the re-grade keeps the server being played. A mode picked by hand wins until the next idle.
 
 ## LuCI app 1.5.5.9
 
-- Added: Settings → Mode: the Auto Distance switch and its wait.
+- Added: Settings → Mode: the Auto Distance switch, its ports and its wait.
 
 ## Shaper 3.3.2.7
 

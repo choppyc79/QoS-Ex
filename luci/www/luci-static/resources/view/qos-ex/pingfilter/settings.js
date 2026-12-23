@@ -286,13 +286,19 @@ return view.extend({
 		o.retain = true;
 
 		o = s.option(form.Flag, 'auto_distance', _('Auto Distance'),
-			_('Watch only until a game is looked for or played, then block by distance (your radius). Back to watch after the wait below.'));
+			_('Watch only, and block by distance (your radius) while the ports below carry game traffic. Back to watch when they go quiet.'));
 		o.default = '0'; o.rmempty = false;
 		o.depends({ block_mode: 'ping', threshold_ms: '0' });
 
+		o = s.option(form.Value, 'auto_distance_ports', _('Auto Distance ports'),
+			_('UDP ports or ranges, the console\'s own or the server\'s, e.g. 3074 or 3074, 30000-30070. 3074 is shared by Xbox games and other titles, so any of them can switch it on.'));
+		o.placeholder = '3074'; o.default = '3074';
+		o.depends('auto_distance', '1');
+		o.retain = true;
+
 		o = s.option(form.Value, 'auto_distance_wait', _('Auto Distance wait (s)'),
-			_('Idle time before it goes back to watch.'));
-		o.datatype = 'range(30,1800)'; o.default = '120';
+			_('Seconds without traffic on those ports before it goes back to watch.'));
+		o.datatype = 'range(30,1800)'; o.default = '60';
 		o.depends('auto_distance', '1');
 		o.retain = true;
 
