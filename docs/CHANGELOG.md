@@ -5,12 +5,17 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
+Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.3 · shaper 3.3.2.9**
 
 ## LuCI app 1.5.5.10
 
 - Fixed: the Pro theme's Settings → Mode had no Auto Distance switch, ports or wait (only the standard page had them). The Mode tab's summary reads "auto distance" when it is on.
 - Fixed: the Radius and Ping Catch settings Auto Distance uses were hidden while Block by is Ping; they now show when Auto Distance is on (both themes).
+
+## Shaper 3.3.2.9
+
+- Fixed: Auto Setup picked CAKE and cut the rates (1431 down, 1248 up on a line that carried 2290 and 2004) after a speed test whose queue checks never filled the upload rate. The queue check's own upload load (8 streams) carried only about 1.1 Gbit whatever queue it ran through, with the busiest core at 21-32% and nothing dropped, so CAKE, HFSC and HTB all looked equally short and CAKE won on `fit_cake_margin`. Two changes: the queue check runs its load unshaped first and doubles its streams (to 32) until it fills the rate; and a direction where every queue measured falls short with a core to spare and nothing dropped is taken as the load's fault, not a queue's: it neither picks the queue nor cuts the rate, and the page says so.
+- Added: `tools/test-fitq.sh` replays that run's queue-check results (and an earlier good one) through the queue choice; CI runs it.
 
 ## Shaper 3.3.2.8
 

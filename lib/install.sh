@@ -2535,6 +2535,22 @@ _as_ls_use() {
 ### line (PPPoE, VLAN) on the router's own traffic; forwarding's nft and NAT
 ### work is not in it.
 
+# The check's load, unshaped, with the streams it will use: under fit_min_pct
+# of the rate $2 (kbps) it is the load that falls short, not a queue, so the
+# streams double (to 32) until it fills it. A speed test whose reading came
+# from speedtest-go never tuned the built-in load: 8 streams of uploads read
+# 1.0-1.1 Gbit on a line that carried 1.9. Needs _mn. $1 = down | up.
+_as_fit_fill() {
+	while :; do
+		_as_dir "$1"
+		[ "$AS_KBPS" -ge 100 ] && ! _as_dead "$AS_FCNT" || return 0
+		[ $((AS_KBPS * 100)) -lt $(($2 * _mn)) ] || return 0
+		[ $((AS_STREAMS * 2)) -le 32 ] || return 0
+		AS_STREAMS=$((AS_STREAMS * 2))
+		msg "speed test: queue check - the ${1}load carried $(_as_mbit "$AS_KBPS") of $(_as_mbit "$2") Mbit with no queue: again with $AS_STREAMS streams"
+	done
+}
+
 # The check's path for direction $3 (down | up): queue $1 at $2 kbps
 # (shaped). down: on the IFB a start would use for AS_WAN, whatever
 # download_on says (the router's own download never leaves by the LAN
@@ -2620,6 +2636,8 @@ _as_fit() {
 	# a LibreSpeed server may refuse a large POST (HTTP 413). A part that gets
 	# nothing from LibreSpeed runs on the test server once instead (below).
 	[ "$_d" = down ] && _as_ls_use down "the queue check" "each queue loads the line again"
+	# The load must fill the rate before a queue is blamed for falling short.
+	_as_fit_fill "$_d" "$_kb"
 	for _q in cake hfsc htb; do
 		_r=""
 		if ! _as_kmod "sch_$_q"; then
@@ -2903,6 +2921,23 @@ _as_fit_mb() {
 	printf '%s Mbit\n' "$_t"
 }
 
+# Direction $1 (down | up): two queues or more were measured and every one
+# fell short with a core to spare (under fit_sirq_pct) and nothing dropped.
+# That is the check's load not filling the rate, not a limit of any queue:
+# the direction says nothing about them. Needs _th.
+_as_fit_load() {
+	local _p=fit _f _r _t _sq _dr _n=0
+	[ "$1" = up ] && _p=fitu
+	for _f in cake hfsc htb; do
+		_r=$(_as_kv "${_p}_$_f" "$AS_RUN")
+		case "$_r" in ''|missing) continue ;; fail,*) ;; *) return 1 ;; esac
+		_t=${_r#*,}; _t=${_t#*,}; _sq=${_t%%,*}; _t=${_t#*,}; _dr=${_t%%,*}
+		_isnum "$_sq" && _isnum "$_dr" && [ "$_sq" -lt "$_th" ] && [ "$_dr" -eq 0 ] || return 1
+		_n=$((_n + 1))
+	done
+	[ "$_n" -ge 2 ]
+}
+
 # What queue $1 holds in direction $2 (down | up) when $3 kbps is needed,
 # from the speed test's queue check, into _H (kbps, $3 at most); empty when
 # that direction was not measured. A pass holds the rate it ran at (a faster
@@ -2948,18 +2983,24 @@ _as_fit_held() {
 # while none measured holds it: _fstop, and the rating picks.
 _as_fitq() {
 	local _f _n _hd _hu _sc _best=-1 _bq="" _bn="" _bhd="" _bhu="" _csc="" _chd="" _chu=""
-	local _mg _th _mn _H _seen="" _unk="" _sum
+	local _mg _th _mn _H _seen="" _unk="" _sum _ld="" _lu=""
 	[ "$(_as_kv phase "$AS_RUN")" = "done" ] && _as_fresh || return 0
 	[ "$(_as_kv wan "$AS_RUN")" = "$AS_WAN" ] || return 0
 	_as_fit_th; _as_fit_mn
+	if [ "$1" -gt 0 ] && _as_fit_load down; then
+		_ld=1; _as_note "The download queue check never filled the rate with any queue (a core to spare, nothing dropped): its load fell short, so it is not used to pick a queue or cut the rate."
+	fi
+	if [ "$2" -gt 0 ] && _as_fit_load up; then
+		_lu=1; _as_note "The upload queue check never filled the rate with any queue (a core to spare, nothing dropped): its load fell short, so it is not used to pick a queue or cut the rate."
+	fi
 	_mg=$(_as_num fit_cake_margin 10)
 	[ "$_mg" -le 100 ] || _mg=10
 	for _f in cake hfsc htb; do
 		case "$_f" in cake) _n=CAKE ;; hfsc) _n=HFSC ;; *) _n=HTB ;; esac
 		[ "$(_as_kv "fit_$_f" "$AS_RUN")" = missing ] && continue
 		_hd=""; _hu=""
-		if [ "$1" -gt 0 ]; then _as_fit_held "$_f" down "$1"; _hd=$_H; fi
-		if [ "$2" -gt 0 ]; then _as_fit_held "$_f" up "$2"; _hu=$_H; fi
+		if [ "$1" -gt 0 ] && [ -z "$_ld" ]; then _as_fit_held "$_f" down "$1"; _hd=$_H; fi
+		if [ "$2" -gt 0 ] && [ -z "$_lu" ]; then _as_fit_held "$_f" up "$2"; _hu=$_H; fi
 		if [ -z "$_hd$_hu" ]; then [ -n "$_unk" ] || _unk=$_f; continue; fi
 		# Per cent of the rate needed, the worse direction.
 		_sc=100
