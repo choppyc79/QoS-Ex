@@ -98,9 +98,10 @@ by Ping and the limit at 0). It watches the UDP ports in **Auto Distance
 ports** (default `3074`), on either end of your console's flow. When they carry
 3 or more packets a second, the filter switches to **Distance**, so the first
 server is judged too; when they have been quiet for `auto_distance_wait`
-(default 60 s) it goes back to watch, even if another game is running. A
-server you are already playing on is never cut: it is blocked after the match
-if it is outside the radius. Picking a mode by hand on the Dashboard or Map
+(default 60 s) it goes back to watch, even if another game is running. The
+switch is graded at once, like the mode toggle: a server outside the radius is
+cut, also one you reached in the first seconds, or in a match already running
+when it switches. Picking a mode by hand on the Dashboard or Map
 wins until those ports go quiet. Needs a home location.
 
 Port 3074 is **not** unique to one game. It is Xbox Live's port, so any Xbox

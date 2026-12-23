@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
+Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.4 · shaper 3.3.2.8**
+
+## Ping Filter 2.2.0.4
+
+- Fixed: Auto Distance let the first server through when a game started. A server that reached game rate in the 2-3 s before the switch counted as being played, and the session guard kept it (to be blocked after the match). The switch to distance is now graded at once, as the manual mode toggle is, so that server is cut if it is outside the radius. The way back to watch is unchanged. A match already running when it switches (for example after a restart of the Ping Filter) is cut too if its server is outside the radius.
 
 ## Shaper 3.3.2.8
 

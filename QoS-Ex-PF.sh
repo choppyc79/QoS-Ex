@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.3"
+VERSION="2.2.0.4"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -5449,10 +5449,16 @@ _pf_auto_tick() {
 		return 1
 	fi
 	echo "$2" > "$m" 2>/dev/null
-	_pf_auto_apply "distance, game on the listed ports"
+	_pf_auto_apply "distance, game on the listed ports" now
 	return 0
 }
+# $2 = now: the switch to distance is graded like the manual toggle, at once
+# (PF_USER_NOW), so a server that reached game rate in the 2-3 s before the
+# switch is cut if outside the radius, not kept by the session guard. Going
+# back to watch only lets servers in, so it keeps the guard.
 _pf_auto_apply() {
+	local PF_USER_NOW=0
+	[ "$2" = now ] && PF_USER_NOW=1
 	pf_note "INFO" "ping filter: auto distance - $1"
 	pf_load_config 2>/dev/null
 	pf_table_install >/dev/null 2>&1
