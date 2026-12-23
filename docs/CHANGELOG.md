@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.9**
+Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.3 · shaper 3.3.2.9**
+
+## LuCI app 1.5.5.10
+
+- Fixed: the Pro theme's Settings → Mode had no Auto Distance switch, ports or wait (only the standard page had them). The Mode tab's summary reads "auto distance" when it is on.
+- Fixed: the Radius and Ping Catch settings Auto Distance uses were hidden while Block by is Ping; they now show when Auto Distance is on (both themes).
 
 ## Shaper 3.3.2.9
 

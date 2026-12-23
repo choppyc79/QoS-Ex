@@ -286,7 +286,7 @@ return view.extend({
 		o.retain = true;
 
 		o = s.option(form.Flag, 'auto_distance', _('Auto Distance'),
-			_('Watch only, and block by distance (your radius) while the ports below carry game traffic. Back to watch when they go quiet.'));
+			_('Watch only, and block by distance (the Radius and Ping Catch below) while the ports below carry game traffic. Back to watch when they go quiet.'));
 		o.default = '0'; o.rmempty = false;
 		o.depends({ block_mode: 'ping', threshold_ms: '0' });
 
@@ -306,12 +306,14 @@ return view.extend({
 			_('Servers inside it are allowed, those outside blocked.'));
 		o.datatype = 'range(50,20000)'; o.default = '1000'; o.rmempty = false;
 		o.depends('block_mode', 'distance');
+		o.depends('auto_distance', '1');
 		o.retain = true;
 
 		o = s.option(form.Value, 'ping_catch_ms', _('Ping Catch (ms)'),
 			_('Outside your radius, let in servers at or under this. 0 = off'));
 		o.datatype = 'range(0,250)'; o.default = '0';
 		o.depends('block_mode', 'distance');
+		o.depends('auto_distance', '1');
 		o.retain = true;
 
 		o = s.option(form.DynamicList, 'allow_country', _('Only these countries'),
