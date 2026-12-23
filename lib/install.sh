@@ -2265,14 +2265,16 @@ _as_sgo_on() { [ "$(_as_num speedtest_go 0)" = 1 ] && command -v speedtest-go >/
 # busiest core and the packet drops over the whole run (its set-up counts: a
 # fast run reads a little lower than the built-in test's own window). False
 # with no usable reading: no WAN address, a run over 120 s, no number, or one
-# above the WAN port's speed. The loaded ping and the spread are left empty.
+# above the WAN port's speed. The spread is left empty.
 _as_sgo() {
-	local _src _f="$AS_TMP/sgo" _k _x _v _i=0 _c _t
+	local _src _f="$AS_TMP/sgo" _k _x _v _i=0 _c _t _ctr _a _b _pp=""
 	_src=$(ip -4 -o addr show dev "$AS_WAN" 2>/dev/null | awk '{ sub(/\/.*/, "", $4); if ($4 != "") { print $4; exit } }')
 	[ -n "$_src" ] || return 1
 	if [ "$1" = down ]; then _x=--no-upload; _k=dl_speed; else _x=--no-download; _k=ul_speed; fi
 	_t=$AS_STREAMS; [ "$_t" -gt 8 ] && _t=8
-	rm -f "$_f" "$AS_TMP/stop"
+	rm -f "$_f" "$AS_TMP/stop" "$AS_TMP/ping"
+	if [ "$1" = down ]; then _ctr="/sys/class/net/$AS_WAN/statistics/rx_bytes"; else _ctr="/sys/class/net/$AS_WAN/statistics/tx_bytes"; fi
+	{ read -r _a < "$_ctr"; } 2>/dev/null; _a=${_a:-0}
 	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu0"
 	cat /proc/net/softnet_stat > "$AS_TMP/sn0" 2>/dev/null
 	speedtest-go --json "$_x" --source "$_src" -t "$_t" > "$_f" 2>/dev/null 6>&- </dev/null &
@@ -2280,9 +2282,23 @@ _as_sgo() {
 	while [ "$_i" -lt 120 ] && kill -0 "$AS_PIDS" 2>/dev/null; do
 		sleep 1
 		_i=$((_i + 1))
+		# Its set-up (server list, its own pings) carries almost nothing: the
+		# loaded ping starts when the direction carries 20 Mbit/s, and runs
+		# to the end (SIGINT: ping prints its summary).
+		{ read -r _b < "$_ctr"; } 2>/dev/null; _b=${_b:-$_a}
+		if [ -z "$_pp" ] && [ "$(_as_kbps "$_a" "$_b" 100)" -ge 20000 ]; then
+			ping -q -c 100 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1 6>&- &
+			_pp=$!; AS_PP=$_pp
+		fi
+		_a=$_b
 		AS_PROG=$((_i * 100 / 120))
 		_as_save
 	done
+	if [ -n "$_pp" ]; then
+		kill -INT "$_pp" 2>/dev/null
+		wait "$_pp" 2>/dev/null
+	fi
+	AS_PP=""
 	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu1"
 	cat /proc/net/softnet_stat > "$AS_TMP/sn1" 2>/dev/null
 	# shellcheck disable=SC2086  # a PID
@@ -2296,7 +2312,8 @@ _as_sgo() {
 	AS_CPU=${_c%% *}; _c=${_c#* }; AS_SIRQ=${_c% *}; AS_SQMAX=${_c#* }
 	AS_DROP=$(($(_as_drops "$AS_TMP/sn1") - $(_as_drops "$AS_TMP/sn0")))
 	[ "$AS_DROP" -ge 0 ] || AS_DROP=0
-	AS_PING=""; AS_LAT=""; AS_VAR=""; AS_FAIL=""; AS_FCNT=0; AS_NOW=0
+	AS_PING=""; [ -z "$_pp" ] || AS_PING=$(_as_ping "$AS_TMP/ping")
+	AS_LAT=""; AS_VAR=""; AS_FAIL=""; AS_FCNT=0; AS_NOW=0
 	return 0
 }
 

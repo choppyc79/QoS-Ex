@@ -9,7 +9,7 @@ Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.7**
 
 ## Shaper 3.3.2.7
 
-- Added: an optional speed test engine. With `autosetup.speedtest_go` set to `1` and the `speedtest-go` and `jsonfilter` packages installed, Auto Setup's main download and upload readings come from speedtest-go, and the queue checks load the line from LibreSpeed instead of Cloudflare (whose HTTP 429 cut a queue check short). Off by default; only the two speed fields of its result are read and the rest (IP, place) is deleted unread. A run with no usable reading falls back to the built-in test.
+- Added: an optional speed test engine (with its own loaded ping, so the bufferbloat grade stays). With `autosetup.speedtest_go` set to `1` and the `speedtest-go` and `jsonfilter` packages installed, Auto Setup's main download and upload readings come from speedtest-go, and the queue checks load the line from LibreSpeed instead of Cloudflare (whose HTTP 429 cut a queue check short). Off by default; only the two speed fields of its result are read and the rest (IP, place) is deleted unread. A run with no usable reading falls back to the built-in test.
 
 ## Shaper 3.3.2.6
 
