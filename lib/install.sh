@@ -208,7 +208,7 @@ config autosetup 'autosetup'
 	option headroom_mobile '80'
 	option fallback '1'
 	option fallback_list 'https://librespeed.org/backend-servers/servers.php'
-	option speedtest_go '0'
+	option speedtest_go '1'
 	option rules_low 'simple'
 	option rules_mid 'adaptive'
 	option rules_high 'adaptive'
@@ -275,7 +275,8 @@ uci_migrate() {
 	# later stays.
 	for _o in pingfilter.max_servers:200:250:3160 \
 		pingfilter.persist_interval:900:3600:3160 advanced.tcp_new_cap_mbit:250:80:3160 \
-		autosetup.rules_low:adaptive:simple:3195 autosetup.rules_mid:simple:adaptive:3195; do
+		autosetup.rules_low:adaptive:simple:3195 autosetup.rules_mid:simple:adaptive:3195 \
+		autosetup.speedtest_go:0:1:3328; do
 		_isnum "$_v" && [ "$_v" -lt "${_o##*:}" ] || continue
 		_mv=${_o#*:}; _mv=${_mv%:*}
 		[ "$(uci -q get "$UCI_CFG.${_o%%:*}")" = "${_mv%:*}" ] || continue
@@ -2254,13 +2255,13 @@ _as_unbind() {
 	AS_BOUND=""
 }
 
-### speedtest-go (optional): the main reading of a direction from speedtest.net's
-### servers when the package is installed and autosetup.speedtest_go is 1
-### (off by default: speedtest.net's terms for unofficial clients are not
-### settled). Its JSON holds the user's IP and place, so only the two speed
+### speedtest-go: the main reading of a direction from speedtest.net's
+### servers when the package is installed (autosetup.speedtest_go 0 turns it
+### off; on by default, though speedtest.net's terms for unofficial clients
+### are not settled). Its JSON holds the user's IP and place, so only the two speed
 ### fields are read, the file is deleted at once, and nothing of it is logged.
 
-_as_sgo_on() { [ "$(_as_num speedtest_go 0)" = 1 ] && command -v speedtest-go >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; }
+_as_sgo_on() { [ "$(_as_num speedtest_go 1)" = 1 ] && command -v speedtest-go >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; }
 
 # One direction ($1 = down | up): AS_KBPS from dl_speed / ul_speed (bytes a
 # second in its JSON, so kbit/s = x * 8 / 1000; 0 and -1 are no result), the
@@ -2367,9 +2368,6 @@ _as_half() {
 	if _as_sgo_on; then
 		if _as_sgo "$1"; then
 			_as_take "$1" speedtest-go
-			# The queue check loads the line again, several times: not from
-			# a server that limits repeats (Cloudflare's 429).
-			_as_ls_use "$1" "the queue check" "speedtest-go measured the ${1}load" || :
 			return 0
 		fi
 		msg "speed test: speedtest-go gave no usable ${1}load reading: the built-in test"
@@ -2616,6 +2614,12 @@ _as_fit() {
 	if [ "$_d" = up ]; then AS_FUR=$_kb; AS_PHASE=fitu; else AS_FR=$_kb; AS_PHASE=fit; fi
 	# Half the test's time a queue (5 s at least), after the 2 s warm-up.
 	AS_SECS=$(((_s + 1) / 2)); [ "$AS_SECS" -lt 5 ] && AS_SECS=5
+	# Each queue loads the line again, three times a direction. The
+	# download from LibreSpeed from the first, not the test server (Cloudflare
+	# answers the repeats with HTTP 429). The upload stays on the test server:
+	# a LibreSpeed server may refuse a large POST (HTTP 413). A part that gets
+	# nothing from LibreSpeed runs on the test server once instead (below).
+	[ "$_d" = down ] && _as_ls_use down "the queue check" "each queue loads the line again"
 	for _q in cake hfsc htb; do
 		_r=""
 		if ! _as_kmod "sch_$_q"; then
@@ -2644,9 +2648,16 @@ _as_fit() {
 				else
 					msg "speed test: queue check - $_q $_r: $(_as_mbit "$AS_KBPS") of $(_as_mbit "$_kb") Mbit ($((AS_KBPS * 100 / _kb))%), busiest core ${AS_SQMAX}% packet work, $AS_DROP dropped, ping ${AS_PING:-?} ms"
 				fi
-				if [ "$_r" = nodata ] && [ -z "$_t" ] &&
-					_as_ls_use "$_d" "the queue check" "$_y"; then
-					_t=1; continue
+				if [ "$_r" = nodata ] && [ -z "$_t" ]; then
+					_t=1
+					if _as_ls_use "$_d" "the queue check" "$_y"; then
+						continue
+					elif [ "$_d" = up ] && [ -n "$AS_LSUL" ] && [ "$AS_ULU" = "$AS_LSUL" ] ||
+					     [ "$_d" = down ] && [ -n "$AS_LSDL" ] && [ "$AS_DLU" = "$AS_LSDL" ]; then
+						if [ "$_d" = up ]; then AS_ULU="$AS_URL/__up"; else AS_DLU="$AS_URL/__down?bytes=90000000"; fi
+						msg "speed test: queue check - ${_d}load from $AS_SRVH again: LibreSpeed gave nothing${AS_FAIL:+ ($AS_FAIL)}"
+						continue
+					fi
 				fi
 				break
 			done
