@@ -5,11 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.7**
+Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.8**
+
+## Shaper 3.3.2.8
+
+- Changed: speedtest-go is on by default: Auto Setup uses it for the main download and upload readings whenever it is installed, with no setting to turn on (`autosetup.speedtest_go 0` turns it off). A router without it, or a run it cannot read, uses the built-in test as before. An update from an older shaper moves a saved `speedtest_go 0` to `1` once. speedtest.net's terms for unofficial clients are not confirmed.
+- Changed: the download queue checks (CAKE, HFSC, HTB) load the line from LibreSpeed from the first, not Cloudflare, which answered the repeats with HTTP 429. The upload queue checks stay on the test server (a LibreSpeed server can refuse a large upload: HTTP 413). A check that gets nothing from LibreSpeed runs from the test server once instead.
 
 ## Installer
 
-- Changed: the installer also tries to add `speedtest-go` and `jsonfilter` (Auto Setup's optional speed test engine, off until `autosetup.speedtest_go` is `1`) when 16 MB of the writable flash is free. They are not dependencies of `qos-ex`: speedtest-go is built only for some targets, and a router whose feed lacks it must still install. A miss is only noted, and Auto Setup uses its built-in test.
+- Changed: the installer also tries to add `speedtest-go` and `jsonfilter` (Auto Setup's speed test engine, on by default) when 16 MB of the writable flash is free. They are not dependencies of `qos-ex`: speedtest-go is built only for some targets, and a router whose feed lacks it must still install. A miss is only noted, and Auto Setup uses its built-in test.
 
 ## Shaper 3.3.2.7
 
