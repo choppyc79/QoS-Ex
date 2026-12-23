@@ -329,6 +329,23 @@ return view.extend({
 		o.depends('block_mode', 'ping');
 		o.retain = true;
 
+		o = s.option(form.Flag, 'auto_distance', _('Auto Distance'),
+			_('Watch only, and block by distance (your radius) while the ports below carry game traffic. Back to watch when they go quiet.'));
+		o.default = '0'; o.rmempty = false;
+		o.depends({ block_mode: 'ping', threshold_ms: '0' });
+
+		o = s.option(form.Value, 'auto_distance_ports', _('Auto Distance ports'),
+			_('UDP ports or ranges, the console\'s own or the server\'s, e.g. 3074 or 3074, 30000-30070. 3074 is shared by Xbox games and other titles, so any of them can switch it on.'));
+		o.placeholder = '3074'; o.default = '3074';
+		o.depends('auto_distance', '1');
+		o.retain = true;
+
+		o = s.option(form.Value, 'auto_distance_wait', _('Auto Distance wait (s)'),
+			_('Seconds without traffic on those ports before it goes back to watch.'));
+		o.datatype = 'range(30,1800)'; o.default = '60';
+		o.depends('auto_distance', '1');
+		o.retain = true;
+
 		o = s.option(form.Value, 'home_radius_km', _('Radius (km)'),
 			_('Servers inside it are allowed, those outside blocked.'));
 		o.datatype = 'range(50,20000)'; o.default = '1000'; o.rmempty = false;
@@ -455,7 +472,7 @@ return view.extend({
 					[ 'mode', _('Mode'), function() {
 						var bm = String(g('block_mode') || 'ping'), th = parseInt(g('threshold_ms'), 10) || 0, pc = parseInt(g('ping_catch_ms'), 10) || 0;
 						return [ bm === 'distance' ? (parseInt(g('home_radius_km'), 10) || 1000) + ' km' : (th > 0 ? th + ' ms' : _('Watch only')),
-							(bm === 'distance' ? _('Distance') : (th > 0 ? _('Ping') : '')) + (pc > 0 ? (bm === 'distance' || th > 0 ? ', ' : '') + _('catch') + ' ' + pc + ' ms' : '') ]; } ],
+							(bm === 'distance' ? _('Distance') : (th > 0 ? _('Ping') : (g('auto_distance') === '1' ? _('auto distance') : ''))) + (pc > 0 ? (bm === 'distance' || th > 0 ? ', ' : '') + _('catch') + ' ' + pc + ' ms' : '') ]; } ],
 					[ 'home', _('Home'), function() { return [ (pos('home_lat') || pos('home_lon')) ? _('Set') : _('Not set'), '' ]; } ],
 					[ 'tools', _('Tools'), function() { return [ _('Actions'), _('restart, clear, scan') ]; } ]
 				], function(k) {

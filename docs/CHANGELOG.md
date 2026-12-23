@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
+Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
+
+## LuCI app 1.5.5.10
+
+- Fixed: the Pro theme's Settings → Mode had no Auto Distance switch, ports or wait (only the standard page had them). The Mode tab's summary reads "auto distance" when it is on.
 
 ## Shaper 3.3.2.8
 
