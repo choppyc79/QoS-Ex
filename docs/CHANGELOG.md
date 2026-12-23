@@ -10,7 +10,7 @@ Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.8**
 ## Shaper 3.3.2.8
 
 - Changed: speedtest-go is on by default: Auto Setup uses it for the main download and upload readings whenever it is installed, with no setting to turn on (`autosetup.speedtest_go 0` turns it off). A router without it, or a run it cannot read, uses the built-in test as before. An update from an older shaper moves a saved `speedtest_go 0` to `1` once. speedtest.net's terms for unofficial clients are not confirmed.
-- Changed: the queue checks (CAKE, HFSC, HTB, each direction) load the line from LibreSpeed from the first, not Cloudflare, which answered the repeats with HTTP 429. If LibreSpeed gives nothing, the check runs from the test server once instead.
+- Changed: the download queue checks (CAKE, HFSC, HTB) load the line from LibreSpeed from the first, not Cloudflare, which answered the repeats with HTTP 429. The upload queue checks stay on the test server (a LibreSpeed server can refuse a large upload: HTTP 413). A check that gets nothing from LibreSpeed runs from the test server once instead.
 
 ## Installer
 

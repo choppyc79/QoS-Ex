@@ -2366,9 +2366,6 @@ _as_half() {
 	if _as_sgo_on; then
 		if _as_sgo "$1"; then
 			_as_take "$1" speedtest-go
-			# The queue check loads the line again, several times: not from
-			# a server that limits repeats (Cloudflare's 429).
-			_as_ls_use "$1" "the queue check" "speedtest-go measured the ${1}load" || :
 			return 0
 		fi
 		msg "speed test: speedtest-go gave no usable ${1}load reading: the built-in test"
@@ -2588,7 +2585,7 @@ _as_fit_clear() {
 # no core busy: nothing was measured. All three queues run; nodata and a
 # queue that could not be built end it (no more requests to the server).
 _as_fit() {
-	local _d=${1:-down} _q _r _s="$AS_SECS" _hr _kb _th _t _y _mn _ln _fc _pre
+	local _d=${1:-down} _q _r _s="$AS_SECS" _hr _kb _th _t _y _mn _ln _fc
 	if [ "$_d" = up ]; then AS_FUCAKE=""; AS_FUHFSC=""; AS_FUHTB=""; AS_FUR=""; _ln=${AS_UP:-0}; _fc=$AS_FCU
 	else AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FR=""; _ln=${AS_DN:-0}; _fc=$AS_FCD; fi
 	AS_FN=""
@@ -2615,12 +2612,12 @@ _as_fit() {
 	if [ "$_d" = up ]; then AS_FUR=$_kb; AS_PHASE=fitu; else AS_FR=$_kb; AS_PHASE=fit; fi
 	# Half the test's time a queue (5 s at least), after the 2 s warm-up.
 	AS_SECS=$(((_s + 1) / 2)); [ "$AS_SECS" -lt 5 ] && AS_SECS=5
-	# Each queue loads the line again, three times a direction: from
-	# LibreSpeed from the first, not the test server (Cloudflare answers
-	# repeats with HTTP 429). A server that gives nothing: the test server
-	# once instead.
-	_pre=""
-	_as_ls_use "$_d" "the queue check" "each queue loads the line again" && _pre=1
+	# Each queue loads the line again, three times a direction. The
+	# download from LibreSpeed from the first, not the test server (Cloudflare
+	# answers the repeats with HTTP 429). The upload stays on the test server:
+	# a LibreSpeed server may refuse a large POST (HTTP 413). A part that gets
+	# nothing from LibreSpeed runs on the test server once instead (below).
+	[ "$_d" = down ] && _as_ls_use down "the queue check" "each queue loads the line again"
 	for _q in cake hfsc htb; do
 		_r=""
 		if ! _as_kmod "sch_$_q"; then
@@ -2650,12 +2647,13 @@ _as_fit() {
 					msg "speed test: queue check - $_q $_r: $(_as_mbit "$AS_KBPS") of $(_as_mbit "$_kb") Mbit ($((AS_KBPS * 100 / _kb))%), busiest core ${AS_SQMAX}% packet work, $AS_DROP dropped, ping ${AS_PING:-?} ms"
 				fi
 				if [ "$_r" = nodata ] && [ -z "$_t" ]; then
+					_t=1
 					if _as_ls_use "$_d" "the queue check" "$_y"; then
-						_t=1; continue
-					elif [ -n "$_pre" ]; then
-						_pre=""; _t=1
+						continue
+					elif [ "$_d" = up ] && [ -n "$AS_LSUL" ] && [ "$AS_ULU" = "$AS_LSUL" ] ||
+					     [ "$_d" = down ] && [ -n "$AS_LSDL" ] && [ "$AS_DLU" = "$AS_LSDL" ]; then
 						if [ "$_d" = up ]; then AS_ULU="$AS_URL/__up"; else AS_DLU="$AS_URL/__down?bytes=90000000"; fi
-						msg "speed test: queue check - ${_d}load from $AS_SRVH again: LibreSpeed gave nothing"
+						msg "speed test: queue check - ${_d}load from $AS_SRVH again: LibreSpeed gave nothing${AS_FAIL:+ ($AS_FAIL)}"
 						continue
 					fi
 				fi
