@@ -567,6 +567,20 @@ main() {
 		_pm_run "tcpdump-mini added (the Ping Filter's jitter readings)" "$ADD" tcpdump-mini ||
 			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
 	fi
+	# speedtest-go (with jsonfilter) is Auto Setup's optional speed test
+	# engine, off until autosetup.speedtest_go is 1. Not a dependency of the
+	# package: it is built only for some targets, and a router without it in
+	# its feed must still install. Tried once, quietly, when 16 MB of the
+	# writable flash is free; a miss is only noted, and Auto Setup uses its
+	# built-in test.
+	if ! command -v speedtest-go >/dev/null 2>&1 &&
+	   [ "$(df -k /overlay 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')" -ge 16384 ] 2>/dev/null; then
+		if $_ss "$PM" "$ADD" speedtest-go jsonfilter > "$TMP/.sgo" 2>&1 </dev/null 8>&-; then
+			_ok "speedtest-go added (Auto Setup's optional speed test engine)"
+		else
+			_info "speedtest-go is not in this feed or did not install: Auto Setup uses its built-in speed test"
+		fi
+	fi
 	_keep_self
 	_check_script
 	_pvs; _mods
