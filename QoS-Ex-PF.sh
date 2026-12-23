@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.2"
+VERSION="2.2.0.3"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -57,6 +57,7 @@ PF_CT_PROC="${PF_CT_PROC:-/proc/net/nf_conntrack}"
 PF_CT_ACCT="${PF_CT_ACCT:-/proc/sys/net/netfilter/nf_conntrack_acct}"
 PF_CT_TOT="$PF_RUN_DIR/.ct.tot"
 PF_CT_DST="$PF_RUN_DIR/.ct.dst"
+PF_CT_LST="$PF_RUN_DIR/.ct.lst"
 
 _logline() {
 	local _n _t
@@ -324,7 +325,7 @@ _pf_hosts_only() {
 PF_GEOIP_DEFAULT="http://ip-api.com/json"
 
 pf_load_config() {
-	local _e _m _i
+	local _e _m _i _ap
 	# A re-read in the same shell (the daemon): uci_load resets the list
 	# variables only, so an option deleted since the last read would keep
 	# its old value. Forget the last read first. Unreadable just now: keep
@@ -414,6 +415,25 @@ pf_load_config() {
 	# switch; the other mode's is zeroed here, in memory: the one gate every
 	# reader inherits.
 	_pf_num PF_PING_CATCH       ping_catch_ms      0   0   250
+	# Auto Distance: from watch (ping, no limit) the daemon runs distance
+	# while the listed ports carry traffic (_pf_auto_tick keeps .autodist).
+	# In memory only: UCI keeps the mode the user set, so a reload or a
+	# reboot never leaves distance behind.
+	config_get PF_AUTO_DIST        pingfilter auto_distance    "0"
+	[ "$PF_AUTO_DIST" = 1 ] || PF_AUTO_DIST=0
+	_pf_num PF_AUTO_DIST_WAIT   auto_distance_wait 60   30 1800
+	# The ports that mean "the game": UDP ports of the console's flow, its own
+	# or the server's. Unset or empty = 3074. (The ignore ports are read below
+	# and take the same parser.)
+	config_get _ap pingfilter auto_distance_ports "3074"
+	_pf_ports_norm "${_ap:-3074}"
+	PF_AUTO_PORTS_AWK=$PF_IGNORE_AWK
+	[ -n "$PF_AUTO_PORTS_AWK" ] || PF_AUTO_PORTS_AWK="3074-3074"
+	PF_AUTO_ON=0
+	if [ "$PF_AUTO_DIST" = 1 ] && [ "$PF_BLOCK_MODE" = "ping" ] && [ "${PF_THRESHOLD_MS:-0}" = 0 ] \
+	   && [ -f "$PF_RUN_DIR/.autodist" ]; then
+		PF_BLOCK_MODE=distance; PF_AUTO_ON=1
+	fi
 	if [ "$PF_BLOCK_MODE" = "distance" ]; then PF_THRESHOLD_MS=0; else PF_PING_CATCH=0; fi
 	# Try first (pingfilter.trying 1, pf_try): the mode is graded as usual,
 	# but nothing it decides is blocked; only Always block still blocks.
@@ -486,6 +506,7 @@ pf_load_config() {
 	PF_GEO_RETRY=60           # s before a failed location lookup is retried
 	PF_MATCH_END_WAIT=30      # s after a match before a put-off block lands
 	PF_PRESENCE_PPS=1         # game UDP rate that is matchmaking
+	PF_AUTO_PPS=3             # packets/s on the listed ports that mean the game (Auto Distance)
 	PF_CONN_MIN_PPS=$((PF_ACTIVE_PPS / 2))   # the server being played
 	PF_SET_TIMEOUT=43200      # s a block or an estimate allow lasts unseen
 	PF_PREFIX_TTL=2592000     # s a measured /24 lends its ping
@@ -3171,21 +3192,24 @@ _pf_ct_snap() {
 	for _g in $GAMING_IP4 $GAMING_IP6; do set -- "$@" -e "src=$_g "; done
 	[ $# -gt 0 ] || return 0
 	{ read -r _a < "$PF_CT_ACCT"; } 2>/dev/null
-	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" '
+	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" -v alp="$PF_AUTO_PORTS_AWK" -v lst="$PF_CT_LST.$$" '
 	BEGIN { n = split(gips, A, /[ \t]+/); for (i = 1; i <= n; i++) if (A[i] != "") G[A[i]] = 1
+		na = split(alp, AP, " "); for (i = 1; i <= na; i++) { split(AP[i], q, "-"); AL[i] = q[1] + 0; AH[i] = q[2] + 0 }
 		ni = split(ign, R, " "); for (i = 1; i <= ni; i++) { split(R[i], q, "-"); IL[i] = q[1] + 0; IH[i] = q[2] + 0 } }
+	function listed(p,    i) { for (i = 1; i <= na; i++) if (p >= AL[i] && p <= AH[i]) return 1; return 0 }
 	function game(p, a,    i) {
 		if (!is_udp || p < minport) return 0
 		for (i = 1; i <= ni; i++) if (p >= IL[i] && p <= IH[i]) return 0
 		return a !~ /^(0\.|10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|2(2[4-9]|[3-5][0-9])\.|f[c-f])/
 	}
 	{
-		src = ""; dst = ""; rsrc = ""; dport = -1; np = 0; nb = 0; p1 = 0; p2 = 0; b1 = 0; b2 = 0; is_udp = 0
+		src = ""; dst = ""; rsrc = ""; sport = -1; dport = -1; np = 0; nb = 0; p1 = 0; p2 = 0; b1 = 0; b2 = 0; is_udp = 0
 		for (i = 1; i <= NF; i++) {
 			if ($i == "udp") is_udp = 1
 			else if (src == "" && substr($i, 1, 4) == "src=") src = substr($i, 5)
 			else if (rsrc == "" && substr($i, 1, 4) == "src=") rsrc = substr($i, 5)
 			else if (dst == "" && substr($i, 1, 4) == "dst=") dst = substr($i, 5)
+			else if (sport < 0 && substr($i, 1, 6) == "sport=") sport = substr($i, 7) + 0
 			else if (dport < 0 && substr($i, 1, 6) == "dport=") dport = substr($i, 7) + 0
 			else if (substr($i, 1, 8) == "packets=") { np++; if (np == 1) p1 = substr($i, 9) + 0; else if (np == 2) p2 = substr($i, 9) + 0 }
 			else if (substr($i, 1, 6) == "bytes=") { nb++; if (nb == 1) b1 = substr($i, 7) + 0; else if (nb == 2) b2 = substr($i, 7) + 0 }
@@ -3197,12 +3221,14 @@ _pf_ct_snap() {
 		}
 		all += p1 + p2
 		if (is_udp && dport >= minport) udp += p1 + p2
+		if (is_udp && (listed(sport) || listed(dport))) lp += p1 + p2
 		# %.0f: BusyBox awk casts %d to a 32-bit int, so a flow past 2 GiB
 		# printed a frozen negative byte count.
 		if (dst != "") printf "%s\t%s\t%.0f\t%.0f\t%d\n", dst, src, (np >= 2 ? p2 : p1), b2, game(dport, dst)
 	}
-	END { if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot }
+	END { if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot; printf "%.0f\n", lp + 0 > lst }
 	' > "$PF_CT_DST.$$" 2>/dev/null || return 0
+	mv "$PF_CT_LST.$$" "$PF_CT_LST" 2>/dev/null
 	mv "$PF_CT_DST.$$" "$PF_CT_DST" 2>/dev/null && mv "$PF_CT_TOT.$$" "$PF_CT_TOT" 2>/dev/null && PF_CT_FRESH=1
 	return 0
 }
@@ -5367,6 +5393,72 @@ pf_activity_state() {
 	if pf_gaming_presence 2>/dev/null; then echo "matchmaking"; else echo "idle"; fi
 }
 
+# Auto Distance (pingfilter.auto_distance): watch (ping, limit 0) becomes
+# distance while a gaming device's UDP flows use the listed ports (see
+# _pf_auto_listed; a flow's first packets switch it, so the first server is
+# judged, not one found mid-match), and goes back after auto_distance_wait s
+# without them. The marker $PF_RUN_DIR/.autodist
+# holds the last busy time; pf_load_config reads it, so a reload keeps the mode.
+# The re-grade is the daemon's own, without PF_USER_NOW: a server in session
+# is kept and blocked after the match (the session guard). A mode picked by
+# hand (pf_set_mode) leaves .autohold: no new switch until the next idle.
+# The game is the listed UDP ports (auto_distance_ports, the console's own port
+# or the server's), by their own packet RATE: a flow parked in conntrack, or
+# a game on other ports, is idle here, so a switch of game ends the stay in
+# distance after the wait without the device going idle. Idle chatter on a
+# shared port (3074 is Xbox Live's) must stay under PF_AUTO_PPS to be ignored.
+# $1 = now; 0 = the mode changed.
+_pf_auto_listed() {
+	local f="$PF_RUN_DIR/.autoctr" c="" pt=0 pc=0 r=idle
+	[ "${PF_CT_FRESH:-0}" = 1 ] && read -r c < "$PF_CT_LST" 2>/dev/null
+	case "$c" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null; echo idle; return ;; esac
+	[ -f "$f" ] && read -r pt pc < "$f" 2>/dev/null
+	case "$pt" in ''|*[!0-9]*) pt=0 ;; esac
+	case "$pc" in ''|*[!0-9]*) pc=0 ;; esac
+	printf '%s %s\n' "$1" "$c" > "$f" 2>/dev/null
+	# A sample older than 10 s is a new baseline, not a rate.
+	[ "$pt" -gt 0 ] && [ $(($1 - pt)) -gt 0 ] && [ $(($1 - pt)) -le 10 ] && [ "$c" -ge "$pc" ] \
+	   && [ $(( (c - pc) / ($1 - pt) )) -ge "${PF_AUTO_PPS:-3}" ] && r=active
+	echo "$r"
+}
+_pf_auto_tick() {
+	local m="$PF_RUN_DIR/.autodist" h="$PF_RUN_DIR/.autohold" cur=0 last="" st
+	[ -f "$m" ] && cur=1
+	st=$(_pf_auto_listed "$2")
+	if [ "${PF_AUTO_DIST:-0}" != 1 ] \
+	   || { [ "$PF_AUTO_ON" != 1 ] && { [ "$PF_BLOCK_MODE" != "ping" ] || [ "${PF_THRESHOLD_MS:-0}" != 0 ]; }; }; then
+		# Off, or the mode is no longer watch: a stale marker goes.
+		[ "$cur" = 1 ] || return 1
+		rm -f "$m" "$h" 2>/dev/null
+		_pf_auto_apply "off"
+		return 0
+	fi
+	if [ "$st" = idle ]; then
+		rm -f "$h" 2>/dev/null
+		[ "$cur" = 1 ] || return 1
+		read -r last < "$m" 2>/dev/null
+		case "$last" in ''|*[!0-9]*) last=0 ;; esac
+		[ $(($2 - last)) -ge "${PF_AUTO_DIST_WAIT:-60}" ] || return 1
+		rm -f "$m" 2>/dev/null
+		_pf_auto_apply "back to watch, no game on the listed ports for ${PF_AUTO_DIST_WAIT:-60}s"
+		return 0
+	fi
+	[ -f "$h" ] && return 1
+	if [ "$cur" = 1 ]; then
+		echo "$2" > "$m" 2>/dev/null
+		return 1
+	fi
+	echo "$2" > "$m" 2>/dev/null
+	_pf_auto_apply "distance, game on the listed ports"
+	return 0
+}
+_pf_auto_apply() {
+	pf_note "INFO" "ping filter: auto distance - $1"
+	pf_load_config 2>/dev/null
+	pf_table_install >/dev/null 2>&1
+	pf_reclassify
+}
+
 # TERM / INT / HUP handler for both daemon entry points. Workers forked with
 # ( ... ) & do not get the trap (a subshell resets caught signals): take them
 # and their ping / tcpdump children down first, or they orphan.
@@ -5472,6 +5564,11 @@ pf_daemon_loop() {
 		_pf_ct_snap
 		_pf_sess_tick "$now"
 		state=$(pf_activity_tick)
+		if _pf_auto_tick "$state" "$now"; then
+			# The table is already rebuilt: note its signature as the config check does.
+			_t=0; _pf_hold_on && _t="$_HOLD$PF_FIRST_PKTS"
+			_tb="$_t|$PF_IGNORE_NFT|$PF_WL_NETS|$PF_BL_NETS|${GAMING_IP6:+6}"
+		fi
 		_pf_stuck_tick "$state" "$now"
 		pf_scan_once
 		# Blocks put off while a server was played land once its session is
@@ -5959,6 +6056,8 @@ pf_set_mode() {
 	# A pick of a mode ends a try (Try first), unless pf_try is the caller.
 	# Flash wear: a commit only when something changed.
 	local c=0
+	# The hand wins over Auto Distance until the game is over.
+	[ -f "$PF_RUN_DIR/.autodist" ] && { rm -f "$PF_RUN_DIR/.autodist"; : > "$PF_RUN_DIR/.autohold"; }
 	_pf_try_drop && c=1
 	[ "$(uci -q get $UCI_CFG.pingfilter.block_mode)" = "$mode" ] || { uci set $UCI_CFG.pingfilter.block_mode="$mode"; c=1; }
 	[ "$c" = 1 ] && uci commit $UCI_CFG
@@ -6496,6 +6595,9 @@ pf_status() {
 	echo "set_timeout=$PF_SET_TIMEOUT"
 	echo "row_ttl=$PF_ROW_TTL"
 	echo "block_mode=${PF_BLOCK_MODE:-ping}"
+	echo "auto_distance=${PF_AUTO_DIST:-0}"
+	echo "auto_distance_on=${PF_AUTO_ON:-0}"
+	echo "auto_distance_ports=${PF_AUTO_PORTS_AWK:-}"
 	echo "area_min=${PF_AREA_MIN:-0}"
 	echo "match_end_wait=${PF_MATCH_END_WAIT:-30}"
 	echo "hold_active=$(_pf_hold_on && echo 1 || echo 0)"

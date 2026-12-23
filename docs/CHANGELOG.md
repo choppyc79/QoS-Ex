@@ -5,12 +5,20 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.8**
+Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
 
 ## Shaper 3.3.2.8
 
 - Changed: speedtest-go is on by default: Auto Setup uses it for the main download and upload readings whenever it is installed, with no setting to turn on (`autosetup.speedtest_go 0` turns it off). A router without it, or a run it cannot read, uses the built-in test as before. An update from an older shaper moves a saved `speedtest_go 0` to `1` once. speedtest.net's terms for unofficial clients are not confirmed.
 - Changed: the download queue checks (CAKE, HFSC, HTB) load the line from LibreSpeed from the first, not Cloudflare, which answered the repeats with HTTP 429. The upload queue checks stay on the test server (a LibreSpeed server can refuse a large upload: HTTP 413). A check that gets nothing from LibreSpeed runs from the test server once instead.
+
+## Ping Filter 2.2.0.3
+
+- Added: **Auto Distance** (`pingfilter.auto_distance`, off by default). From watch only (Block by Ping, limit 0), traffic of 3 or more packets a second on the listed UDP ports (`auto_distance_ports`, default 3074, on either end of the console's flow) switches the filter to distance, and it goes back to watch after `auto_distance_wait` s without it (default 60), even if another game is running. The switch is in memory only (UCI keeps your mode) and the re-grade keeps the server being played. A mode picked by hand wins until the next idle.
+
+## LuCI app 1.5.5.9
+
+- Added: Settings → Mode: the Auto Distance switch, its ports and its wait.
 
 ## Installer
 
