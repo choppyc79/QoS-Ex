@@ -40,7 +40,7 @@ jobs:
       - name: scripts
         run: |
           set -u
-          S="QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh luci/usr/libexec/rpcd/qos-ex tools/mkluci.sh tools/mkmanifest.sh packaging/build.sh packaging/getsdk.sh packaging/index.sh packaging/qos-ex/files/90-qos-ex packaging/qos-ex/files/99-qos-ex-reinstall"
+          S="QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh luci/usr/libexec/rpcd/qos-ex tools/mkluci.sh tools/mkmanifest.sh tools/test-fitq.sh packaging/build.sh packaging/getsdk.sh packaging/index.sh packaging/qos-ex/files/90-qos-ex packaging/qos-ex/files/99-qos-ex-reinstall"
           rc=0
           for f in $S; do
             [ -f "$f" ] || { echo "::error file=$f::missing"; rc=1; continue; }
@@ -54,6 +54,8 @@ jobs:
             shellcheck -s busybox -S warning -e SC3038,SC3045 -f gcc "$f" || rc=1
           done
           exit $rc
+      - name: queue-check replay
+        run: sh tools/test-fitq.sh
       - name: luci
         run: |
           set -u
