@@ -2305,6 +2305,37 @@ _as_half() {
 			_as_take "$1" librespeed
 		fi
 	fi
+	_as_sweep "$1"
+	return 0
+}
+
+# A reading that neither the port nor the router's CPU held is called the
+# line's, and may be the test's own limit (8 streams of short requests read
+# 993 Mbit up on a line that carried 1780). So the part runs again with
+# twice the streams, twice at most and up to 32: a reading that rose by 15%
+# or more is kept and tried again; one that did not shows the last was the
+# plateau. The count the kept reading used stays for the queue checks. Not
+# after a part whose fetches failed (that reading is no line's).
+_as_sweep() {
+	local _n0 _best _src _lim _fail _step=0
+	if [ "$1" = down ]; then _best=$AS_DN; _src=$AS_SDN; _lim=$AS_LD; _fail=$AS_FD
+	else _best=$AS_UP; _src=$AS_SUP; _lim=$AS_LU; _fail=$AS_FU; fi
+	[ "$_best" -ge 100 ] && [ -z "$_fail" ] || return 0
+	while [ "$_lim" = line ] && [ "$_step" -lt 2 ] && [ $((AS_STREAMS * 2)) -le 32 ]; do
+		_step=$((_step + 1))
+		_n0=$AS_STREAMS
+		AS_STREAMS=$((AS_STREAMS * 2))
+		msg "speed test: ${1}load read $(_as_mbit "$_best") Mbit with $_n0 streams, held by neither the port nor the CPU: again with $AS_STREAMS streams"
+		_as_dir "$1"
+		if ! _as_bad && [ $((AS_KBPS * 100)) -ge $((_best * 115)) ]; then
+			_best=$AS_KBPS
+			_as_take "$1" "$_src"
+			if [ "$1" = down ]; then _lim=$AS_LD; else _lim=$AS_LU; fi
+		else
+			AS_STREAMS=$_n0
+			break
+		fi
+	done
 	return 0
 }
 
