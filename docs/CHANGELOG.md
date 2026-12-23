@@ -10,6 +10,7 @@ Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.3 · shaper 3.3.2.8**
 ## LuCI app 1.5.5.10
 
 - Fixed: the Pro theme's Settings → Mode had no Auto Distance switch, ports or wait (only the standard page had them). The Mode tab's summary reads "auto distance" when it is on.
+- Fixed: the Radius and Ping Catch settings Auto Distance uses were hidden while Block by is Ping; they now show when Auto Distance is on (both themes).
 
 ## Shaper 3.3.2.8
 
