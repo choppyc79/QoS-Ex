@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.5**
+Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.6**
+
+## Shaper 3.3.2.6
+
+- Fixed: Auto Setup's speed test could read a direction far below the line and call it "line" limit: 8 streams of short Cloudflare uploads read 993 Mbit up on a router that carried 1780. A reading held by neither the WAN port nor the router's CPU is now measured again with twice the streams (twice at most, up to 32), and a reading that rose by 15% or more is kept. The stream count that read highest is used for the queue checks. Cost: one or two extra 10 s runs in a direction that was not at the port or CPU limit.
 
 ## Shaper 3.3.2.5
 
