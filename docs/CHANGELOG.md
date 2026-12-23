@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.8 · Ping Filter 2.2.0.2 · shaper 3.3.2.7**
+Current: **LuCI app 1.5.5.9 · Ping Filter 2.2.0.3 · shaper 3.3.2.7**
+
+## Ping Filter 2.2.0.3
+
+- Added: **Auto Distance** (`pingfilter.auto_distance`, off by default). From watch only (Block by Ping, limit 0), a gaming device looking for or playing a game switches the filter to distance, and it goes back to watch after `auto_distance_wait` s idle (default 120). The switch is in memory only (UCI keeps your mode) and the re-grade keeps the server being played. A mode picked by hand wins until the next idle.
+
+## LuCI app 1.5.5.9
+
+- Added: Settings → Mode: the Auto Distance switch and its wait.
 
 ## Shaper 3.3.2.7
 

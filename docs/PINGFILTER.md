@@ -92,6 +92,15 @@ A change on the Dashboard or the Map applies at once, even to the server you
 are playing on; a warning shows while a match is on. Each mode keeps its own
 number, so you can switch back and forth.
 
+**Auto Distance.** To watch between games and filter by distance only while
+you play, tick **Auto Distance** in **Settings → Mode** (it shows with Block
+by Ping and the limit at 0). When a gaming device starts looking for a game,
+the filter switches to **Distance** at once, so the first server is judged
+too; after `auto_distance_wait` (default 120 s) with no game traffic it goes
+back to watch. A server you are already playing on is never cut: it is
+blocked after the match if it is outside the radius. Picking a mode by hand
+on the Dashboard or Map wins until the next idle. Needs a home location.
+
 **Try first.** To see what a mode would block before it blocks anything,
 press **Try first** on the **Ping** or **Distance** card. The mode grades
 servers as usual but blocks nothing: only the **Always block** list still
@@ -345,6 +354,8 @@ range-checks every number.
 | `whitelist` / `blacklist` | *(lists)* | **Always allow** / **Always block**: an address or a range (`1.2.3.0/24`) |
 | `allow_country` | *(list)* | Country names as the server list shows them (`United Kingdom`). When set, servers elsewhere are blocked |
 | `ignore_ports` | `3478-3481` | UDP ports (the server's port) never treated as game servers, not counted as play, and never blocked. Add your voice-chat ports (e.g. Discord 50000-65535) unless your game's servers use them |
+| `auto_distance` | `0` | `1` = **Auto Distance**: while Block by is Ping with limit 0 (watch only), a gaming device looking for or playing a game switches the filter to distance (your radius); it goes back to watch after `auto_distance_wait` of idle. UCI keeps `block_mode` as you set it |
+| `auto_distance_wait` | `120` | Seconds idle before Auto Distance goes back to watch (30–1800) |
 | `auto_pin` | `2` | 0–20. Once a /24 holds this many Always allow (or Always block) servers, new ones in it join the list. With Ping Catch, a server without its own ping goes with the measured servers in its /24 and area (150 km): more under the catch than confirmed over, with one of them in its /24 or this many in the area, lets it in; this many confirmed over (the game's exchange over the catch on two connects, or a country not allowed) and none under keeps it out. 0 = off |
 | `geoip_lookup` | `yes` | Look up server locations. New servers' addresses go to `get.geojs.io` together, up to 50 in one HTTPS request; any it cannot place to a city are sent one by one to the lookup services, in turn until one answers: `ipwho.is`, `get.geojs.io`, `freeipapi.com`, `ipapi.co` (all HTTPS), then `geoip_api`. `no` = no lookups: servers have no map position, and distance mode has no location to work from |
 | `geoip_api` | `http://ip-api.com/json` | The last lookup service (plain HTTP). Set it to a service of your own and only that one is asked |

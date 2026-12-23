@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.2"
+VERSION="2.2.0.3"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -414,6 +414,18 @@ pf_load_config() {
 	# switch; the other mode's is zeroed here, in memory: the one gate every
 	# reader inherits.
 	_pf_num PF_PING_CATCH       ping_catch_ms      0   0   250
+	# Auto Distance: from watch (ping, no limit) the daemon runs distance
+	# while a game is looked for or played (_pf_auto_tick keeps .autodist).
+	# In memory only: UCI keeps the mode the user set, so a reload or a
+	# reboot never leaves distance behind.
+	config_get PF_AUTO_DIST        pingfilter auto_distance    "0"
+	[ "$PF_AUTO_DIST" = 1 ] || PF_AUTO_DIST=0
+	_pf_num PF_AUTO_DIST_WAIT   auto_distance_wait 120  30 1800
+	PF_AUTO_ON=0
+	if [ "$PF_AUTO_DIST" = 1 ] && [ "$PF_BLOCK_MODE" = "ping" ] && [ "${PF_THRESHOLD_MS:-0}" = 0 ] \
+	   && [ -f "$PF_RUN_DIR/.autodist" ]; then
+		PF_BLOCK_MODE=distance; PF_AUTO_ON=1
+	fi
 	if [ "$PF_BLOCK_MODE" = "distance" ]; then PF_THRESHOLD_MS=0; else PF_PING_CATCH=0; fi
 	# Try first (pingfilter.trying 1, pf_try): the mode is graded as usual,
 	# but nothing it decides is blocked; only Always block still blocks.
@@ -5367,6 +5379,52 @@ pf_activity_state() {
 	if pf_gaming_presence 2>/dev/null; then echo "matchmaking"; else echo "idle"; fi
 }
 
+# Auto Distance (pingfilter.auto_distance): watch (ping, limit 0) becomes
+# distance while a gaming device looks for a game or plays one (matchmaking
+# or active, so the first server is judged, not one found mid-match), and
+# goes back after auto_distance_wait s of idle. The marker $PF_RUN_DIR/.autodist
+# holds the last busy time; pf_load_config reads it, so a reload keeps the mode.
+# The re-grade is the daemon's own, without PF_USER_NOW: a server in session
+# is kept and blocked after the match (the session guard). A mode picked by
+# hand (pf_set_mode) leaves .autohold: no new switch until the next idle.
+# $1 = activity state, $2 = now; 0 = the mode changed.
+_pf_auto_tick() {
+	local m="$PF_RUN_DIR/.autodist" h="$PF_RUN_DIR/.autohold" cur=0 last=""
+	[ -f "$m" ] && cur=1
+	if [ "${PF_AUTO_DIST:-0}" != 1 ] \
+	   || { [ "$PF_AUTO_ON" != 1 ] && { [ "$PF_BLOCK_MODE" != "ping" ] || [ "${PF_THRESHOLD_MS:-0}" != 0 ]; }; }; then
+		# Off, or the mode is no longer watch: a stale marker goes.
+		[ "$cur" = 1 ] || return 1
+		rm -f "$m" "$h" 2>/dev/null
+		_pf_auto_apply "off"
+		return 0
+	fi
+	if [ "$1" = idle ]; then
+		rm -f "$h" 2>/dev/null
+		[ "$cur" = 1 ] || return 1
+		read -r last < "$m" 2>/dev/null
+		case "$last" in ''|*[!0-9]*) last=0 ;; esac
+		[ $(($2 - last)) -ge "${PF_AUTO_DIST_WAIT:-120}" ] || return 1
+		rm -f "$m" 2>/dev/null
+		_pf_auto_apply "back to watch after ${PF_AUTO_DIST_WAIT:-120}s idle"
+		return 0
+	fi
+	[ -f "$h" ] && return 1
+	if [ "$cur" = 1 ]; then
+		echo "$2" > "$m" 2>/dev/null
+		return 1
+	fi
+	echo "$2" > "$m" 2>/dev/null
+	_pf_auto_apply "distance while $1"
+	return 0
+}
+_pf_auto_apply() {
+	pf_note "INFO" "ping filter: auto distance - $1"
+	pf_load_config 2>/dev/null
+	pf_table_install >/dev/null 2>&1
+	pf_reclassify
+}
+
 # TERM / INT / HUP handler for both daemon entry points. Workers forked with
 # ( ... ) & do not get the trap (a subshell resets caught signals): take them
 # and their ping / tcpdump children down first, or they orphan.
@@ -5472,6 +5530,11 @@ pf_daemon_loop() {
 		_pf_ct_snap
 		_pf_sess_tick "$now"
 		state=$(pf_activity_tick)
+		if _pf_auto_tick "$state" "$now"; then
+			# The table is already rebuilt: note its signature as the config check does.
+			_t=0; _pf_hold_on && _t="$_HOLD$PF_FIRST_PKTS"
+			_tb="$_t|$PF_IGNORE_NFT|$PF_WL_NETS|$PF_BL_NETS|${GAMING_IP6:+6}"
+		fi
 		_pf_stuck_tick "$state" "$now"
 		pf_scan_once
 		# Blocks put off while a server was played land once its session is
@@ -5959,6 +6022,8 @@ pf_set_mode() {
 	# A pick of a mode ends a try (Try first), unless pf_try is the caller.
 	# Flash wear: a commit only when something changed.
 	local c=0
+	# The hand wins over Auto Distance until the game is over.
+	[ -f "$PF_RUN_DIR/.autodist" ] && { rm -f "$PF_RUN_DIR/.autodist"; : > "$PF_RUN_DIR/.autohold"; }
 	_pf_try_drop && c=1
 	[ "$(uci -q get $UCI_CFG.pingfilter.block_mode)" = "$mode" ] || { uci set $UCI_CFG.pingfilter.block_mode="$mode"; c=1; }
 	[ "$c" = 1 ] && uci commit $UCI_CFG
@@ -6496,6 +6561,8 @@ pf_status() {
 	echo "set_timeout=$PF_SET_TIMEOUT"
 	echo "row_ttl=$PF_ROW_TTL"
 	echo "block_mode=${PF_BLOCK_MODE:-ping}"
+	echo "auto_distance=${PF_AUTO_DIST:-0}"
+	echo "auto_distance_on=${PF_AUTO_ON:-0}"
 	echo "area_min=${PF_AREA_MIN:-0}"
 	echo "match_end_wait=${PF_MATCH_END_WAIT:-30}"
 	echo "hold_active=$(_pf_hold_on && echo 1 || echo 0)"

@@ -285,6 +285,17 @@ return view.extend({
 		o.depends('block_mode', 'ping');
 		o.retain = true;
 
+		o = s.option(form.Flag, 'auto_distance', _('Auto Distance'),
+			_('Watch only until a game is looked for or played, then block by distance (your radius). Back to watch after the wait below.'));
+		o.default = '0'; o.rmempty = false;
+		o.depends({ block_mode: 'ping', threshold_ms: '0' });
+
+		o = s.option(form.Value, 'auto_distance_wait', _('Auto Distance wait (s)'),
+			_('Idle time before it goes back to watch.'));
+		o.datatype = 'range(30,1800)'; o.default = '120';
+		o.depends('auto_distance', '1');
+		o.retain = true;
+
 		o = s.option(form.Value, 'home_radius_km', _('Radius (km)'),
 			_('Servers inside it are allowed, those outside blocked.'));
 		o.datatype = 'range(50,20000)'; o.default = '1000'; o.rmempty = false;
