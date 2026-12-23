@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.3"
+VERSION="2.2.0.4"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -507,6 +507,7 @@ pf_load_config() {
 	PF_MATCH_END_WAIT=30      # s after a match before a put-off block lands
 	PF_PRESENCE_PPS=1         # game UDP rate that is matchmaking
 	PF_AUTO_PPS=3             # packets/s on the listed ports that mean the game (Auto Distance)
+	PF_AUTO_YOUNG=15          # s: a flow first seen this recently is not a match in progress (Auto Distance's switch)
 	PF_CONN_MIN_PPS=$((PF_ACTIVE_PPS / 2))   # the server being played
 	PF_SET_TIMEOUT=43200      # s a block or an estimate allow lasts unseen
 	PF_PREFIX_TTL=2592000     # s a measured /24 lends its ping
@@ -897,7 +898,22 @@ _pf_in_session() {
 	local t=""
 	[ -f "$PF_RUN_DIR/.play-$1" ] && read -r t < "$PF_RUN_DIR/.play-$1" 2>/dev/null
 	case "$t" in ''|*[!0-9]*) return 1 ;; esac
-	[ $(( ${PF_NOW:-$(date +%s)} - t )) -lt "${PF_MATCH_END_WAIT:-30}" ]
+	[ $(( ${PF_NOW:-$(date +%s)} - t )) -lt "${PF_MATCH_END_WAIT:-30}" ] || return 1
+	# Auto Distance's switch (PF_AUTO_NOW): a flow first seen in the few
+	# seconds the detector needs is not a match in progress.
+	[ "${PF_AUTO_NOW:-0}" = 1 ] && _pf_sess_young "$1" && return 1
+	return 0
+}
+# _pf_sess_young <ip>: 0 = the server's flow was first seen within
+# PF_AUTO_YOUNG s (field 7 of .sess: the first snapshot that held it). Not
+# known = 1: an entry from before this field, or first seen within that time
+# of the daemon's start (a restart mid-match cannot tell new from old).
+_pf_sess_young() {
+	local t
+	t=$(awk -F'\t' -v ip="$1" '$1 == ip { print $7; exit }' "$PF_RUN_DIR/.sess" 2>/dev/null)
+	case "$t" in ''|*[!0-9]*) return 1 ;; esac
+	[ $((t - ${PF_START_TS:-0})) -gt "${PF_AUTO_YOUNG:-15}" ] || return 1
+	[ $(( ${PF_NOW:-$(date +%s)} - t )) -le "${PF_AUTO_YOUNG:-15}" ]
 }
 # _pf_defer <ip>: 0 = in session, kept allowed and marked due.
 _pf_defer() {
@@ -923,7 +939,7 @@ _pf_sess_tick() {   # now
 	    -v dir="$PF_RUN_DIR" -v sf="$f" -v out="$f.$$" '
 		BEGIN {
 			while ((getline l < sf) > 0) {
-				split(l, a, "\t"); P[a[1]] = a[2]; T[a[1]] = a[3]; G[a[1]] = a[4]; S[a[1]] = a[5]; D[a[1]] = a[6]
+				split(l, a, "\t"); P[a[1]] = a[2]; T[a[1]] = a[3]; G[a[1]] = a[4]; S[a[1]] = a[5]; D[a[1]] = a[6]; F[a[1]] = a[7]
 				if (a[5] + 0) { o = dir "/.play-" a[1]; if ((getline x < o) <= 0) { S[a[1]] = 0; G[a[1]] = 0 }; close(o) }
 			}
 			close(sf)
@@ -932,6 +948,8 @@ _pf_sess_tick() {   # now
 		END {
 			for (ip in C) {
 				s = (now - S[ip] < w) ? S[ip] + 0 : 0
+				# First seen: this snapshot; an entry from before the field: unknown.
+				F[ip] = (ip in P) ? (F[ip] == "" ? "-" : F[ip]) : now
 				if (ip in P) {
 					# A flow gone from the table lowers the sum: no packets this tick.
 					d = C[ip] - P[ip]; if (d < 0) d = 0
@@ -940,11 +958,11 @@ _pf_sess_tick() {   # now
 					else if (d > 0 && s && G[ip] + 0 > 0) s = now
 				}
 				if (s == now) { o = dir "/.play-" ip; print now > o; close(o) }
-				printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", ip, C[ip], now, G[ip], s, D[ip] > out
+				printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s\n", ip, C[ip], now, G[ip], s, D[ip], F[ip] > out
 			}
 			# Gone from conntrack: in session until its wait is over.
 			for (ip in P) if (!(ip in C)) {
-				if (now - S[ip] < w) printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", ip, P[ip], T[ip], G[ip], S[ip], D[ip] > out
+				if (now - S[ip] < w) printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s\n", ip, P[ip], T[ip], G[ip], S[ip], D[ip], (F[ip] == "" ? "-" : F[ip]) > out
 				else { o = dir "/.play-" ip; if ((getline x < o) > 0) printf "%s ", o; close(o) }
 			}
 			printf "" > out
@@ -5449,10 +5467,17 @@ _pf_auto_tick() {
 		return 1
 	fi
 	echo "$2" > "$m" 2>/dev/null
-	_pf_auto_apply "distance, game on the listed ports"
+	_pf_auto_apply "distance, game on the listed ports" now
 	return 0
 }
+# $2 = now: at the switch to distance a server whose flow was first seen in
+# the 2-3 s the detector needs is graded at once, not kept by the session
+# guard (PF_AUTO_NOW, _pf_in_session). A flow older than PF_AUTO_YOUNG, or of
+# unknown age, keeps the guard: a match running over a switch back and forth
+# or a restart is not cut. Going back to watch only lets servers in.
 _pf_auto_apply() {
+	local PF_AUTO_NOW=0
+	[ "$2" = now ] && PF_AUTO_NOW=1
 	pf_note "INFO" "ping filter: auto distance - $1"
 	pf_load_config 2>/dev/null
 	pf_table_install >/dev/null 2>&1
@@ -5518,6 +5543,7 @@ pf_daemon_loop() {
 	sysctl -w net.netfilter.nf_conntrack_acct=1 >/dev/null 2>&1
 	local _cfg="/etc/config/$UCI_CFG" _cs="$PF_RUN_DIR/.cfg.stamp"
 	local _last_cfg=0 _last_up=0 _tb="" _t _view=0 now state _slept
+	PF_START_TS=$(date +%s)
 	PF_HS_PID=""; PF_HS_SRC=""; PF_HS_BAD=""
 	while :; do
 		now=$(date +%s)
