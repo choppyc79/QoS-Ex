@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.9"
+VERSION="3.3.2.10"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -5753,6 +5753,8 @@ qos_ex_debug() {
 	else
 		echo "(conntrack not readable)"
 	fi
+	echo "--- game ports seen (Ping Filter recorder) ---"
+	[ -x "$PF_BIN" ] && "$PF_BIN" ports 2>/dev/null | tail -n 40 || echo "(pingfilter not installed)"
 	echo "--- pingfilter status ---"
 	[ -x "$PF_BIN" ] && "$PF_BIN" status 2>/dev/null || echo "(pingfilter not installed)"
 	echo "--- $RUN_LOG (last 40) ---"

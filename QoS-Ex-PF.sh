@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.4"
+VERSION="2.2.0.5"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -57,6 +57,8 @@ PF_CT_PROC="${PF_CT_PROC:-/proc/net/nf_conntrack}"
 PF_CT_ACCT="${PF_CT_ACCT:-/proc/sys/net/netfilter/nf_conntrack_acct}"
 PF_CT_TOT="$PF_RUN_DIR/.ct.tot"
 PF_CT_DST="$PF_RUN_DIR/.ct.dst"
+PF_CT_PRT="$PF_RUN_DIR/.ct.prt"
+PF_PORTS_TSV="$PF_RUN_DIR/ports.tsv"
 PF_CT_LST="$PF_RUN_DIR/.ct.lst"
 
 _logline() {
@@ -971,6 +973,60 @@ _pf_sess_tick() {   # now
 	# shellcheck disable=SC2086 # stamp paths: no blanks or glob characters
 	[ -n "$gone" ] && rm -f $gone 2>/dev/null
 	return 0
+}
+# Port recorder (observe only: nothing here changes a block or a mode). One
+# awk per daemon loop over $PF_CT_PRT, this tick's game-port UDP flows. A
+# server and its port is a play until it has been quiet PF_REC_END s; one
+# that ran PF_REC_MIN_S s and PF_REC_MIN_PKT packets is kept as a line of
+# $PF_PORTS_TSV: ended-at, server port, console port, seconds, packets,
+# packets/s, listed (1 = a port of auto_distance_ports). No address is kept.
+# Live state in $PF_RUN_DIR/.rec: ip port console-port first last packets.
+_pf_rec_tick() {   # now
+	[ "${PF_CT_FRESH:-0}" = 1 ] && [ -f "$PF_CT_PRT" ] || return 0
+	local f="$PF_RUN_DIR/.rec" out n
+	[ -f "$f" ] || : > "$f"
+	out=$(awk -F'\t' -v now="$1" -v w="${PF_REC_END:-30}" -v mins="${PF_REC_MIN_S:-20}" -v minp="${PF_REC_MIN_PKT:-200}" \
+	    -v alp="$PF_AUTO_PORTS_AWK" -v sf="$f" -v nf="$f.$$" '
+		BEGIN {
+			na = split(alp, AP, " "); for (i = 1; i <= na; i++) { split(AP[i], q, "-"); AL[i] = q[1] + 0; AH[i] = q[2] + 0 }
+			while ((getline l < sf) > 0) { split(l, a, "\t"); k = a[1] "|" a[2]; S[k] = a[3]; F[k] = a[4]; L[k] = a[5]; M[k] = a[6]; I[k] = a[1]; D[k] = a[2] }
+			close(sf)
+		}
+		function listed(p,    i) { for (i = 1; i <= na; i++) if (p >= AL[i] && p <= AH[i]) return 1; return 0 }
+		{ k = $1 "|" $3; C[k] += $4; if ($4 + 0 >= B[k]) { B[k] = $4 + 0; SP[k] = $2 }; I[k] = $1; D[k] = $3 }
+		END {
+			for (k in C) {
+				if (!(k in F)) { F[k] = now; M[k] = 0 }
+				if (C[k] > M[k]) M[k] = C[k]
+				L[k] = now; S[k] = SP[k]
+			}
+			for (k in F) {
+				if (now - L[k] >= w) {
+					dur = L[k] - F[k]
+					if (dur >= mins && M[k] >= minp) printf "%d\t%d\t%d\t%d\t%.0f\t%.1f\t%d\n", now, D[k], S[k], dur, M[k], M[k] / dur, (listed(D[k]) || listed(S[k])) ? 1 : 0
+				} else printf "%s\t%s\t%s\t%s\t%s\t%s\n", I[k], D[k], S[k], F[k], L[k], M[k] > nf
+			}
+			printf "" > nf
+		}' "$PF_CT_PRT" 2>/dev/null) || { rm -f "$f.$$" 2>/dev/null; return 0; }
+	mv "$f.$$" "$f" 2>/dev/null
+	[ -n "$out" ] || return 0
+	printf '%s\n' "$out" >> "$PF_PORTS_TSV" 2>/dev/null
+	n=$(wc -l < "$PF_PORTS_TSV" 2>/dev/null)
+	if [ "${n:-0}" -gt "${PF_REC_MAX:-200}" ] 2>/dev/null; then
+		tail -n "${PF_REC_MAX:-200}" "$PF_PORTS_TSV" > "$PF_PORTS_TSV.$$" 2>/dev/null \
+			&& mv "$PF_PORTS_TSV.$$" "$PF_PORTS_TSV" 2>/dev/null
+		rm -f "$PF_PORTS_TSV.$$" 2>/dev/null
+	fi
+	return 0
+}
+# pf ports: what the recorder holds. Watching is read from the live file.
+pf_ports_report() {
+	echo "# plays kept: ended-at server-port console-port seconds packets pps listed (no addresses kept)"
+	if [ -s "$PF_PORTS_TSV" ]; then cat "$PF_PORTS_TSV"; else echo "(no play recorded yet)"; fi
+	echo "# now playing: server-port console-port seconds packets"
+	if [ -s "$PF_RUN_DIR/.rec" ]; then
+		awk -F'\t' -v now="$(date +%s)" '{ printf "%s\t%s\t%d\t%s\n", $2, $3, $5 - $4, $6 }' "$PF_RUN_DIR/.rec"
+	else echo "(none)"; fi
 }
 # Land the blocks put off while a server was played: once it is out of
 # session it is graded on what it holds now (no guard), blocked (conntrack
@@ -2883,6 +2939,7 @@ pf_persist_save() {
 	_pf_atomic_cp "$PF_TELE_HIST"  "$PF_PERSIST_DIR/telemetry.tsv"
 	_pf_atomic_cp "$PF_SESS_TSV"   "$PF_PERSIST_DIR/sessions.tsv"
 	_pf_atomic_cp "$PF_OWNER_TSV"  "$PF_PERSIST_DIR/owner.tsv"
+	_pf_atomic_cp "$PF_PORTS_TSV"  "$PF_PERSIST_DIR/ports.tsv"
 	echo "$now" > "$stamp" 2>/dev/null
 }
 
@@ -2904,6 +2961,7 @@ pf_persist_restore() {
 	_pf_restore_one "$PF_PERSIST_DIR/telemetry.tsv" "$PF_TELE_HIST"
 	_pf_restore_one "$PF_PERSIST_DIR/sessions.tsv"  "$PF_SESS_TSV"
 	_pf_restore_one "$PF_PERSIST_DIR/owner.tsv"     "$PF_OWNER_TSV"
+	_pf_restore_one "$PF_PERSIST_DIR/ports.tsv"     "$PF_PORTS_TSV"
 	# Left by the game names of Ping Filter 2.0.8.3 and older.
 	rm -f "$PF_PERSIST_DIR/games.tsv" "$PF_RUN_DIR/games.tsv" "$PF_RUN_DIR/game-learn.tsv" \
 		"$PF_RUN_DIR/.gamelist" "$PF_RUN_DIR/.dnstap" "$PF_RUN_DIR"/.gdev-* \
@@ -3210,7 +3268,7 @@ _pf_ct_snap() {
 	for _g in $GAMING_IP4 $GAMING_IP6; do set -- "$@" -e "src=$_g "; done
 	[ $# -gt 0 ] || return 0
 	{ read -r _a < "$PF_CT_ACCT"; } 2>/dev/null
-	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" -v alp="$PF_AUTO_PORTS_AWK" -v lst="$PF_CT_LST.$$" '
+	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" -v alp="$PF_AUTO_PORTS_AWK" -v lst="$PF_CT_LST.$$" -v prt="$PF_CT_PRT.$$" '
 	BEGIN { n = split(gips, A, /[ \t]+/); for (i = 1; i <= n; i++) if (A[i] != "") G[A[i]] = 1
 		na = split(alp, AP, " "); for (i = 1; i <= na; i++) { split(AP[i], q, "-"); AL[i] = q[1] + 0; AH[i] = q[2] + 0 }
 		ni = split(ign, R, " "); for (i = 1; i <= ni; i++) { split(R[i], q, "-"); IL[i] = q[1] + 0; IH[i] = q[2] + 0 } }
@@ -3243,10 +3301,13 @@ _pf_ct_snap() {
 		# %.0f: BusyBox awk casts %d to a 32-bit int, so a flow past 2 GiB
 		# printed a frozen negative byte count.
 		if (dst != "") printf "%s\t%s\t%.0f\t%.0f\t%d\n", dst, src, (np >= 2 ? p2 : p1), b2, game(dport, dst)
+		# Rows for the port recorder: server, console port, server port, packets.
+		if (dst != "" && game(dport, dst)) printf "%s\t%d\t%d\t%.0f\n", dst, sport, dport, p1 + p2 > prt
 	}
-	END { if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot; printf "%.0f\n", lp + 0 > lst }
+	END { printf "" > prt; if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot; printf "%.0f\n", lp + 0 > lst }
 	' > "$PF_CT_DST.$$" 2>/dev/null || return 0
 	mv "$PF_CT_LST.$$" "$PF_CT_LST" 2>/dev/null
+	mv "$PF_CT_PRT.$$" "$PF_CT_PRT" 2>/dev/null
 	mv "$PF_CT_DST.$$" "$PF_CT_DST" 2>/dev/null && mv "$PF_CT_TOT.$$" "$PF_CT_TOT" 2>/dev/null && PF_CT_FRESH=1
 	return 0
 }
@@ -5589,6 +5650,7 @@ pf_daemon_loop() {
 		_pf_hs_tick
 		_pf_ct_snap
 		_pf_sess_tick "$now"
+		_pf_rec_tick "$now"
 		state=$(pf_activity_tick)
 		if _pf_auto_tick "$state" "$now"; then
 			# The table is already rebuilt: note its signature as the config check does.
@@ -7355,6 +7417,7 @@ pf_dispatch() {
 		profile)   pf_profile "$2" ;;
 		try)       pf_try "$2" ;;
 		sessions)  pf_sessions_json ;;
+		ports)     pf_ports_report ;;
 		geo_check) pf_geo_check "$2" ;;
 		refresh_lists) pf_refresh_lists ;;
 		enable)    pf_set_enabled enable ;;
@@ -7387,6 +7450,7 @@ pf_dispatch() {
 			cat <<EOF
 Ping Filter — part of QoS-Ex
 Usage: $0 {start|stop|restart|reload|status|servers|scan}
+       $0 ports                   # ports of recent plays (recorder, observe only)
        $0 {enable|disable}
        $0 threshold <ms>          # ping limit (ping mode), 0 = watch only
        $0 mode <ping|distance>
