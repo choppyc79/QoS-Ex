@@ -5,7 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.13 · Ping Filter 2.2.0.5 · shaper 3.3.2.10**
+Current: **LuCI app 1.5.5.14 · Ping Filter 2.2.0.5 · shaper 3.3.2.11**
+
+## LuCI app 1.5.5.14
+
+- Changed: Lag Monitor's Game ping and Game, UDP tiles are now one **Game queue** tile (and chart line, Overview module and Prime Time): the wait of game packets in the Gaming queue, in ms (shaper 3.3.2.11). Older spikes keep their figures.
+
+## Shaper 3.3.2.11
+
+- Changed: Lag Monitor no longer sends anything into the Gaming class (1:10 / CAKE's Voice tin), so that class carries game packets only. The game ping and the small UDP query are gone. It now reads the Gaming queue's own wait: HFSC / HTB, 1:10's backlog over the line rate (at least what a packet waits); CAKE, the Voice tin's peak delay. A spike opens when that wait stays `thr_ms` over its lowest of the last hour. The gateway ping now goes in the Video class (AF41, 1:12). `lagmon.udp_host` is no longer used.
+- Lost: no round-trip time for the game class, so lag out on the internet that does not queue in your router is not seen as a Gaming spike. The Ping Filter's server ping goes in the default class, so Lag Monitor does not use it to open spikes.
 
 ## LuCI app 1.5.5.13
 

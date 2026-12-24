@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.10"
+VERSION="3.3.2.11"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4698,18 +4698,16 @@ stats_counters() {
 
 ### LAGMON BEGIN: install slices this block, to the END marker, into
 ### /usr/lib/qos-ex/lagmon.sh; procd runs it as the `lagmon` instance. Self-
-### contained: ping, nslookup, awk, tc, nft, uci, ip and the shell only. It
-### watches the line: the gateway and the internet in the Gaming class (a ping
-### and a small UDP query, as a game sends), the internet in the Bulk class
+### contained: ping, awk, tc, nft, uci, ip and the shell only. It watches the
+### line: the Gaming class from its own queue (1:10's backlog, CAKE's Voice
+### tin delay), the gateway in the Video class, the internet in the Bulk class
 ### (where big downloads go) and in the default class (where browsing and
-### streaming go), and logs each lag spike with its cause.
+### streaming go), and logs each lag spike with its cause. Nothing of its own
+### goes in the Gaming class: only game packets are there.
 
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
-# UDPONLY = 1: the UDP query rose over the line while the game ping did not.
-# A line that lets ping through its queue holds the rest there: the ISP's,
-# unless the router's busiest core was at SIRQ_LIM in all (CPUBUSY): the UDP
-# query is a new process each time, which a busy CPU holds back.
+# UDPONLY = 1 (no longer set: the UDP query is gone): kept for old callers.
 #   lm_cause SIRQMAX SIRQ_LIM QDROP QBL_MS RXPCT TXPCT FULLPCT GWRISE THR UDPONLY CPUBUSY
 lm_cause() {
 	[ -n "$1" ] && [ "$1" -ge "$2" ] && { echo cpu; return; }
@@ -4755,35 +4753,33 @@ lm_gw() {
 	return 0
 }
 
-# The Gaming-class pings: the router's echo requests of 100 data bytes (IP
-# length 128) to the gateway and the target go out EF, in the Gaming class,
-# and their conntrack mark makes the replies EF too (QoS-Ex's bits only).
-# The downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
+# The gateway ping: the router's echo requests of 100 data bytes (IP length
+# 128) to the gateway go out AF41, in the Video class (1:12 / CAKE's Video
+# tin), and their conntrack mark makes the replies AF41 too (QoS-Ex's bits
+# only). Nothing goes in the Gaming class (1:10) but game packets. The
+# downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
 # that size) goes LE both ways, in the Bulk class (1:15 / CAKE's Bulk tin),
 # where the rule sets put big downloads. The browsing ping (80 data bytes,
 # IP length 108) goes CS0 both ways, in the default class (1:13 / CAKE's
-# Best Effort tin), where browsing and streaming go. The UDP query (lm_udp:
-# one A record for one.one.one.one, IP length 61) goes EF to its resolver,
-# the reply EF too.
+# Best Effort tin), where browsing and streaming go.
 # The file sits where the fw4 include finds it after a firewall restart.
-#   lm_nft add GW TGT [UDP] | lm_nft del
+#   lm_nft add GW TGT | lm_nft del
 lm_nft() {
-	local f="$LM_RUN/qos_ex_lagmon.nft" d u=''
+	local f="$LM_RUN/qos_ex_lagmon.nft" g=''
 	if [ "$1" = del ]; then
 		rm -f "$f"
 		nft delete table inet qos_ex_lagmon 2>/dev/null
 		return 0
 	fi
-	d=$2; [ -n "$d" ] && [ "$d" != "$3" ] && d="$d, $3" || d=$3
-	[ -n "${4:-}" ] && u="		ip daddr $4 udp dport 53 ip length 61 ip dscp set ef meta priority set 1:10 ct mark set ct mark and 0x00ffff40 or 0x000000ae"
+	[ -n "$2" ] && g="		ip daddr $2 icmp type echo-request ip length 128 ip dscp set af41 meta priority set 1:12 ct mark set ct mark and 0x00ffff40 or 0x000000a2"
 	mkdir -p "$LM_RUN"
 	printf '%s\n' 'table inet qos_ex_lagmon' 'delete table inet qos_ex_lagmon' \
 		'table inet qos_ex_lagmon {' '	chain out {' \
 		'		type filter hook output priority -150; policy accept;' \
-		"		ip daddr { $d } icmp type echo-request ip length 128 ip dscp set ef meta priority set 1:10 ct mark set ct mark and 0x00ffff40 or 0x000000ae" \
+		${g:+"$g"} \
 		"		ip daddr $3 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
 		"		ip daddr $3 icmp type echo-request ip length 108 ip dscp set cs0 meta priority set 1:13 ct mark set ct mark and 0x00ffff40 or 0x00000080" \
-		${u:+"$u"} '	}' '}' > "$f.t" || return 1
+		'	}' '}' > "$f.t" || return 1
 	# Kept for the fw4 include only once it has loaded: a file that does not
 	# load would fail every firewall load after it.
 	nft -f "$f.t" && mv -f "$f.t" "$f" && return 0
@@ -4845,13 +4841,6 @@ lm_conf() {
 	[ -n "$LM_TGT" ] || LM_TGT=$($u get qos-ex.autosetup.ping_host)
 	LM_TGT=$(lm_ip4 "$LM_TGT")
 	[ -n "$LM_TGT" ] || LM_TGT=1.1.1.1
-	# The UDP query's resolver: unset = 1.1.1.1, off = none.
-	v=$($u get qos-ex.lagmon.udp_host)
-	case "$v" in
-		off|0) LM_UDPH='' ;;
-		'') LM_UDPH=1.1.1.1 ;;
-		*) LM_UDPH=$(lm_ip4 "$v") ;;
-	esac
 	LM_WAN=$(sed -n 's/^WAN=//p' "$LM_STAMP" 2>/dev/null)
 	[ -n "$LM_WAN" ] || LM_WAN=$($u get qos-ex.settings.wan)
 	# The LAN side: every IPv4 subnet of the router but the WAN's (guest
@@ -5093,28 +5082,31 @@ lm_ping() { # NAME HOST SIZE
 	LM_PIDS="$LM_PIDS $!"
 }
 
-# The UDP stream: a DNS query for one.one.one.one (one A record: the same
-# size each time, so lm_nft puts it in the Gaming class) to HOST once an
-# interval, timed with the uptime clock (10 ms steps), into p.udp as a ping
-# stream's line ("x" for no answer). A game is UDP, and a line can let ping
-# through a queue that holds the rest. The loop ends with the main shell.
-lm_udp() { # HOST
-	(
-		l=0
-		while kill -0 $$ 2>/dev/null; do
-			read -r a b < "$LM_UPT"
-			if nslookup -type=a -timeout=1 -retry=1 one.one.one.one "$1" >/dev/null 2>&1; then
-				read -r c b < "$LM_UPT"
-				echo "${c%.*} $(((${c%.*}${c#*.} - ${a%.*}${a#*.}) * 10)) $l" > "$LM_RUN/p.udp"
-			else
-				l=$((l + 1)); read -r c b < "$LM_UPT"
-				echo "${c%.*} x $l" > "$LM_RUN/p.udp"
-			fi
-			sleep "$LM_INT"
-		done
-	) </dev/null >/dev/null 2>&1 &
-	echo $! > "$LM_RUN/p.udp.pid"
-	LM_PIDS="$LM_PIDS $!"
+# The wait in the Gaming class now, in whole ms: the larger of the two
+# directions. HFSC / HTB: the backlog of 1:10's queue over the line rate
+# (what the game's packets would wait if the queue drained at line speed:
+# at least that). CAKE: the Voice tin's peak delay. Nothing of Lag Monitor's
+# is in that class, so only game packets (and calls, CAKE's tin) show.
+# Nothing if the queue cannot be read.
+lm_gq() {
+	local d r v m=''
+	lm_rates
+	for d in $(sed -n 's/^WAN=//p; s/^IFB=//p' "$LM_STAMP" 2>/dev/null); do
+		r=$LM_RDL; [ "$d" = "$LM_WAN" ] && r=$LM_RUL
+		v=$({ tc -s qdisc show dev "$d" root; tc -s qdisc show dev "$d" parent 1:10; } 2>/dev/null | awk -v r="$r" '
+			function sz(s,   n, u) { n = s + 0; u = s; sub(/^[0-9.]+/, "", u)
+				if (u ~ /^[Kk]/) n *= 1024; else if (u ~ /^[Mm]/) n *= 1048576
+				return n }
+			function ms(s,   n, u) { n = s + 0; u = s; sub(/^[0-9.]+/, "", u)
+				if (u ~ /^us/) n /= 1000; else if (u ~ /^s/) n *= 1000
+				return n }
+			$1 == "qdisc" { g = ($0 ~ / parent 1:10 /); if ($2 == "cake") ck = 1 }
+			ck && $1 == "pk_delay" { v = ms($NF); k = 1 }
+			g && $1 == "backlog" && r > 0 { v = sz($2) * 8 / r; k = 1 }
+			END { if (k) printf "%.0f\n", v }')
+		case "$v" in [0-9]*) [ -z "$m" ] || [ "$v" -gt "$m" ] && m=$v ;; esac
+	done
+	echo "$m"
 }
 
 lm_read() { # NAME -> sets LM_V (ms | x lost | - no stream) and LM_L (lost)
@@ -5137,7 +5129,7 @@ lm_stop_pings() {
 		read -r p < "$f"; rm -f "$f"
 		case "$p" in ''|*[!0-9]*) continue ;; esac
 		grep -q ping "/proc/$p/cmdline" 2>/dev/null && kill "$p" 2>/dev/null
-		# lm_udp's loop: a shell of this script (its own end is the main's).
+		# An older run's UDP loop: a shell of this script (its own end is the main's).
 		[ "${f##*/}" = p.udp.pid ] && grep -q lagmon "/proc/$p/cmdline" 2>/dev/null && [ "$p" != $$ ] && kill "$p" 2>/dev/null
 	done
 	# shellcheck disable=SC2086
@@ -5165,10 +5157,9 @@ lm_run() {
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
 	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.udp
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
-	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
-	LM_STREAMS="$LM_STREAMS game def web"
-	[ -n "$LM_UDPH" ] && { lm_udp "$LM_UDPH"; LM_STREAMS="$LM_STREAMS udp"; }
-	lm_nft add "$gw" "$LM_TGT" "$LM_UDPH" 2>/dev/null
+	lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
+	LM_STREAMS="$LM_STREAMS def web"
+	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
 	while :; do
 		lm_nap "$LM_INT"
 		read -r up a < "$LM_UPT"; LM_UP=${up%.*}
@@ -5195,14 +5186,13 @@ lm_run() {
 			fi
 		fi
 		lm_read gw; a="$LM_V"; LG=$LM_L
-		lm_read game; b="$LM_V"; LGM=$LM_L
+		b=$(lm_gq); [ -n "$b" ] || b=-; LGM=0
 		lm_read def; c="$LM_V"; LD=$LM_L
 		lm_read web; w="$LM_V"; LW=$LM_L
-		lm_read udp; ud="$LM_V"; LU=$LM_L
-		[ "$ud" = x ] && ud=-
+		ud=-; LU=0
 		LM_PAUSE=0; lm_astest && LM_PAUSE=1
 		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud"
-		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=${LM_UDPH:--} int=$LM_INT base=${LM_BASEV:--} ubase=${LM_UBASE:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
+		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=- int=$LM_INT base=${LM_BASEV:--} ubase=${LM_UBASE:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
 		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ] || ! lm_shaping; then
 			return 0

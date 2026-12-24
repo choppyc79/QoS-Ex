@@ -615,19 +615,13 @@ lagmon() {
 		pass "readings are fresh: $(echo "$_s" | sed 's/ ts=.*//')"
 	else fail "no fresh readings in $_L/status (${_s:-none})"; fi
 	[ "$(lines "$_L/samples")" -gt 0 ] && info "$(lines "$_L/samples") readings in RAM, $(lines "$_L/events") lag spikes, $(lines "$_L/hourly") hours"
-	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip length 128' \
-		&& pass "the Gaming-class marking table is loaded" || fail "the Gaming-class marking table is not loaded"
-	# Shaper 3.3.2.3: a small UDP query in the Gaming class beside the pings.
-	_u=$(echo "$_s" | sed -n 's/.* udp=\([^ ]*\).*/\1/p')
-	if [ -z "$_u" ]; then fail "status has no udp= (shaper 3.3.2.3 times a UDP query)"
-	elif [ "$_u" = - ]; then info "the UDP reading is off (lagmon.udp_host)"
-	else
-		nft list table inet qos_ex_lagmon 2>/dev/null | grep -q "ip daddr $_u udp dport 53 ip length 61" \
-			&& pass "the UDP query to $_u goes in the Gaming class (shaper 3.3.2.3)" || fail "no Gaming-class rule for the UDP query to $_u"
-		_n=$(tail -n 20 "$_L/samples" 2>/dev/null | awk '$11 ~ /^[0-9]/ { n++ } END { print n + 0 }')
-		[ "$_n" -gt 0 ] && pass "UDP readings: $_n of the last 20, low $(echo "$_s" | sed -n 's/.* ubase=\([^ ]*\).*/\1/p') ms" \
-			|| fail "no UDP reading in the last 20 ($(echo "$_s" | sed -n 's/.*\(lost_udp=[0-9]*\).*/\1/p'))"
-	fi
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip length 108' \
+		&& pass "the marking table is loaded" || fail "the marking table is not loaded"
+	# Shaper 3.3.2.11: nothing of Lag Monitor's goes in the Gaming class.
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep -E 'dscp set ef|priority set 1:10' >/dev/null \
+		&& fail "Lag Monitor still marks packets for the Gaming class" || pass "nothing of Lag Monitor's goes in the Gaming class (shaper 3.3.2.11)"
+	_n=$(tail -n 20 "$_L/samples" 2>/dev/null | awk '$3 ~ /^[0-9]/ { n++ } END { print n + 0 }')
+	[ "$_n" -gt 0 ] && pass "Gaming queue readings: $_n of the last 20" || fail "no Gaming queue reading in the last 20 (tc shows no 1:10 queue or CAKE Voice tin?)"
 	for _f in events:330 hourly:792; do
 		_n=$(lines "/etc/qos-ex/lagmon/${_f%:*}")
 		[ "$_n" -le "${_f#*:}" ] && pass "flash ${_f%:*}: $_n lines (cap ${_f#*:})" || fail "flash ${_f%:*}: $_n lines, over the cap ${_f#*:}"
@@ -1157,10 +1151,10 @@ test_lagmon() {
 		grep -q 'run=1' /var/run/qos-ex-lagmon/status 2>/dev/null && [ "$_n" -ge 3 ] && break
 	done
 	[ "$_n" -ge 3 ] && pass "readings after $_i s ($_n)" || fail "$_n readings after $_i s"
-	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 100 ')" -ge 1 ] && pass "Gaming-class ping running" || fail "no Gaming-class ping (-s 100)"
+	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 100 ')" -ge 1 ] && pass "gateway ping running" || info "no gateway ping (-s 100): no gateway found"
 	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 64 ')" = 1 ] && pass "Bulk-class ping running" || fail "no Bulk-class ping (-s 64)"
 	[ "$(ps w | grep -c '[p]ing -4 -i .* -s 80 ')" = 1 ] && pass "default-class ping running" || fail "no default-class ping (-s 80)"
-	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip dscp set ef' && pass "pings marked EF by inet qos_ex_lagmon" \
+	nft list table inet qos_ex_lagmon 2>/dev/null | grep -q 'ip dscp set cs0' && pass "pings marked by inet qos_ex_lagmon" \
 		|| fail "inet qos_ex_lagmon not loaded"
 	nft list table inet qos_ex_lagmon 2>/dev/null | grep 'ip length 92' | grep -q 'priority set 1:15' \
 		&& pass "downloads ping marked LE, Bulk class (shaper 3.3.1.8)" || fail "downloads ping not marked for the Bulk class"

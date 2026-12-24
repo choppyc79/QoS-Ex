@@ -6,12 +6,11 @@
 'require ui';
 'require view.qos-ex._helpers as h';
 
-// Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router pings its
-// gateway and the internet in the Gaming class (what a game feels: a ping,
-// and a small UDP query as a game sends, since some lines let ping through
-// a queue that holds the rest) and the internet in the Bulk class (what big
-// downloads feel) and the default class (what browsing and streaming feel),
-// and logs each lag
+// Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router reads the
+// Gaming class's own queue (what game packets wait: nothing of Lag Monitor's
+// goes in that class), pings its gateway (Video class) and the internet in
+// the Bulk class (what big downloads feel) and the default class (what
+// browsing and streaming feel), and logs each lag
 // spike with its cause. The data comes from the shim's `lagmon` method, which
 // reads the ring files of the lagmon procd instance (the shaper's LAGMON
 // block); the columns are those of its samples / events / hourly files.
@@ -42,8 +41,8 @@ function curve(pts, move) {
 }
 
 // The lines: [ label, sample column, colour class ].
-// The UDP query (col 10, shaper 3.3.2.3) draws dashed in the Gaming colour.
-var LINES = [ [ _('Game'), 2, 'Gaming' ], [ _('Game, UDP'), 10, 'Gaming', true ], [ _('Browsing'), 9, 'Default' ],
+// Col 2 is the Gaming queue's wait in ms (shaper 3.3.2.11: no game ping).
+var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
 
 var CAUSE = {
@@ -135,7 +134,7 @@ function paintChart(ch, S, base, thr) {
 }
 
 // Prime Time: average Gaming-class ping by hour of the day.
-// Prime Time: the average game ping for each hour of the day over the last
+// Prime Time: the average Gaming-queue wait for each hour of the day over the last
 // DAYS days, drawn W px wide (the card's width: no stretched text).
 function primeTime(hourly, days, W) {
 	var from = Date.now() / 1000 - days * 86400, sum = [], cnt = [], i;
@@ -186,7 +185,7 @@ function primeTime(hourly, days, W) {
 			(best < 10 ? '0' : '') + best, Math.round(avg[best]), (worst < 10 ? '0' : '') + worst, Math.round(avg[worst]));
 	var sw = function(c, txt) { return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw pt' + c }), ' ', txt ]); };
 	var head = E('div', { 'class': 'qx-lm-pthead' }, [
-		E('span', { 'class': 'qos-ex-muted' }, _('Average game ping for each hour of the day, last %d days. Lower is better.').format(days)),
+		E('span', { 'class': 'qos-ex-muted' }, _('Average wait in the Gaming queue for each hour of the day, last %d days. Lower is better.').format(days)),
 		E('span', {}, [ sw(' best', _('Best hour')), sw(' worst', _('Worst hour')), sw('', _('Other hours')) ])
 	]);
 	return [ head, svg, E('div', { 'class': 'qos-ex-chart-note' }, note) ];
@@ -377,8 +376,7 @@ return view.extend({
 		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
 			if (S[si][8] != null) { sms = S[si][8]; break; }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
-			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
-			d.udp && d.udp !== '-' ? tile(_('Game, UDP'), ms(last(S, 10)), _('Gaming class') + ' \u00b7 ' + _('no answer %d').format(lost.udp || 0)) : '',
+			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
