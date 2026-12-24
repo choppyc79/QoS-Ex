@@ -9,7 +9,7 @@ Current: **LuCI app 1.5.5.13 · Ping Filter 2.2.0.5 · shaper 3.3.2.10**
 
 ## LuCI app 1.5.5.13
 
-- Added: six more Overview modules in the Pro theme (System → Theme): Lag Monitor (game and browsing ping, the latest lag spike), Top devices (the busiest devices now), Last speed test, Health, Ping Filter and Updates. A new install, or one that never picked modules, still shows the original six; the new ones are off until switched on. Up to 8 modules can be on at once so the Overview stays about one screen (it was up to 6 of 6). Pro theme only.
+- Added: six more Overview modules in the Pro theme (System → Theme): Lag Monitor (game and browsing ping, the latest lag spike), Top devices (the busiest devices now), Last speed test, Health, Ping Filter and Updates. A new install, or one that never picked modules, still shows the original six; the new ones are off until switched on. The modules picked have a weight budget (the Radar counts as three, the others one, at most eight in all: what the original six come to), so the Overview never grows taller than it was. Pro theme only.
 
 ## LuCI app 1.5.5.11
 

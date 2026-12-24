@@ -2083,9 +2083,13 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* The small Overview modules (Lag Monitor, Top devices ...): up to three across. */
 .pro-minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; align-items: stretch; }
 .pro-minis > .qos-ex-card { margin: 0; min-width: 0; }
+.pro-mini .qos-ex-check { justify-content: flex-start; }
+.pro-mini .qos-ex-card-title { white-space: nowrap; }
+.pro-dev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.pro-dev-row .pro-seg { grid-column: 1 / -1; }
+.pro-dev-row .pro-cls-n, .pro-dev-row .pro-cls-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pro-mini-r { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
-.pro-dev-row { display: grid; grid-template-columns: minmax(70px, 1fr) minmax(40px, 1fr) auto; gap: 10px; align-items: center; }
-.pro-dev-row .pro-cls-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .pro-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pro-col > .qos-ex-card { margin: 0; }
 .pro-col > .pro-best { flex: 1 1 auto; }
