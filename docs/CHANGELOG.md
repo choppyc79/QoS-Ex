@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.4 · shaper 3.3.2.9**
+Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.5 · shaper 3.3.2.10**
+
+## Ping Filter 2.2.0.5
+
+- Added: a port recorder, observe only. For each play (a server and its port, quiet for 30 s ends it; at least 20 s and 200 packets to count) it keeps the server port, the console's port, seconds, packets, packets a second and whether a port of `auto_distance_ports` was one of them. No address is kept. Nothing it holds changes a block or a mode. `/usr/sbin/qos-ex-pf.sh ports` shows the last 200 plays and what is being played now; it is copied to flash with the other lists. It is to see which ports real games use before any learning or game list is built.
+
+## Shaper 3.3.2.10
+
+- Added: the debug report has a "game ports seen" section (the recorder's plays).
 
 ## Ping Filter 2.2.0.4
 

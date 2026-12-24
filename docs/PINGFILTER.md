@@ -110,6 +110,13 @@ traffic on it can too. No game's server port is listed by default because
 the publishers' port lists name ports to open, not the one a match uses;
 add ports you have seen in your own traffic.
 
+**Port recorder.** To find those ports, the Ping Filter keeps a short record
+of each game you play: the server's port, your console's port, how long, how
+many packets and whether one of your Auto Distance ports was among them. No
+address is kept, and it changes nothing. Run `/usr/sbin/qos-ex-pf.sh ports`
+after a match (it is also in the debug report) and add the server port to
+**Auto Distance ports**.
+
 **Try first.** To see what a mode would block before it blocks anything,
 press **Try first** on the **Ping** or **Distance** card. The mode grades
 servers as usual but blocks nothing: only the **Always block** list still
