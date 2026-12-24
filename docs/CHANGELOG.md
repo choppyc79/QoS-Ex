@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.10 · Ping Filter 2.2.0.5 · shaper 3.3.2.10**
+Current: **LuCI app 1.5.5.11 · Ping Filter 2.2.0.5 · shaper 3.3.2.10**
+
+## LuCI app 1.5.5.11
+
+- Fixed: Pro theme layout tidy. The Overview's radar / gaming flow / best servers row sat flush against Traffic by class (now the usual gap). On Maintenance the button rows wrap with a gap and keep clear of the text under them, and the Danger zone's labels, buttons and rules line up. On System → Theme the module cards centre their text and the tick box uses the accent colour. Pro theme only; no change to the other themes.
 
 ## Ping Filter 2.2.0.5
 

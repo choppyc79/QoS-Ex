@@ -2292,3 +2292,16 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .qos-ex-appbar .label.pf-pill.info { background: transparent; box-shadow: none; color: var(--text-color-medium, var(--qx-mute-fb)); padding-left: 4px; padding-right: 4px; }
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .label.pf-pill.info { background: transparent; box-shadow: none; color: var(--text-color-medium, var(--qx-mute-fb)); }
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .label.pf-pill.info::before { content: none; }
+
+/* Pro tidy: boxes that sat flush against the next box, buttons that wrapped
+ * with no gap, and the danger zone's rows that did not line up. Pro pages only. */
+.pro-row2, .pro-col { margin: 0 0 16px; }
+.pro-row2 > .pro-col { margin: 0; }
+.pro-mods + .qx-sub { margin-top: 10px; }
+.pro-mod { align-content: center; accent-color: var(--qx-acc); }
+.pro-maint-grid .qos-ex-card > div:has(> button) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.pro-maint-grid .qos-ex-card > div:has(> button) > button { margin: 0; }
+.pro-maint-grid .qos-ex-card-err .qos-ex-grid { gap: 0; align-items: start; }
+.pro-maint-grid .qos-ex-card-err .qos-ex-grid > div { padding: 9px 0; }
+.pro-maint-grid .qos-ex-card-err .qos-ex-grid > div:nth-child(odd) { padding-right: 20px; }
+.pro-maint-grid .qos-ex-card-err .qos-ex-grid > div:nth-child(even) > button { margin: 0 0 8px; }
