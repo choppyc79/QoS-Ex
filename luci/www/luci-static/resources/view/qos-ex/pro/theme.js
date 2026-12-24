@@ -116,21 +116,21 @@ return view.extend({
 		dom.content(view.mods, h.MODULES.map(function(m) {
 			var is = on.indexOf(m) >= 0;
 			// At the minimum a module cannot be switched off; at the maximum none can be added.
-			var lock = view.busy || (is ? n <= h.MOD_MIN : n >= h.MOD_MAX);
+			var lock = view.busy || (is ? n <= h.MOD_MIN : h.modWeight(on) + (m === 'radar' ? 3 : 1) > h.MOD_BUDGET);
 			return E('label', { 'class': 'pro-mod' + (is ? ' on' : '') + (lock && !view.busy ? ' lock' : '') }, [
 				E('input', { 'type': 'checkbox', 'checked': is ? '' : null, 'disabled': lock ? '' : null,
 					'change': function(ev) { view.pickMods(m, ev.target.checked); } }),
 				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
-		dom.content(view.modNote, _('%d of %d on. Keep between %d and %d.').format(n, h.MODULES.length, h.MOD_MIN, h.MOD_MAX));
+		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three, so the page stays about one screen; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
 	},
 
 	pickMods: function(m, want) {
 		var view = this;
 		if (view.busy) return;
 		var cur = h.proModules(), next = h.MODULES.filter(function(x) { return x === m ? want : cur.indexOf(x) >= 0; });
-		if (next.length < h.MOD_MIN || next.length > h.MOD_MAX) return view.paintMods();
+		if (next.length < h.MOD_MIN || h.modWeight(next) > h.MOD_BUDGET) return view.paintMods();
 		view.busy = true; view.paintMods();
 		return h.callUiModules(next.join(' ')).then(function(r) {
 			if (!(r && r.ok)) throw new Error('refused');

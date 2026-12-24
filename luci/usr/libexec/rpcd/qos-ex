@@ -889,17 +889,18 @@ EOL
 				printf '{"ok":true,"theme":"%s"}\n' "$th"
 				;;
 			# Which Overview modules the Pro theme shows: a space-separated list of
-			# known names, 3 to 8 of them, each once. Saved like ui_theme.
+			# known names, at least 3, each once, their weight (radar 3, others 1) at most 8. Saved like ui_theme.
 			ui_modules)
 				read_params
 				json_get_var mods modules 2>/dev/null
-				_n=0; _seen=" "
+				_n=0; _w=0; _seen=" "
 				for _m in $mods; do
 					case "$_m" in bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|updates) ;; *) json_err "unknown module" ;; esac
 					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
 					_seen="$_seen$_m "; _n=$((_n + 1))
+					case "$_m" in radar) _w=$((_w + 3)) ;; *) _w=$((_w + 1)) ;; esac
 				done
-				[ "$_n" -ge 3 ] && [ "$_n" -le 8 ] || json_err "pick 3 to 8 modules"
+				[ "$_n" -ge 3 ] && [ "$_w" -le 8 ] || json_err "pick at least 3 modules, and not more than fit one screen (radar counts 3)"
 				uci -q set "$UCI_PKG".settings.pro_modules="${_seen# }" && uci -q commit "$UCI_PKG" \
 					|| json_err "could not save the setting"
 				printf '{"ok":true}\n'

@@ -842,7 +842,7 @@ return view.extend({
 		// Lag Monitor: the Gaming-class ping over the newest samples, the
 		// browsing ping, and the latest spike (lagmon columns as lagmonitor.js).
 		if (view.modOn('lag')) {
-			var d = view.lag, S = (d && d.samples) || [], EV = (d && d.events) || [], lk = h.go([ 'live', 'lagmonitor' ], _('Lag Monitor'));
+			var d = view.lag, S = (d && d.samples) || [], EV = (d && d.events) || [], lk = h.go([ 'live', 'lagmonitor' ], _('Open'));
 			var lastOf = function(k) { for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k]; return null; };
 			var lms = function(v) { return v == null ? '\u2014' : v < 0 ? _('lost') : v + ' ms'; };
 			var lev = EV.length ? EV[EV.length - 1] : null;
@@ -871,13 +871,14 @@ return view.extend({
 			fill(b.devices, JSON.stringify([ running, pfo, view.ct.n | 0, dl.map(function(x) { return [ x.ip, Math.round((x.up + x.dn) / 1e3) ]; }), Object.keys(ipName).length ]), function() {
 				var lk2 = h.go([ 'live', 'flows' ], _('Flows'));
 				if (!dl.length) return mini(_('Top devices'), lk2, [ note(pfo ? _('Ping Filter only: no connection counts.') : !running ? _('Shaper off.') : (view.ct.n | 0) < 2 ? _('Measuring…') : _('No traffic right now.')) ]);
-				return mini(_('Top devices'), lk2, [ E('div', { 'class': 'pro-cls-rows' }, dl.map(function(x) {
+				function sh(n) { return h.fmtRate(n * 8).replace(/\s?([MkG])bit\/s/, '$1'); }
+				return mini(_('Top devices'), lk2, [ E('div', { 'class': 'pro-cls-rows' }, dl.slice(0, 4).map(function(x) {
 					var i = E('i');
 					i.style.width = Math.max(3, Math.min(100, (x.up + x.dn) * 100 / dtop)).toFixed(0) + '%';
 					return E('div', { 'class': 'pro-dev-row' }, [
 						E('span', { 'class': 'pro-cls-n', 'title': x.ip }, ipName[x.ip.toLowerCase()] || x.ip),
-						E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]),
-						E('span', { 'class': 'pro-cls-v' }, '\u2193 ' + h.fmtRate(x.dn * 8) + ' \u00b7 \u2191 ' + h.fmtRate(x.up * 8)) ]);
+						E('span', { 'class': 'pro-cls-v', 'title': _('Download and upload') }, '\u2193' + sh(x.dn) + ' \u2191' + sh(x.up)),
+						E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]) ]);
 				})) ]);
 			});
 		}
@@ -887,7 +888,7 @@ return view.extend({
 			var sp = view.speed, age = sp ? Math.max(0, (+sp.now || 0) - (+sp.at || 0)) : 0;
 			var ago = age < 3600 ? Math.max(1, Math.round(age / 60)) + ' min' : age < 172800 ? Math.round(age / 3600) + ' h' : Math.round(age / 86400) + ' d';
 			fill(b.speed, JSON.stringify([ sp ? [ sp.down_kbps, sp.up_kbps, age < 3600 ? ago : '' , Math.round(age / 3600) ] : null, view.idle ? view.idle.grade : '', dlEff, ulEff ]), function() {
-				var lk3 = h.go([ 'autosetup' ], _('Auto Setup'));
+				var lk3 = h.go([ 'autosetup' ], _('Test'));
 				if (!sp) return mini(_('Last speed test'), lk3, [ note(_('Not tested yet. Run the speed test on Auto Setup.')) ]);
 				return mini(_('Last speed test'), lk3, [
 					line(_('Download'), h.fmtMbps(+sp.down_kbps || 0) + ' Mbit/s'), line(_('Upload'), h.fmtMbps(+sp.up_kbps || 0) + ' Mbit/s'),
@@ -901,7 +902,7 @@ return view.extend({
 		if (view.modOn('health')) {
 			var nChk = CHECKS.length, nBad = bad.length + warns.length;
 			fill(b.health, JSON.stringify([ enabled, running, bad.map(function(c) { return c[0]; }), warns.length ]), function() {
-				var lk4 = h.go([ 'system', 'status' ], _('Status'));
+				var lk4 = h.go([ 'system', 'status' ], _('Open'));
 				if (!enabled) return mini(_('Health'), lk4, [ note(_('The shaper is off.')) ]);
 				if (!nBad) return mini(_('Health'), lk4, [ E('div', { 'class': 'qos-ex-check' }, [ E('span', { 'class': 'dot' }), _('All %d checks pass').format(nChk) ]),
 					note(running ? _('Nothing needs attention.') : _('Not running yet.')) ]);
@@ -915,7 +916,7 @@ return view.extend({
 		if (view.modOn('pfact')) {
 			var nd = h.pfDevIps().length;
 			fill(b.pfact, JSON.stringify([ pfOn, act, cnt.live, cnt.allowed, cnt.blocked, nd, pfProfile(j) ]), function() {
-				var lk5 = h.go([ 'pingfilter', 'dashboard' ], _('Dashboard'));
+				var lk5 = h.go([ 'pingfilter', 'dashboard' ], _('Open'));
 				if (!pfOn) return mini(_('Ping Filter'), lk5, [ note(_('Off. It blocks game servers that are too far or too slow.')) ]);
 				return mini(_('Ping Filter'), lk5, [ line(_('Mode'), pfProfile(j)),
 					line(_('Status'), act === 'active' ? _('In match') : act === 'matchmaking' ? _('Matchmaking') : _('Watching')),
@@ -928,7 +929,7 @@ return view.extend({
 		if (view.modOn('updates')) {
 			var UN = { luci: _('LuCI app'), pf: _('Ping Filter'), shaper: _('Shaper') };
 			fill(b.updates, JSON.stringify([ !!view.updDone, view.upd ]), function() {
-				var lk6 = h.go([ 'system', 'maintenance' ], _('Maintenance'));
+				var lk6 = h.go([ 'system', 'maintenance' ], _('Open'));
 				if (!view.updDone) return mini(_('Updates'), lk6, [ note(_('Checking…')) ]);
 				if (!view.upd.length) return mini(_('Updates'), lk6, [ note(_('No newer version found.')) ]);
 				return mini(_('Updates'), lk6, [ E('div', { 'class': 'qos-ex-check bad' }, [ E('span', { 'class': 'dot' }), _('A newer version is out') ]),
