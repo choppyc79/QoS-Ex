@@ -854,8 +854,8 @@ return view.extend({
 				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP') };
 				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; });
 				return mini(_('Lag Monitor'), lk, [
-					h.qxSpark(gp, function(hi) { return _('Game ping over the last minutes, peak %d ms').format(hi); }),
-					line(_('Game ping'), lms(lastOf(2))), line(_('Browsing ping'), lms(lastOf(9))), line(_('Gateway'), lms(lastOf(1))),
+					h.qxSpark(gp, function(hi) { return _('Game queue wait over the last minutes, peak %d ms').format(hi); }),
+					line(_('Game queue'), lms(lastOf(2))), line(_('Browsing ping'), lms(lastOf(9))), line(_('Gateway'), lms(lastOf(1))),
 					note(!n ? _('No lag spikes in the last 24 hours.') : _('%d lag spike(s) in 24 hours; the latest: %s.').format(n, CAUSE[lev[9]] || lev[9])) ]);
 			});
 		}
