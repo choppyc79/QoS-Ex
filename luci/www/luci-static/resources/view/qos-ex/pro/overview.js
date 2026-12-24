@@ -217,7 +217,7 @@ function updn(up, dn, fmt) {
 var FCOLS = [ [ _('Class'), 0, '11ch' ], [ _('Proto'), 0, '6ch' ], [ _('Source'), 0, '15ch' ],
 	[ _('Sport'), 1, '7ch' ], [ _('Destination'), 0, '15ch' ], [ _('Dport'), 1, '7ch' ],
 	[ _('Rate'), 1, '14ch' ], [ _('pps'), 1, '8ch' ], [ _('Total'), 1, '12ch' ] ];
-var FLOW_MAX = 6, CT_CAP = 50;
+var FLOW_MAX = 6, CT_CAP = 50, CT_DEV = 200;
 
 return view.extend({
 	// load() answers from the last-known replies when this browser tab has
@@ -251,8 +251,17 @@ return view.extend({
 			cls:   E('div', { 'class': 'cbi-section qos-ex-card pro-cls' }),
 			flows: E('div', { 'class': 'cbi-section qos-ex-card qx-gflow' }),
 			radar: E('div', { 'class': 'cbi-section qos-ex-card pro-radar-card' }),
-			servers: E('div', { 'class': 'cbi-section qos-ex-card pro-best' })
+			servers: E('div', { 'class': 'cbi-section qos-ex-card pro-best' }),
+			lag:     E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			devices: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			speed:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			health:  E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			pfact:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
+		var modsOn = h.proModules();
+		view.modOn = function(m) { return modsOn.indexOf(m) >= 0; };
+		view.lag = null; view.upd = [];
 
 		// ---- Controls: one switch each, restart / reload under the shaper.
 		function after(p) { return Promise.resolve(p).then(function(v) { view.poll(); return v; }); }
@@ -368,6 +377,7 @@ return view.extend({
 				if (m) kv[m[1]] = m[2];
 			});
 			view.idle = kv.phase === 'done' ? bloat(kv) : null;
+			view.speed = kv.phase === 'done' ? kv : null;
 			view.paint();
 		});
 		// Set up on other hardware (a config restored onto a new router),
@@ -394,6 +404,7 @@ return view.extend({
 			view.paint();
 		});
 
+		if (view.modOn('updates')) h.updAvail().then(function(n) { view.upd = n; view.updDone = true; view.paint(); });
 		view.paint();
 		h.pollWhile(head, function() { return view.poll(); },
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
@@ -407,6 +418,8 @@ return view.extend({
 		else if (on('radar')) rest.push(b.radar);
 		else if (side.length) rest.push(E('div', { 'class': 'pro-col' }, side));
 		if (on('queue')) rest.push(b.cls);
+		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ].filter(on).map(function(m) { return b[m]; });
+		if (minis.length) rest.push(E('div', { 'class': 'pro-minis' }, minis));
 		return E([], [ head, b.alert, b.setup,
 			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
 			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
@@ -472,10 +485,10 @@ return view.extend({
 	// original direction coming in). Their sum is the Gaming traffic tile,
 	// whatever the queue type.
 	ctIngest: function(text) {
-		var C = this.ct, L = this.lt, now = Date.now() / 1000, dt = C.t ? now - C.t : 0, next = {}, rows = [], ub = 0, db = 0;
+		var C = this.ct, L = this.lt, now = Date.now() / 1000, dt = C.t ? now - C.t : 0, next = {}, rows = [], ub = 0, db = 0, devs = {};
 		String(text || '').split(/\n/).forEach(function(line) {
 			var r = h.ctRow(line);
-			if (!r || r.proto !== 'udp' || r.dscp !== 'ef') return;
+			if (!r) return;
 			r.key = r.fam + ':' + r.src + '/' + r.sport + '->' + r.dst + '/' + r.dport;
 			var p = C.prev[r.key];
 			next[r.key] = { up: r.upPkts, dn: r.dnPkts, ub: r.upBytes, db: r.dnBytes };
@@ -484,9 +497,17 @@ return view.extend({
 			r.dnPps = Math.max(0, Math.round((r.dnPkts - p.dn) / dt));
 			r.upBps = Math.max(0, Math.round((r.upBytes - p.ub) / dt));
 			r.dnBps = Math.max(0, Math.round((r.dnBytes - p.db) / dt));
-			if (!h.isLan(r.src) && h.isLan(r.rsrc)) [ 'Pps', 'Bps', 'Pkts', 'Bytes' ].forEach(function(k) {
+			var lanUp = h.isLan(r.src) || !h.isLan(r.rsrc);
+			if (!lanUp) [ 'Pps', 'Bps', 'Pkts', 'Bytes' ].forEach(function(k) {
 				var x = r['up' + k]; r['up' + k] = r['dn' + k]; r['dn' + k] = x;
 			});
+			// Per device (Top devices): the LAN end of the flow; LAN to LAN is not the line.
+			var dip = lanUp ? r.src : r.rsrc;
+			if (!(h.isLan(r.dst) && h.isLan(r.src)) && dip) {
+				var dv = devs[dip] || (devs[dip] = { ip: dip, up: 0, dn: 0 });
+				dv.up += r.upBps; dv.dn += r.dnBps;
+			}
+			if (r.proto !== 'udp' || r.dscp !== 'ef') return;
 			ub += r.upBps; db += r.dnBps;
 			if (r.upPps + r.dnPps > 0) rows.push(r);
 		});
@@ -495,6 +516,8 @@ return view.extend({
 			L.G.push({ t: now * 1000, dn: db * 8, up: ub * 8 });
 			while (L.G.length > 1 && L.G[0].t < (now - WIN) * 1000) L.G.shift();
 		}
+		C.devs = Object.keys(devs).map(function(k) { return devs[k]; }).filter(function(d) { return d.up + d.dn > 0; })
+			.sort(function(a, z) { return (z.up + z.dn) - (a.up + a.dn); });
 		C.rows = rows.sort(function(a, z) { return (z.upPps + z.dnPps) - (a.upPps + a.dnPps); });
 		C.n = (C.n || 0) + 1;
 	},
@@ -513,8 +536,10 @@ return view.extend({
 			h.rpcSafe(h.callState()),
 			pfDue ? h.rpcSafe(h.callPfServers(), { servers: [] }) : null,
 			view.sample(),
-			h.running(old) ? h.rpcSafe(h.callConntrack(CT_CAP)) : null
+			h.running(old) ? h.rpcSafe(h.callConntrack(view.modOn('devices') ? CT_DEV : CT_CAP)) : null,
+			view.modOn('lag') ? h.rpcSafe(h.callLagmon(false), {}) : null
 		]).then(function(r) {
+			if (r[5] && !r[5]._err) view.lag = r[5];
 			if (!r[1]._err) { view.stOut = r[1].output || ''; h.barFeed(r[1]); }
 			if (h.pfReal(r[2])) view.pf = r[2];
 			if (r[4] && !r[4]._err) view.ctIngest(r[4].output);
@@ -806,6 +831,110 @@ return view.extend({
 					E('b', { 'class': 'pro-best-ms' }, r.ping + ' ms') ]);
 			})) ];
 		});
+
+		// ---- The small cards: only those switched on (System > Theme). ----
+		function mini(title, link, kids) {
+			return [ E('h3', { 'class': 'qos-ex-card-title' }, [ title, link ? E('span', { 'class': 'qos-ex-tools' }, link) : '' ]) ].concat(kids);
+		}
+		function line(a, b) { return E('div', { 'class': 'pro-mini-r' }, [ E('span', { 'class': 'qx-sub' }, a), E('b', {}, b) ]); }
+		function note(t) { return E('div', { 'class': 'qx-sub' }, t); }
+
+		// Lag Monitor: the Gaming-class ping over the newest samples, the
+		// browsing ping, and the latest spike (lagmon columns as lagmonitor.js).
+		if (view.modOn('lag')) {
+			var d = view.lag, S = (d && d.samples) || [], EV = (d && d.events) || [], lk = h.go([ 'live', 'lagmonitor' ], _('Lag Monitor'));
+			var lastOf = function(k) { for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k]; return null; };
+			var lms = function(v) { return v == null ? '\u2014' : v < 0 ? _('lost') : v + ' ms'; };
+			var lev = EV.length ? EV[EV.length - 1] : null;
+			fill(b.lag, JSON.stringify([ d ? [ d.enabled, d.running, d.shaping ] : null, S.slice(-60).map(function(x) { return [ x[2], x[9], x[1] ]; }), lev ? lev[0] : 0 ]), function() {
+				if (!d) return mini(_('Lag Monitor'), lk, [ note(_('Reading…')) ]);
+				if (!d.enabled) return mini(_('Lag Monitor'), lk, [ note(_('Off. Turn it on to watch your ping for lag spikes.')) ]);
+				if (d.shaping === 0 || !d.running) return mini(_('Lag Monitor'), lk, [ note(_('Waiting: it runs while the shaper runs.')) ]);
+				var cut = Date.now() / 1000 - 86400, n = EV.filter(function(e) { return e[0] >= cut; }).length;
+				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP') };
+				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; });
+				return mini(_('Lag Monitor'), lk, [
+					h.qxSpark(gp, function(hi) { return _('Game ping over the last minutes, peak %d ms').format(hi); }),
+					line(_('Game ping'), lms(lastOf(2))), line(_('Browsing ping'), lms(lastOf(9))), line(_('Gateway'), lms(lastOf(1))),
+					note(!n ? _('No lag spikes in the last 24 hours.') : _('%d lag spike(s) in 24 hours; the latest: %s.').format(n, CAUSE[lev[9]] || lev[9])) ]);
+			});
+		}
+
+		// Top devices: the busiest LAN devices from the connection table (the
+		// busiest flows only, so a rate is a close estimate, not a meter).
+		if (view.modOn('devices')) {
+			var ipName = {};
+			Object.keys(view.macMap).forEach(function(mac) {
+				(view.macMap[mac] || []).forEach(function(ip) { if (view.names[mac]) ipName[String(ip).toLowerCase()] = view.names[mac]; });
+			});
+			var dl = ((view.ct.devs) || []).slice(0, 5), dtop = dl.length ? dl[0].up + dl[0].dn : 1;
+			fill(b.devices, JSON.stringify([ running, pfo, view.ct.n | 0, dl.map(function(x) { return [ x.ip, Math.round((x.up + x.dn) / 1e3) ]; }), Object.keys(ipName).length ]), function() {
+				var lk2 = h.go([ 'live', 'flows' ], _('Flows'));
+				if (!dl.length) return mini(_('Top devices'), lk2, [ note(pfo ? _('Ping Filter only: no connection counts.') : !running ? _('Shaper off.') : (view.ct.n | 0) < 2 ? _('Measuring…') : _('No traffic right now.')) ]);
+				return mini(_('Top devices'), lk2, [ E('div', { 'class': 'pro-cls-rows' }, dl.map(function(x) {
+					var i = E('i');
+					i.style.width = Math.max(3, Math.min(100, (x.up + x.dn) * 100 / dtop)).toFixed(0) + '%';
+					return E('div', { 'class': 'pro-dev-row' }, [
+						E('span', { 'class': 'pro-cls-n', 'title': x.ip }, ipName[x.ip.toLowerCase()] || x.ip),
+						E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]),
+						E('span', { 'class': 'pro-cls-v' }, '\u2193 ' + h.fmtRate(x.dn * 8) + ' \u00b7 \u2191 ' + h.fmtRate(x.up * 8)) ]);
+				})) ]);
+			});
+		}
+
+		// Last speed test: the saved Auto Setup result.
+		if (view.modOn('speed')) {
+			var sp = view.speed, age = sp ? Math.max(0, (+sp.now || 0) - (+sp.at || 0)) : 0;
+			var ago = age < 3600 ? Math.max(1, Math.round(age / 60)) + ' min' : age < 172800 ? Math.round(age / 3600) + ' h' : Math.round(age / 86400) + ' d';
+			fill(b.speed, JSON.stringify([ sp ? [ sp.down_kbps, sp.up_kbps, age < 3600 ? ago : '' , Math.round(age / 3600) ] : null, view.idle ? view.idle.grade : '', dlEff, ulEff ]), function() {
+				var lk3 = h.go([ 'autosetup' ], _('Auto Setup'));
+				if (!sp) return mini(_('Last speed test'), lk3, [ note(_('Not tested yet. Run the speed test on Auto Setup.')) ]);
+				return mini(_('Last speed test'), lk3, [
+					line(_('Download'), h.fmtMbps(+sp.down_kbps || 0) + ' Mbit/s'), line(_('Upload'), h.fmtMbps(+sp.up_kbps || 0) + ' Mbit/s'),
+					view.idle ? line(_('Bufferbloat'), view.idle.grade) : '',
+					line(_('Shaped to'), (dlEff && dlEff !== '0' ? h.fmtMbps(dlEff) : '\u2014') + ' / ' + (ulEff && ulEff !== '0' ? h.fmtMbps(ulEff) : '\u2014') + ' Mbit/s'),
+					note(_('Run %s ago.').format(ago)) ]);
+			});
+		}
+
+		// Health: the install's checks, the first fault by name.
+		if (view.modOn('health')) {
+			var nChk = CHECKS.length, nBad = bad.length + warns.length;
+			fill(b.health, JSON.stringify([ enabled, running, bad.map(function(c) { return c[0]; }), warns.length ]), function() {
+				var lk4 = h.go([ 'system', 'status' ], _('Status'));
+				if (!enabled) return mini(_('Health'), lk4, [ note(_('The shaper is off.')) ]);
+				if (!nBad) return mini(_('Health'), lk4, [ E('div', { 'class': 'qos-ex-check' }, [ E('span', { 'class': 'dot' }), _('All %d checks pass').format(nChk) ]),
+					note(running ? _('Nothing needs attention.') : _('Not running yet.')) ]);
+				return mini(_('Health'), lk4, [ E('div', { 'class': 'qos-ex-check bad' }, [ E('span', { 'class': 'dot' }),
+					bad.length ? bad[0][1] : _('See the notes above') ]),
+					note(_('%d thing(s) need attention.').format(nBad)) ]);
+			});
+		}
+
+		// Ping Filter at a glance.
+		if (view.modOn('pfact')) {
+			var nd = h.pfDevIps().length;
+			fill(b.pfact, JSON.stringify([ pfOn, act, cnt.live, cnt.allowed, cnt.blocked, nd, pfProfile(j) ]), function() {
+				var lk5 = h.go([ 'pingfilter', 'dashboard' ], _('Dashboard'));
+				if (!pfOn) return mini(_('Ping Filter'), lk5, [ note(_('Off. It blocks game servers that are too far or too slow.')) ]);
+				return mini(_('Ping Filter'), lk5, [ line(_('Mode'), pfProfile(j)),
+					line(_('Status'), act === 'active' ? _('In match') : act === 'matchmaking' ? _('Matchmaking') : _('Watching')),
+					line(_('Servers'), _('%d allowed \u00b7 %d blocked').format(cnt.allowed, cnt.blocked)),
+					line(_('Devices watched'), String(nd)) ]);
+			});
+		}
+
+		// Updates: the router's cached check, run once when the page opens.
+		if (view.modOn('updates')) {
+			var UN = { luci: _('LuCI app'), pf: _('Ping Filter'), shaper: _('Shaper') };
+			fill(b.updates, JSON.stringify([ !!view.updDone, view.upd ]), function() {
+				var lk6 = h.go([ 'system', 'maintenance' ], _('Maintenance'));
+				if (!view.updDone) return mini(_('Updates'), lk6, [ note(_('Checking…')) ]);
+				if (!view.upd.length) return mini(_('Updates'), lk6, [ note(_('No newer version found.')) ]);
+				return mini(_('Updates'), lk6, [ E('div', { 'class': 'qos-ex-check bad' }, [ E('span', { 'class': 'dot' }), _('A newer version is out') ]),
+					note(view.upd.map(function(k) { return UN[k] || k; }).join(', ')) ]);
+			});
+		}
 	},
 
 	handleSave:      null,

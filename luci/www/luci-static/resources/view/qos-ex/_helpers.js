@@ -1623,14 +1623,18 @@ return baseclass.extend({
 	// again once it has). Default sets no attribute.
 	THEMES: [ 'default', 'pro', 'luci' ],
 	// The Pro Overview's modules, in the order they sit on the page. The
-	// user picks MOD_MIN to MOD_MAX of them (settings.pro_modules); unset = all.
-	MODULES: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
-	MOD_MIN: 3, MOD_MAX: 6,
+	// user picks MOD_MIN to MOD_MAX of them (settings.pro_modules); unset = the
+	// first six (MOD_DEFAULT). The cap keeps the page to about one screen.
+	// Keep the names in step with the shim's ui_modules.
+	MODULES: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue',
+		'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ],
+	MOD_DEFAULT: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
+	MOD_MIN: 3, MOD_MAX: 8,
 	proModules: function() {
 		var v = '', self = this;
 		try { v = String(uci.get('qos-ex', 'settings', 'pro_modules') || ''); } catch (e) { v = ''; }
 		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
-		return (l.length >= this.MOD_MIN && l.length <= this.MOD_MAX) ? l : this.MODULES.slice();
+		return (l.length >= this.MOD_MIN && l.length <= this.MOD_MAX) ? l : this.MOD_DEFAULT.slice();
 	},
 	themeName: function() {
 		var t = null, s = null;

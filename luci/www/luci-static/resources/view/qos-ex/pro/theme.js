@@ -33,7 +33,13 @@ var MODS = {
 	radar:   [ _('Radar'), _('The game servers around your home, with a sweep.') ],
 	flows:   [ _('Gaming flow'), _('The game streams running now.') ],
 	servers: [ _('Best servers'), _('The lowest-ping servers the Ping Filter has seen.') ],
-	queue:   [ _('Gaming queue'), _('How the line is shared between Gaming, Voice, Normal and Bulk.') ]
+	queue:   [ _('Gaming queue'), _('How the line is shared between Gaming, Voice, Normal and Bulk.') ],
+	lag:     [ _('Lag Monitor'), _('Game and browsing ping over the last minutes, and the latest lag spike.') ],
+	devices: [ _('Top devices'), _('The busiest devices on the line right now.') ],
+	speed:   [ _('Last speed test'), _('The measured line, how old the test is, and the shaped rates.') ],
+	health:  [ _('Health'), _('A tick or the first thing wrong with the install.') ],
+	pfact:   [ _('Ping Filter'), _('The mode, the servers allowed and held, and the devices watched.') ],
+	updates: [ _('Updates'), _('Whether a newer QoS-Ex is out.') ]
 };
 
 var THEMES = [
