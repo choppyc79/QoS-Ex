@@ -2185,8 +2185,8 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-maint-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 12px; align-items: stretch; }
 .pro-maint-grid > .qos-ex-card { margin: 0; min-width: 0; }
 .pro-maint-grid > .pro-diag { grid-column: 1; grid-row: 1 / span 3; display: flex; flex-direction: column; }
-.pro-maint-grid > .pro-diag pre.qos-ex-pre { flex: 1 1 auto; max-height: none !important; min-height: 220px; }
-@media (max-width: 900px) { .pro-maint-grid { grid-template-columns: minmax(0, 1fr); } .pro-maint-grid > .pro-diag { grid-row: auto; } .pro-maint-grid > .pro-diag pre.qos-ex-pre { max-height: 340px !important; } }
+.pro-maint-grid > .pro-diag pre.qos-ex-pre { flex: 1 1 0; height: auto !important; max-height: none !important; min-height: 220px; box-sizing: border-box; }
+@media (max-width: 900px) { .pro-maint-grid { grid-template-columns: minmax(0, 1fr); } .pro-maint-grid > .pro-diag { grid-row: auto; } .pro-maint-grid > .pro-diag pre.qos-ex-pre { flex: none; height: 340px !important; } }
 /* Pro radar sweep: only while a gaming device is playing (svg.live); it turns once every 6 s.
  * It is a status light, not decoration, so it also turns with reduced motion on. */
 .pro-radar-sweep { display: none; transform-box: view-box; transform-origin: 0 0; pointer-events: none; } /* the SVG animation turns it about the centre itself */
