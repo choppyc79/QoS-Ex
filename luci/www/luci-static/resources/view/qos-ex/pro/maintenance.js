@@ -45,7 +45,7 @@ return view.extend({
 		// into checkPre; Copy uses clipboard API with execCommand fallback.
 		// (Service control lives on the Overview, beside Now playing.)
 		// ----------------------------------------------------------------
-		var checkPre = E('pre', { 'class': 'qos-ex-pre', 'style': 'max-height:340px' },
+		var checkPre = E('pre', { 'class': 'qos-ex-pre', 'style': 'height:340px' },
 			_('(press Generate debug report)'));
 
 		// All buttons disable while a call is in flight and the panel shows a
