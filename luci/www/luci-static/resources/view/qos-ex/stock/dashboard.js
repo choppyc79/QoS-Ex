@@ -349,7 +349,7 @@ return view.extend({
 				: [ 'radius', Math.min(20000, Math.round(km * 1.25)), _('Relax radius to %d km') ];
 			els.push(E('div', { 'class': 'pf2-learn' }, [
 				_('Matchmaking looks stuck: servers blocked, no game started.') + ' ',
-				E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(view, function() {
+				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
 					return h.callPfAction(relax[0], '', relax[1]).then(function(r) {
 						if (!(r && r.ok)) h.notifyErr(_('Action failed'));
 						return view.refresh();
