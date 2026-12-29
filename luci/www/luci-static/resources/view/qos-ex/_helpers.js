@@ -551,6 +551,7 @@ return baseclass.extend({
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
 	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
+	callUiColour:    rpc.declare({ object: 'qos-ex', method: 'ui_colour', params: [ 'colour' ] }),
 	callUiModules:   rpc.declare({ object: 'qos-ex', method: 'ui_modules', params: [ 'modules' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
@@ -1656,6 +1657,26 @@ return baseclass.extend({
 		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
 		if (t === 'default') root.removeAttribute('data-qx-theme');
 		else root.setAttribute('data-qx-theme', t);
+		this.qxColour();
+	},
+	// The Pro theme's colour set (System > Theme > Colour): settings.colour,
+	// as data-qx-colour on <html>; the first one is the default and sets none.
+	// Read from the config, else the last one seen in this browser.
+	COLOURS: [ 'original', 'navy', 'ember', 'violet' ],
+	colourName: function(pick) {
+		var c = pick || null, s = null;
+		if (!c) {
+			try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
+			if (s && typeof s === 'object') c = s.colour;
+			else { try { c = window.localStorage.getItem('qosex:colour'); } catch (e) { c = null; } }
+		}
+		return this.COLOURS.indexOf(c) < 0 ? this.COLOURS[0] : c;
+	},
+	qxColour: function(name) {
+		var root = document.documentElement, c = this.colourName(name);
+		try { window.localStorage.setItem('qosex:colour', c); } catch (e) {}
+		if (c === this.COLOURS[0]) root.removeAttribute('data-qx-colour');
+		else root.setAttribute('data-qx-colour', c);
 	},
 	// One page, three looks (System > Theme). Every menu entry opens a router
 	// (view/qos-ex/router/<page>.js), which opens the page of the saved

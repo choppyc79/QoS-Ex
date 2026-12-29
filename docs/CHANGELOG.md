@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.18 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.19 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+
+## LuCI app 1.5.5.19
+
+- Added: **System → Theme → Colour** (Pro theme): Original (the QoS-Ex greys with teal, the default), Navy (the old Pro colours), Ember (charcoal and orange) and Violet. A pick is saved at once for every browser (`settings.colour`, through the new `ui_colour` call) and the page recolours without a reload. Every Pro colour in `qos-ex.css` is now a `--px-*` variable, so a colour set is one block of variables. Layout and options are the same in every set; green for good and the other state colours do not change.
 
 ## LuCI app 1.5.5.18
 
