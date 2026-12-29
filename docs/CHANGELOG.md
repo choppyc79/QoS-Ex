@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.16 · Ping Filter 2.2.0.6 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.16 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+
+## Ping Filter 2.2.0.7
+
+- Fixed: **Report these ports** opened a blank GitHub issue with nothing filled in. GitHub serves an issue form only from the default branch, and `game_ports.yml` reaches it with the next release. The link now also carries the same text as a fixed layout (game, platform, the plays in a code block), so it fills a blank issue now, and the form once it is on `main`. Shorter: the last 15 lines.
 
 ## LuCI app 1.5.5.16
 
