@@ -2094,10 +2094,23 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-col > .qos-ex-card { margin: 0; }
 .pro-col > .pro-best { flex: 1 1 auto; }
 .pro-best-list { display: flex; flex-direction: column; gap: 10px; }
-.pro-best-row { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr auto; gap: 12px; align-items: center; }
-.pro-best-row.play { box-shadow: inset 3px 0 0 var(--qx-good); padding-left: 8px; }
-.pro-best-n code { margin-left: 4px; opacity: .7; font-size: 11px; }
-.pro-best-n .pf-pill { margin-left: 6px; }
+.pro-best-row { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr auto; gap: 12px; align-items: center; padding-left: 8px; }
+.pro-best-row.play { box-shadow: inset 3px 0 0 var(--qx-good); }
+.pro-best-n { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pro-best-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pro-best-ip { display: flex; align-items: center; gap: 6px; }
+.qx-now .qos-ex-tbl { min-width: 0; }
+/* Now playing: the live server is always "now", so drop Last seen; the table then fits the card and its Allow / Block buttons are not cut off. */
+:root[data-qx-theme="pro"] body.qx-app .qx-now .qos-ex-tbl th:nth-child(7),
+:root[data-qx-theme="pro"] body.qx-app .qx-now .qos-ex-tbl td:nth-child(7) { display: none; }
+:root[data-qx-theme="pro"] body.qx-app .qx-now .qos-ex-tbl th,
+:root[data-qx-theme="pro"] body.qx-app .qx-now .qos-ex-tbl td { padding-left: 6px; padding-right: 6px; }
+.pro-best-n code { opacity: .7; font-size: 11px; }
+@media (max-width: 480px) {
+	.pro-best-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+	.pro-best-row .pro-best-n { grid-column: 1 / -1; }
+	.pro-best-c { white-space: normal; }
+}
 .pro-best-ms { font-family: var(--qx-mono); min-width: 56px; text-align: right; }
 .pro-best-row .pro-seg { margin: 0; }
 /* Pro Status: LED grid; Logs: console. */
@@ -2143,7 +2156,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-form .qos-ex-dev-name { font-weight: 700; font-size: 14px; }
 .pro-form .qos-ex-dev-sub { font-family: var(--qx-mono); font-size: 12px; }
 .pro-form .qos-ex-dev-q { max-width: 32em; }
-@media (max-width: 600px) { .pro-form .qos-ex-dev-rows { grid-template-columns: 1fr; --qx-row: 7em; } }
+@media (max-width: 600px) { .pro-form .qos-ex-dev-rows { grid-template-columns: 1fr; --qx-row: 7em; } .pro-form .qos-ex-dev-row { grid-template-columns: minmax(0, 1fr); } .pro-form .qos-ex-seg { justify-self: start; } }
 /* Pro Setup: a signal chain on top (also the tab bar), each section a panel of label / control rows. */
 .pro-setup > .cbi-tabmenu { display: none; }
 .pro-chain { display: flex; align-items: stretch; gap: 0; margin: 0 0 16px; }
@@ -2179,6 +2192,10 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 	.pro-form.pro-setup .cbi-section-node > .cbi-value, .pro-form.pro-setup .cbi-section-node > div[data-tab] > .cbi-value { grid-template-columns: minmax(0, 1fr); }
 }
 .pro-setup .cbi-tabcontainer { padding: 0; }
+/* Cards the Pro forms hold that are not form rows (Ping Filter Tools): the section has no padding of its own, so inset what sits under the title. */
+.pro-form.pro-setup .cbi-section.qos-ex-card > .qos-ex-pf-adv-rows { padding: 4px 18px 12px; }
+.pro-form.pro-setup .cbi-section.qos-ex-card > .qos-ex-pf-adv-meta { margin: 0; padding: 12px 18px 0; }
+.pro-form.pro-setup .cbi-section.qos-ex-card > .qos-ex-pre { margin: 10px 18px 18px; }
 /* Lag Monitor: the chart key, the 24 h line, the Prime Time bars. */
 .qx-lm .qx-lm-key { margin-left: 10px; white-space: nowrap; }
 .qx-lm .qx-lm-key .sw { display: inline-block; width: 10px; height: 3px; vertical-align: middle; }
