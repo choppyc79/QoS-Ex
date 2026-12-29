@@ -5,7 +5,19 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.14 · Ping Filter 2.2.0.5 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.17 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## Ping Filter 2.2.0.8
+
+- Removed: Auto Distance, the port recorder and the game list (Ping Filter 2.2.0.3 to 2.2.0.7), as they were before 2.2.0.3. Gone with them: the `auto_distance*` and `auto_game` settings (a setting left in `/etc/config/qos-ex` is ignored), the `ports`, `games`, `games_refresh`, `games_list` and `ports_report` verbs, `/etc/qos-ex/games.tsv` and `pf-cache/ports.tsv` (an unused file left on flash is harmless), `games.tsv`, the game-ports issue form and the list tests. The entries below stay as history. Versions go up, not back, so routers take this as an update.
+
+## Shaper 3.3.2.12
+
+- Removed: the debug report's "game ports seen" section (3.3.2.10).
+
+## LuCI app 1.5.5.17
+
+- Removed: the Auto Distance settings (Games I play, Extra ports, wait, Radius and Ping Catch under Auto Distance), the Update game list and Report these ports buttons, and the "auto distance" Mode summary, in both themes.
 
 ## LuCI app 1.5.5.14
 
