@@ -1713,6 +1713,10 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--border-color-high: var(--px-line);
 	--border-color-medium: var(--px-line);
 	--border-color-low: var(--px-line2);
+	--primary-color-high: var(--px-acc);
+	--primary-color-medium: var(--px-acc);
+	--primary-color-low: var(--px-acc-d);
+	--on-primary-color: var(--px-p4);
 	background: var(--px-bg1);
 	color: var(--px-text);
 }
@@ -1979,8 +1983,8 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-node-s { font-size: 12px; opacity: .65; min-height: 1.2em; }
 .pro-chain .pro-wire { flex: 0 0 22px; align-self: center; height: 2px; background: var(--qx-line); position: relative; }
 .pro-chain .pro-wire::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--qx-line); border-right: 0; }
-.pro-form.pro-setup .cbi-section { --qx-sec: var(--qx-acc); margin: 0 0 16px; padding: 0; border: 1px solid var(--qx-line); border-radius: 6px; background: var(--qx-panel); overflow: hidden; }
-.pro-form.pro-setup .cbi-section > h3 { margin: 0; padding: 12px 18px; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; border-left: 4px solid var(--qx-sec); background: color-mix(in srgb, var(--qx-sec) 8%, transparent); }
+.pro-form.pro-setup .cbi-section { --qx-sec: var(--qx-acc); margin: 0 0 16px; padding: 0; border: 1px solid var(--qx-line); border-radius: 4px; background: var(--qx-panel); overflow: hidden; }
+.pro-form.pro-setup .cbi-section > h3 { margin: 0; padding: 12px 18px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; border-left: 3px solid var(--qx-sec); background: var(--px-p0); }
 .pro-form.pro-setup .cbi-section-node { display: block; padding: 0; }
 .pro-form.pro-setup .cbi-section-node > .cbi-value { display: grid; grid-template-columns: minmax(170px, 260px) minmax(0, 1fr); column-gap: 28px; align-items: start; margin: 0; padding: 12px 18px; border: 0; border-top: 1px solid var(--qx-line); border-radius: 0; background: none; }
 .pro-form.pro-setup .cbi-section-node > .cbi-value > .cbi-value-title { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; padding: 6px 0 0; }
