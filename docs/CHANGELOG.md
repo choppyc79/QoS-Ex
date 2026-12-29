@@ -9,6 +9,7 @@ Current: **LuCI app 1.5.5.23 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 ## LuCI app 1.5.5.23
 
+- Changed: the secondary (dim) text is lighter in all four colour sets, so help text and captions read more easily. Green is now only for good status (a clear green, #46d36a) and the colour set's accent is only for links, selection and highlights; before, the two were nearly the same teal. The glow around the active card and the in-match banner is softer.
 - Changed: the Pro look uses its own accent everywhere. Links, help icons and the primary buttons (Save & Apply) were LuCI blue and now follow the chosen colour. The Setup and Ping Filter section headings match the Overview card headings (small, upper-case, letter-spaced, neutral background, accent bar), and their corners are 4 px like the other cards. No layout or option changes.
 
 ## LuCI app 1.5.5.22
