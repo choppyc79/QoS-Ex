@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.15 · Ping Filter 2.2.0.6 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.16 · Ping Filter 2.2.0.6 · shaper 3.3.2.11**
+
+## LuCI app 1.5.5.16
+
+- Fixed: Ping Filter → Settings failed with "TypeError: Cannot convert undefined or null to object" and drew nothing while the game list was empty (the **Games I play** box had no choices to draw). It now says there are no games yet, and leaves what is saved alone. Both themes.
 
 ## Ping Filter 2.2.0.6
 
