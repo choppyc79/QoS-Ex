@@ -707,6 +707,59 @@ _pf_games_ports() {
 	}
 	END { print out }' "$PF_GAMES_FILE"
 }
+# The branch the router follows (as the LuCI app's update does): the update
+# branch setting, else the one the last update installed, else main.
+_pf_games_ref() {
+	local r
+	r=$(uci -q get $UCI_CFG.settings.update_branch)
+	case "$r" in dev|main|v2) echo "$r"; return 0 ;; esac
+	r=""; [ -r /etc/qos-ex/installed-ref ] && read -r r < /etc/qos-ex/installed-ref
+	case "$r" in dev|v2) echo "$r" ;; *) echo main ;; esac
+}
+# pf games refresh: games.tsv and SHA256SUMS from the repo (public, no
+# token), the file's line in the sums compared with its checksum, then the
+# list checked row by row; only then does it replace $PF_GAMES_ETC (a temp
+# beside it, then a rename). Any failure keeps the list there. "quiet": no
+# message on success.
+pf_games_refresh() {
+	local ref base t="$PF_RUN_DIR/.games.$$" want got why=""
+	ref=$(_pf_games_ref)
+	base="https://raw.githubusercontent.com/choppyc79/QoS-Ex/$ref"
+	mkdir -p "$PF_RUN_DIR" "${PF_GAMES_ETC%/*}" 2>/dev/null
+	if ! _pf_fetch 20 -T 15 -qO "$t.sums" "$base/SHA256SUMS" 2>/dev/null || ! _pf_fetch 20 -T 15 -qO "$t.tsv" "$base/games.tsv" 2>/dev/null; then
+		why="could not fetch it from the repo ($ref)"
+	else
+		want=$(awk '$2 == "games.tsv" { print $1; exit }' "$t.sums" 2>/dev/null)
+		got=$(sha256sum "$t.tsv" 2>/dev/null | cut -d' ' -f1)
+		if [ -z "$want" ] || [ "$want" != "$got" ]; then
+			why="its checksum does not match the repo's (a cached copy, or a change in transit)"
+		elif ! _pf_games_check "$t.tsv" > "$t.msg" 2>&1; then
+			why="the list was refused: $(head -n 1 "$t.msg")"
+		elif ! cp "$t.tsv" "$PF_GAMES_ETC.new" 2>/dev/null || ! mv "$PF_GAMES_ETC.new" "$PF_GAMES_ETC" 2>/dev/null; then
+			why="could not save it to $PF_GAMES_ETC"
+		fi
+	fi
+	rm -f "$t.sums" "$t.tsv" "$t.msg" "$PF_GAMES_ETC.new" 2>/dev/null
+	if [ -n "$why" ]; then
+		err "game list not updated, kept the one in use: $why"
+		return 1
+	fi
+	date +%s > "$PF_RUN_DIR/.games.stamp" 2>/dev/null
+	[ "${1:-}" = quiet ] || msg "game list updated ($(grep -vc '^#\|^id' "$PF_GAMES_ETC") games and platforms, from $ref)"
+	return 0
+}
+# pf games: what the router has.
+pf_games_show() {
+	local f=$PF_GAMES_ETC
+	[ -s "$f" ] || f=$PF_GAMES_PKG
+	if [ -s "$f" ]; then
+		echo "# $f"
+		grep -v '^#' "$f"
+	else
+		echo "(no game list on this router: run  $0 games refresh)"
+	fi
+}
+
 # _pf_auto_ports <extra ports> <id:platform ...>: sets PF_AUTO_PORTS_AWK, what
 # Auto Distance watches. No games ticked: the extra ports, 3074 when there are
 # none (as before the game list). Games ticked: their ports and the extra
@@ -5689,7 +5742,8 @@ pf_daemon_loop() {
 	# ct bytes / packets are zero without conntrack accounting.
 	sysctl -w net.netfilter.nf_conntrack_acct=1 >/dev/null 2>&1
 	local _cfg="/etc/config/$UCI_CFG" _cs="$PF_RUN_DIR/.cfg.stamp"
-	local _last_cfg=0 _last_up=0 _tb="" _t _view=0 now state _slept
+	local _last_cfg=0 _last_up=0 _last_gm=0 _tb="" _t _view=0 now state _slept
+	{ read -r _last_gm < "$PF_RUN_DIR/.games.stamp"; } 2>/dev/null || _last_gm=0
 	PF_START_TS=$(date +%s)
 	PF_HS_PID=""; PF_HS_SRC=""; PF_HS_BAD=""
 	while :; do
@@ -5732,6 +5786,12 @@ pf_daemon_loop() {
 		PF_SKIP_UPKEEP=1
 		if [ $((now - _last_up)) -ge "${PF_UPKEEP:-30}" ]; then
 			PF_SKIP_UPKEEP=0; _last_up=$now
+		fi
+		# The game list, once a day while Auto Distance has games ticked (in
+		# the background: a fetch never holds the loop).
+		if [ "$PF_AUTO_DIST" = 1 ] && [ -n "$PF_AUTO_GAMES" ] && [ $((now - _last_gm)) -ge "${PF_GAMES_EVERY:-86400}" ]; then
+			_last_gm=$now
+			( _pf_title pf-games; exec </dev/null >/dev/null 2>&1; pf_games_refresh quiet ) &
 		fi
 		_pf_hs_tick
 		_pf_ct_snap
@@ -7506,6 +7566,7 @@ pf_dispatch() {
 		try)       pf_try "$2" ;;
 		sessions)  pf_sessions_json ;;
 		ports)     pf_ports_report ;;
+		games)     case "$2" in refresh) pf_games_refresh ;; *) pf_games_show ;; esac ;;
 		geo_check) pf_geo_check "$2" ;;
 		refresh_lists) pf_refresh_lists ;;
 		enable)    pf_set_enabled enable ;;
@@ -7539,6 +7600,7 @@ pf_dispatch() {
 Ping Filter — part of QoS-Ex
 Usage: $0 {start|stop|restart|reload|status|servers|scan}
        $0 ports                   # ports of recent plays (recorder, observe only)
+       $0 games [refresh]         # the game list Auto Distance uses / fetch the repo's
        $0 {enable|disable}
        $0 threshold <ms>          # ping limit (ping mode), 0 = watch only
        $0 mode <ping|distance>

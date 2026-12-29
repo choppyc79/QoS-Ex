@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The game list: the checker (_pf_games_check) and the loader (_pf_games_ports)
 # cut out of QoS-Ex-PF.sh and run on small lists. Run: sh tools/test-games.sh
+# shellcheck disable=SC2034  # the variables are read by functions cut out of QoS-Ex-PF.sh
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-for f in _isnum _pf_ports_norm _pf_games_check _pf_games_ports _pf_auto_ports; do
+for f in _isnum _pf_ports_norm _pf_games_check _pf_games_ports _pf_auto_ports _pf_games_ref pf_games_refresh; do
 	sed -n "/^$f() {/,/^}/p" QoS-Ex-PF.sh > "$T/f.$f"
 	[ -s "$T/f.$f" ] || { echo "no $f in QoS-Ex-PF.sh"; exit 1; }
 	# shellcheck disable=SC1090  # the function just cut out
@@ -50,7 +51,38 @@ eq "no games: the typed ports" "$(ports "30000-30070" "")" "30000-30070"
 eq "a game drops generic 3074" "$(ports "3074" "fortnite:ps5")" "9100-9200 15112-15112"
 eq "a game adds to extra ports" "$(ports "40000" "fortnite:ps5")" "40000-40000 9100-9200 15112-15112"
 eq "a ticked game with no ports watches nothing" "$(ports "3074" "nothing:ps5")" ""
-# shellcheck disable=SC2034  # read by the functions cut out above
 PF_GAMES_FILE=$T/none
 eq "no file gives none" "$(_pf_games_ports fortnite:ps5)" ""
+
+# --- refresh: the repo's files come from a folder; uci, msg and err are stubs ---
+msg() { :; }
+err() { echo "$*" >> "$T/errs"; }
+uci() { echo "$UBR"; }
+UBR=dev; eq "ref from the update branch setting" "$(_pf_games_ref)" "dev"
+UBR=""; eq "ref falls back to main" "$(_pf_games_ref)" "main"
+UCI_CFG=qos-ex; PF_RUN_DIR=$T/run; PF_GAMES_ETC=$T/etc/games.tsv
+mkdir -p "$T/repo" "$T/etc"
+_pf_fetch() {   # secs, then wget args: -T n -qO file url
+	for _a in "$@"; do _u=$_a; done; _o=""
+	while [ $# -gt 0 ]; do [ "$1" = -qO ] && { _o=$2; break; }; shift; done
+	[ -f "$T/repo/${_u##*/}" ] || return 1
+	cp "$T/repo/${_u##*/}" "$_o"
+}
+sums() { ( cd "$T/repo" && sha256sum games.tsv | sed 's/ [ *]/  /' > SHA256SUMS ); }
+cp "$T/good" "$T/repo/games.tsv"; sums
+echo old > "$T/etc/games.tsv"
+pf_games_refresh quiet; r=$?
+[ "$r" = 0 ] && cmp -s "$T/good" "$T/etc/games.tsv" && ok "a good list replaces the old" || bad "good list not installed (exit $r)"
+echo old > "$T/etc/games.tsv"; echo tampered >> "$T/repo/games.tsv"
+pf_games_refresh quiet; r=$?
+[ "$r" != 0 ] && [ "$(cat "$T/etc/games.tsv")" = old ] && ok "a checksum mismatch keeps the old list" || bad "mismatch accepted (exit $r)"
+printf '<html>404</html>\n' > "$T/repo/games.tsv"; sums
+pf_games_refresh quiet; r=$?
+[ "$r" != 0 ] && [ "$(cat "$T/etc/games.tsv")" = old ] && ok "an HTML page keeps the old list" || bad "html accepted (exit $r)"
+cp "$T/p3074" "$T/repo/games.tsv"; sums
+pf_games_refresh quiet; r=$?
+[ "$r" != 0 ] && [ "$(cat "$T/etc/games.tsv")" = old ] && ok "a list the checker rejects keeps the old list" || bad "bad list accepted (exit $r)"
+rm -f "$T/repo/games.tsv" "$T/repo/SHA256SUMS"
+pf_games_refresh quiet; r=$?
+[ "$r" != 0 ] && [ "$(cat "$T/etc/games.tsv")" = old ] && ok "no reply keeps the old list" || bad "failed fetch changed the list (exit $r)"
 exit $FAIL
