@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.7"
+VERSION="2.2.0.6"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -1194,20 +1194,11 @@ pf_ports_report() {
 # last plays (ports only, no address), for the user to check and send. The
 # router sends nothing itself.
 pf_ports_report_url() {
-	local game plat plays
+	local game plat body
 	game=$(printf '%s' "$1" | tr -cd 'a-z0-9-')
 	plat=$(printf '%s' "$2" | tr -cd 'a-z0-9')
-	plays=$(pf_ports_report | tail -n 15)
-	# template= fills the issue form once game_ports.yml is on the default
-	# branch; until then GitHub opens a blank issue and body= fills that.
-	printf 'https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml&labels=game-list&title=Game%%20ports%%3A%%20&game=%s&platform=%s&ports=%s&body=%s\n' \
-		"$game" "$plat" "$(printf '%s\n' "$plays" | _pf_urlenc)" \
-		"$(printf 'Game: %s\nPlatform: %s\n\nPorts the recorder kept (no addresses; delete any play that was not this game):\n```\n%s\n```\n' "$game" "$plat" "$plays" | _pf_urlenc)"
-}
-# stdin as a URL query value: the characters that matter escaped, lines
-# joined with %0A.
-_pf_urlenc() {
-	sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/&/%26/g; s/+/%2B/g; s/"/%22/g; s/`/%60/g; s/\t/%09/g' | awk '{ printf "%s%%0A", $0 }'
+	body=$(pf_ports_report | tail -n 25 | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/&/%26/g; s/+/%2B/g; s/"/%22/g; s/\t/%09/g' | awk '{ printf "%s%%0A", $0 }')
+	printf 'https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml&game=%s&platform=%s&ports=%s\n' "$game" "$plat" "$body"
 }
 # Land the blocks put off while a server was played: once it is out of
 # session it is graded on what it holds now (no guard), blocked (conntrack
