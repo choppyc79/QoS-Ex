@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Map (the page for System > Theme > QoS-Ex Pro): the default map
+// QoS-Ex Pro Map: the map
 // and its controls. The radar of the servers is on the Pro Overview.
 'require view';
 'require uci';

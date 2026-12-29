@@ -6,7 +6,7 @@
 'require poll';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Servers (the page for System > Theme > QoS-Ex Pro): the default
+// QoS-Ex Pro Servers: the
 // page's data and actions as a server lobby: a state mark on every row (a
 // dot, a dashed ring or a cross, so state reads without colour) and a ping bar.
 //

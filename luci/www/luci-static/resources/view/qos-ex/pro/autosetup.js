@@ -5,7 +5,7 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Auto Setup (System > Theme > QoS-Ex Pro): the default page under a glance strip of what is set now.
+// QoS-Ex Pro Auto Setup: the page under a glance strip of what is set now.
 
 // A glance strip above the page: the values most often looked for, from UCI
 // (as text: E() with a string is innerHTML).

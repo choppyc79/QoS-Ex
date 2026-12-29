@@ -5,7 +5,7 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Maintenance (System > Theme > QoS-Ex Pro): the default page under a glance strip of the update branch and what is on.
+// QoS-Ex Pro Maintenance: the page under a glance strip of the update branch and what is on.
 
 // A glance strip above the page: the values most often looked for, from UCI
 // (as text: E() with a string is innerHTML).
@@ -575,7 +575,7 @@ return view.extend({
 			glance([ [ _('Update branch'), glBr ],
 				[ _('Shaper'), onoff(uci.get('qos-ex', 'settings', 'enabled')) ],
 				[ _('Ping Filter'), onoff(uci.get('qos-ex', 'pingfilter', 'enabled')) ],
-				[ _('Theme'), String(h.themeName()) ] ]),
+				[ _('Colour'), String(h.colourName()) ] ]),
 			verSection,
 			E('div', { 'class': 'pro-maint-grid' }, [ checkSection, autoSection, backupSection, dangerSection ])
 		]);

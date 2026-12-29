@@ -5,7 +5,7 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Theme (System > Theme > QoS-Ex Pro): the default picker under a glance strip of the theme in use.
+// QoS-Ex Pro Theme: the picker under a glance strip of the theme in use.
 
 // A glance strip above the page: the values most often looked for, from UCI
 // (as text: E() with a string is innerHTML).
@@ -14,7 +14,6 @@ function glance(items) {
 		return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, [ x[0] ]), E('div', { 'class': 'pro-glance-v' }, [ x[1] ]) ]);
 	}));
 }
-function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? _('on') : _('off'); }
 
 // Theme (Network > QoS-Ex > System > Theme): QoS-Ex has one look, Pro. Here the
 // colour set and the Overview modules are picked; each pick is saved at once
@@ -22,7 +21,7 @@ function onoff(v) { return /^(1|yes|on|true|enabled)$/i.test(String(v || '')) ? 
 // reload. The stylesheet reads the colour from data-qx-colour on <html>.
 
 // The Overview modules (Pro): Now playing and the controls always show; these
-// are the cards the user can leave out. h.MOD_MIN to h.MOD_MAX stay on.
+// are the cards the user can leave out. h.MOD_MIN to h.MOD_BUDGET (by weight) stay on.
 var MODS = {
 	bloat:   [ _('Bufferbloat'), _('How much your ping rises when the line is busy.') ],
 	traffic: [ _('Traffic stats'), _('Download, upload and gaming traffic, live.') ],

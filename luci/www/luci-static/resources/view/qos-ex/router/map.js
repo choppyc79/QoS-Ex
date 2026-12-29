@@ -2,9 +2,7 @@
 'require view';
 'require view.qos-ex._helpers as h';
 
-// Router for map: opens the page of the saved theme (h.routeView).
-// QoS-Ex (default) is pingfilter.map, unchanged. The QoS-Ex Pro page goes
-// in here, as its name under view/qos-ex/pro/, when it is built.
+// Menu entry for map: opens the Pro page (h.routeView).
 return view.extend({
-	__init__: function() { return h.routeView('pingfilter.map', 'map'); }
+	__init__: function() { return h.routeView('pro.map'); }
 });

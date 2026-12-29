@@ -5,8 +5,8 @@
 'require poll';
 'require view.qos-ex._helpers as h';
 
-/* QoS-Ex Pro Ping Filter Dashboard (the page for System > Theme > QoS-Ex Pro):
- * the same data, polling and controls as the default Dashboard, laid out as a
+/* QoS-Ex Pro Ping Filter Dashboard:
+ * the same data, polling and controls as the old Dashboard, laid out as a
  * game HUD (a big ping, LED-segment meters, a ladder with score bars).
  *
  * Ping Filter → Dashboard, laid out as the Overview: Now playing with its

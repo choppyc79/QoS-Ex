@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Stats (System > Theme > QoS-Ex Pro): the default Stats page with a
+// QoS-Ex Pro Stats: the Stats page with a
 // hero row of big figures per direction (rate in use, peak, gaming delay, drops),
 // and a segment meter of its rate against its own peak on each class card.
 'require view';

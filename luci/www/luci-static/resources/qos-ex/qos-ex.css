@@ -58,9 +58,6 @@ body.qx-app .cbi-map-descr {
 	padding: 5px 0;
 	overflow-wrap: anywhere;
 }
-/* Key/value pairs two to a row on a wide box. */
-.qos-ex-grid.qos-ex-grid-4 { grid-template-columns: minmax(120px, max-content) 1fr minmax(120px, max-content) 1fr; }
-@media (max-width: 900px) { .qos-ex-grid.qos-ex-grid-4 { grid-template-columns: minmax(96px, max-content) 1fr; } }
 /* Two cards side by side, equal height (Status: qdisc setup left, class
  * rates right); stacked on narrow screens. */
 .qos-ex-cols {
@@ -78,23 +75,8 @@ body.qx-app .cbi-map-descr {
 .qos-ex-rate > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .qos-ex-rate .qos-ex-share { flex: 0 0 auto; min-width: 0; }
 .qos-ex-rate .qos-ex-share > i { background: currentColor; opacity: .55; }
-.qos-ex-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin: 12px 0 0;
-}
 .pf-keyline {
 	margin-top: 8px;
-}
-.qos-ex-svc {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	align-items: center;
-}
-.qos-ex-svc .btn[disabled] {
-	cursor: default;
 }
 .qos-ex-grid code,
 .qos-ex-card code,
@@ -126,34 +108,6 @@ body.qx-app .cbi-map-descr {
 	flex: 1 1 220px;
 	min-width: 160px;
 }
-.qos-ex-bar .qos-ex-spacer {
-	flex: 1 1 auto;
-}
-.qos-ex-bar.qos-ex-bar-grid {
-	align-items: flex-end;
-	gap: 8px 10px;
-}
-.qos-ex-bar .qos-ex-field {
-	display: inline-flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 3px;
-	white-space: nowrap;
-}
-.qos-ex-bar .qos-ex-field select,
-.qos-ex-bar .qos-ex-field input[type=text] {
-	flex: 0 0 auto;
-	width: 100%;
-}
-.qos-ex-bar .qos-ex-field.wide {
-	flex: 1 1 200px;
-	min-width: 150px;
-}
-.qos-ex-bar-sep {
-	align-self: stretch;
-	width: 1px;
-	margin: 3px 3px 5px;
-}
 .qos-ex-bar .qos-ex-chip {
 	align-self: flex-end;
 	gap: 7px;
@@ -165,15 +119,6 @@ body.qx-app .cbi-map-descr {
 }
 .qos-ex-bar .qos-ex-chip input[type=checkbox] {
 	margin: 0;
-}
-.qos-ex-bar .qos-ex-bar-btn {
-	height: 28px;
-	padding: 0 13px;
-	cursor: pointer;
-}
-.qos-ex-bar .qos-ex-bar-count {
-	align-self: flex-end;
-	padding-bottom: 6px;
 }
 .qos-ex-tiles {
 	display: flex;
@@ -239,24 +184,6 @@ body.qx-app .cbi-map-descr {
 	height: 132px;
 	display: block;
 }
-.qos-ex-legend {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-	gap: 4px 14px;
-	margin: 2px 0 4px;
-}
-.qos-ex-legend > span {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.qos-ex-legend i.sw {
-	width: 10px;
-	height: 10px;
-	display: inline-block;
-	margin-right: 5px;
-	vertical-align: -1px;
-}
 .qos-ex-sharewrap {
 	display: flex;
 	align-items: center;
@@ -290,12 +217,6 @@ details.qos-ex-raw > summary {
 	cursor: pointer;
 	padding: 5px 0;
 	user-select: none;
-}
-.qos-ex-badge-game {
-	display: inline-block;
-	margin-left: 6px;
-	padding: 0 5px;
-	vertical-align: middle;
 }
 .qos-ex-tbl {
 	width: 100%;
@@ -411,12 +332,6 @@ details.qos-ex-raw > summary {
 	white-space: pre-wrap;
 	min-height: 6em;
 }
-.qos-ex-pf-adv-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 10px;
-	margin: 4px 0 8px 0;
-}
 .qos-ex-pf-adv-btn {
 	min-width: 11em;
 }
@@ -456,13 +371,6 @@ details.qos-ex-raw > summary {
 	align-items: center;
 	gap: 2px;
 	flex-wrap: wrap;
-}
-.pf2-dot {
-	display: inline-block;
-	width: 9px;
-	height: 9px;
-	vertical-align: middle;
-	margin: 0 3px 0 8px;
 }
 .pf2-learn {
 	padding: 8px 12px;
@@ -526,12 +434,6 @@ details.qos-ex-raw > summary {
 }
 .leaflet-popup-content .pf-popup-src {
 	margin-top: 2px;
-}
-.leaflet-popup-content .pf-popup-actions {
-	display: flex;
-	gap: 5px;
-	margin-top: 9px;
-	flex-wrap: wrap;
 }
 .leaflet-popup-content .pf-popup-scroll {
 	overflow-y: auto;
@@ -645,81 +547,11 @@ details.qos-ex-raw > summary {
 	margin-right: 5px;
 	vertical-align: middle;
 }
-.pf-lists-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-	gap: 16px;
-	margin-top: 4px;
-}
-.pf-lists-grid > .qos-ex-card {
-	margin-bottom: 0;
-}
-.pf-list-card {
-	display: flex;
-	flex-direction: column;
-}
-.pf-list-card > .qos-ex-card-title {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-.pf-list-dot {
-	display: inline-block;
-	width: 9px;
-	height: 9px;
-	flex-shrink: 0;
-}
 .pf-list-scroll {
 	min-height: 40vh;
 	max-height: 40vh;
 	overflow-y: auto;
 	margin-bottom: 10px;
-}
-.pf-list-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 8px 10px;
-}
-.pf-list-row-main {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-	flex: 1;
-}
-.pf-list-row-meta {
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	flex-shrink: 0;
-}
-.pf-list-ping {
-	min-width: 50px;
-	text-align: right;
-}
-.pf-list-last {
-	min-width: 30px;
-	text-align: right;
-}
-.pf-list-count {
-	margin-left: auto;
-}
-.pf-list-empty {
-	padding: 12px;
-}
-.pf-list-add {
-	display: flex;
-	gap: 7px;
-	margin-top: auto;
-}
-.pf-list-add input {
-	flex: 1;
-	padding: 6px 10px;
-}
-.pf-list-add button {
-	padding: 6px 15px;
-	cursor: pointer;
 }
 .pf2-ladder-scroll,
 .pf-devbox,
@@ -777,12 +609,8 @@ details.qos-ex-raw > summary {
 @media (pointer: coarse) {
 .pf-actbtn,
 	.pf-popup-btn,
-	.pf-list-add button,
 	.pf-map-sizer button {
 		padding: 8px 13px;
-	}
-	.pf-list-row {
-		padding: 11px;
 	}
 	.pf-actbtn {
 		margin-bottom: 2px;
@@ -868,18 +696,13 @@ details.qos-ex-raw > summary {
 }
 
 /* Status dots: round, coloured by state. */
-.qos-ex-check .dot, .pf-badge-connected, .pf-legend-dot, .pf-list-dot, .pf2-dot,
-.qx-dev-dot { display: inline-block; border-radius: 50%; }
-.qos-ex-check.ok .dot, .pf-badge-connected, .pf-list-dot.wl, .qx-dev-dot.on { background: var(--success-color-high, #46a546); }
-.qos-ex-check.bad .dot, .pf-list-dot.bl, .qx-dev-dot.off                  { background: var(--error-color-high, #c43c35); }
-.qx-dev-dot { width: 9px; height: 9px; margin-right: 5px; }
-.pf-list-dot { width: 9px; height: 9px; }
+.qos-ex-check .dot, .pf-badge-connected, .pf-legend-dot { display: inline-block; border-radius: 50%; }
+.qos-ex-check.ok .dot, .pf-badge-connected { background: var(--success-color-high, #46a546); }
+.qos-ex-check.bad .dot { background: var(--error-color-high, #c43c35); }
 .pf-legend-dot { display: inline-block; background: currentColor; }
-.pf-legend-dot.hollow, .pf-legend-dot.ring { background: transparent; border: 2px solid currentColor; box-sizing: border-box; }
+.pf-legend-dot.ring { background: transparent; border: 2px solid currentColor; box-sizing: border-box; }
 .pf-legend-dot.dashed { background: transparent; border: 2px dashed currentColor; box-sizing: border-box; }
 .pf-legend-chip[aria-pressed="false"] { opacity: .45; }
-.qos-ex-legend .sw { display: inline-block; }
-.qos-ex-strike { text-decoration: line-through; }
 /* Maintenance > Versions & updates: component | installed | latest | state. */
 .qos-ex-upd { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 6px 22px; align-items: center; }
 .qos-ex-upd > .qos-ex-upd-h { color: var(--text-color-medium, var(--qx-mute-fb)); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
@@ -909,7 +732,6 @@ details.qos-ex-raw > summary {
 }
 .qos-ex-grid > div { border-top: 1px solid var(--border-color-low, #eee); }
 .qos-ex-grid > div:nth-child(-n+2) { border-top: none; }
-@media (min-width: 901px) { .qos-ex-grid.qos-ex-grid-4 > div:nth-child(-n+4) { border-top: none; } }
 .qos-ex-share { background: var(--border-color-low, #eee); }
 
 /* ============================================================================
@@ -929,8 +751,7 @@ details.qos-ex-raw > summary {
 	box-sizing: border-box;
 }
 /* A card inside a card keeps the lighter line so the nesting reads. */
-.qos-ex-card .qos-ex-card,
-.pf-lists-grid > .qos-ex-card { border-color: var(--border-color-low, #eee); }
+.qos-ex-card .qos-ex-card { border-color: var(--border-color-low, #eee); }
 
 /* Form rows sit closer than the theme default. */
 .qos-ex-scope .cbi-value { margin-bottom: 8px; }
@@ -1010,7 +831,6 @@ details.qos-ex-raw > summary {
 :is(.pf2-ladder, .pf-rows) tr.open > td { background: var(--background-color-low, #f7f7f7); }
 .pf-rows td.pf-acts { white-space: nowrap; }
 .pf-rows td.pf-acts .pf-actbtn { margin-left: 4px; }
-.pf-list-wrap { height: auto; min-height: 30vh; }
 .qos-ex-pf-adv-rows { grid-template-columns: max-content 1fr; align-items: center; }
 .qos-ex-pf-adv-rows .qos-ex-pf-adv-btn { width: 100%; }
 @media (max-width: 600px) { .qos-ex-pf-adv-rows { grid-template-columns: 1fr; } .qos-ex-pf-adv-rows > div:nth-child(even) { padding-top: 0; } }
@@ -1063,8 +883,7 @@ details.qos-ex-raw > summary {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 	font-size: 12px;
 }
-.qos-ex-tbl, .pf2-ladder td, .qos-ex-grid > div, .qos-ex-tile-v,
-.qos-ex-legend > span, .qos-ex-sharep, .pf-list-row-meta { font-variant-numeric: tabular-nums; }
+.qos-ex-tbl, .pf2-ladder td, .qos-ex-grid > div, .qos-ex-tile-v, .qos-ex-sharep { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .qos-ex-tbl { font-size: 11px; } }
 
 /* Flows: header bar (search + controls), a class strip that filters,
@@ -1295,7 +1114,7 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-go { white-space: nowrap; font-size: 12px; }
 .qx-big.good, .qx-ctl-stat.on   { color: var(--qx-good); }
 .qx-big.ok, .qx-ctl-stat.warn   { color: var(--qx-ok); }
-.qx-big.poor, .qx-bad           { color: var(--qx-bad); }
+.qx-big.poor { color: var(--qx-bad); }
 .qx-ctl-stat.play               { color: var(--qx-acc-2); }
 .qx-ctl-stat.off                { color: var(--text-color-medium, var(--qx-mute-fb)); }
 
@@ -1356,10 +1175,8 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-now { display: flex; flex-direction: column; box-shadow: inset 0 3px 0 var(--qx-acc); }
 .qx-now > .qx-now-empty { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
 .qx-now.playing { box-shadow: inset 0 3px 0 var(--qx-acc-2); }
-.qx-now-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; align-content: center; flex: 1 1 auto; margin: 12px 0 8px; }
 .qx-now-where { min-width: 0; }
 .qx-now-title { font-size: 18px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qx-now-ping { text-align: right; }
 .qx-now-empty { padding: 16px 0 6px; }
 .qx-now-empty .qx-now-title { white-space: normal; }
 .qx-grade {
@@ -1408,11 +1225,6 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-meter > i.good { background: var(--qx-good); }
 .qx-meter > i.ok   { background: var(--qx-ok); }
 .qx-meter > i.poor { background: var(--qx-bad); }
-/* Fixed label and link columns so every card's rows share the same left and right edges. */
-.qx-rows { display: grid; grid-template-columns: minmax(max-content, 10.5em) minmax(0, 1fr) 7.5em; gap: 0 16px; }
-.qx-rows > div:nth-child(3n) { text-align: right; white-space: nowrap; }
-.qx-rows > div { padding: 9px 0; min-width: 0; align-self: center; border-top: 1px solid var(--qx-line); }
-.qx-rows > div:nth-child(-n+3) { border-top: 0; }
 .qx-setup ol, .qx-steps { margin: 4px 0 0 1.4em; padding: 0; list-style: decimal; }
 :is(.qx-setup ol, .qx-steps) > li { padding: 3px 0; }
 .qx-setup ol > li.done > a { opacity: .55; text-decoration: line-through; }
@@ -1435,16 +1247,9 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-hscroll { overflow-x: auto; }
 .qx-gflow table.qos-ex-conn { table-layout: fixed; width: 100%; min-width: 92ch; margin: 0; }
 .qx-gflow-empty { padding: 8px 0 4px; }
-.qx-q { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.qx-qp { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--qx-line); border-radius: 8px; background: var(--qx-soft); }
-.qx-qp-title { font-size: 15px; font-weight: bold; }
-.qx-qp > .qx-meter { margin: 6px 0 2px; height: 5px; }
-.qx-qp-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.qx-qp-rows > :nth-child(odd) { color: var(--text-color-medium, var(--qx-mute-fb)); }
 @media (max-width: 800px) {
 	.qx-hero { grid-template-columns: minmax(0, 1fr); }
 	.qx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.qx-q { grid-template-columns: minmax(0, 1fr); }
 	.qx-nowkey { margin-left: 0; }
 }
 @media (max-width: 600px) {
@@ -1454,12 +1259,6 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 @media (max-width: 600px) {
 	.qx-big { font-size: 22px; }
 	.qx-big.qx-mid { font-size: 16px; }
-	.qx-now-main { grid-template-columns: auto minmax(0, 1fr); }
-	.qx-now-ping { grid-column: 1 / -1; text-align: left; }
-	.qx-rows { grid-template-columns: minmax(0, 1fr) max-content; }
-	.qx-rows > .qx-label { grid-column: 1 / -1; padding-bottom: 0; }
-	.qx-rows > div:not(.qx-label) { border-top: 0; padding-top: 3px; }
-	.qx-rows > .qx-label:not(:first-child) { border-top: 1px solid var(--qx-line); }
 }
 
 /* Ping Filter (1.3.1.7): the setup card, the mode cards, grade pills,
@@ -1585,7 +1384,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	background: linear-gradient(180deg, var(--qx-sheen), transparent 2.8em), var(--qx-panel);
 	border-radius: 10px;
 }
-.qx-tile, .qx-qp, .qx-mode, .qos-ex-tile {
+.qx-tile, .qx-mode, .qos-ex-tile {
 	background: linear-gradient(180deg, var(--qx-sheen), transparent 2.2em), var(--qx-soft);
 	border-radius: 10px;
 }
@@ -1771,13 +1570,13 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 /* Dashboard: the state card beside Now playing. */
 .pf2-status .pf-devbox { min-height: 0; max-height: 74px; margin-top: 4px; font-size: 12px; }
 
-/* THEMES (LuCI app 1.5.1.5). System > Theme saves qos-ex.settings.theme and
- * h.qxLook sets it as data-qx-theme on <html>: no attribute = the default
- * look above; "pro" = QoS-Ex Pro below. A theme is a block of the app's own
- * --qx-* names plus a few rules scoped to :root[data-qx-theme] body.qx-app,
- * so nothing outside QoS-Ex changes. Pro is dark whatever LuCI's theme is. */
+/* The look. QoS-Ex has one theme, Pro: h.qxLook sets data-qx-theme="pro" on
+ * <html>, and the rules above style the app's own classes. Pro is a block of
+ * the app's own --qx-* and --px-* names plus a few rules scoped to
+ * :root[data-qx-theme] body.qx-app, so nothing outside QoS-Ex changes. It is
+ * dark whatever LuCI's theme is. */
 
-/* The theme picker (System > Theme). */
+/* The colour picker (System > Theme). */
 .qx-th-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 8px; }
 @media (max-width: 900px) { .qx-th-grid { grid-template-columns: minmax(0, 1fr); } }
 .qx-th { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--qx-line); border-radius: 8px; background: var(--qx-soft); }
@@ -1787,17 +1586,6 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .qx-th-tag { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: normal; box-shadow: inset 0 0 0 1px var(--qx-line); color: var(--text-color-medium, var(--qx-mute-fb)); }
 .qx-th-btn { margin-top: auto; align-self: flex-start; }
 .qx-th-sk { display: flex; flex-direction: column; gap: 8px; height: 130px; padding: 14px; box-sizing: border-box; overflow: hidden; }
-.qx-th-l { display: block; width: 34px; height: 6px; border-radius: 3px; background: #8fa3b8; opacity: .7; }
-.qx-th-n { font-size: 40px; line-height: 1; font-weight: 500; }
-.qx-th-m { display: block; height: 8px; text-decoration: none; }
-.qx-th-m > s { display: block; width: 48%; height: 100%; text-decoration: none; }
-.qx-th-p { display: flex; gap: 6px; margin-top: auto; }
-.qx-th-p > i { display: block; width: 46px; height: 12px; }
-.qx-th-sk-pro { background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 2px; }
-.qx-th-sk-pro .qx-th-n { color: #22f2a0; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-weight: 700; text-shadow: 0 0 16px rgba(34, 242, 160, .4); }
-.qx-th-sk-pro .qx-th-m { background: repeating-linear-gradient(90deg, #333333 0 6px, transparent 6px 8px); }
-.qx-th-sk-pro .qx-th-m > s { background: #22f2a0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
-.qx-th-sk-pro .qx-th-p > i { border: 1px solid #3a3a3a; }
 
 /* Pro colour sets: every Pro colour is a --px-* variable. The default is the original QoS-Ex greys with teal; System > Theme > Colour sets data-qx-colour on <html> to one of the others. */
 :root[data-qx-theme="pro"] {
@@ -1978,8 +1766,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 }
 /* Numbers. */
 :root[data-qx-theme="pro"] body.qx-app .qx-big,
-:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-v,
-:root[data-qx-theme="pro"] body.qx-app .qx-now-ping {
+:root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-v {
 	font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
 	font-weight: 700;
 }
@@ -2030,7 +1817,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 
 /* QoS-Ex Pro pages (view/qos-ex/pro/*.js). The page layouts are the Pro
  * pages' own; these are their parts. Class colours are the app's own
- * (h.classColor), the same as in the default theme. */
+ * (h.classColor). */
 .pro-hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .7fr) minmax(0, 1fr); gap: 16px; margin: 0 0 16px; }
 @media (max-width: 1000px) { .pro-hero { grid-template-columns: minmax(0, 1fr); } }
 .pro-hero > .qos-ex-card { margin: 0; }
@@ -2154,9 +1941,6 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-form .cbi-section-node > .cbi-value > .cbi-value-title { width: auto; float: none; padding: 0; text-align: left; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
 .pro-form .cbi-section-node > .cbi-value > .cbi-value-field { margin: 0; width: 100%; }
 .pro-form .cbi-section-node > :not(.cbi-value) { grid-column: 1 / -1; }
-/* Pro Maintenance: two columns under the versions card. */
-.pro-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
-.pro-grid2 > .qos-ex-card { margin: 0; min-width: 0; }
 .pro-maint .qos-ex-card-err { border-color: var(--qx-bad); }
 /* Pro Auto Setup: steps as numbered panels. */
 .pro-steps .qx-as-n { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border: 1px solid var(--qx-acc); border-radius: 4px; font-family: var(--qx-mono); color: var(--qx-acc); }

@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Flows (System > Theme > QoS-Ex Pro): the default Flows page with a
+// QoS-Ex Pro Flows: the Flows page with a
 // hero row (flows, download, upload, gaming share), and every flow row edged in
 // its class colour (class-flow, --qx-cc).
 'require view';

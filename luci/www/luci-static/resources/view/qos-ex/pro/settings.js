@@ -96,7 +96,7 @@ function rows(list) {
 		list.reduce(function(a, b) { return a.concat(b); }, []));
 }
 
-// QoS-Ex Pro Ping Filter Settings (System > Theme > QoS-Ex Pro): the default
+// QoS-Ex Pro Ping Filter Settings: the
 // Settings forms under a chain of the devices, mode, home and tools.
 
 // The chain above the forms: four stops that jump to a section (or the Tools

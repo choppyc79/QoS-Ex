@@ -6,8 +6,8 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Overview (the page for System > Theme > QoS-Ex Pro): the same
-// data and polling as the default Overview, laid out as a game HUD: a big
+// QoS-Ex Pro Overview: the same
+// data and polling as the old Overview, laid out as a game HUD: a big
 // ping, the bufferbloat grade, LED-segment rate meters, traffic by class.
 // Overview: what a player wants at a glance. The match being played (Now
 // Playing: its figures only; the graphs are on the Ping Filter Dashboard),

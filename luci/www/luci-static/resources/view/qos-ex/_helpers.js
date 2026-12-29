@@ -501,7 +501,6 @@ return baseclass.extend({
 	callState:     cacheTap('state', rpc.declare({ object: 'qos-ex', method: 'state' })),
 	callCounters:  rpc.declare({ object: 'qos-ex', method: 'counters' }),
 	callLive:      rpc.declare({ object: 'qos-ex', method: 'live' }),
-	callNfterr:    cacheTap('nfterr', rpc.declare({ object: 'qos-ex', method: 'nfterr' })),
 	callLogdump:   rpc.declare({ object: 'qos-ex', method: 'logdump',   params: [ 'lines', 'src' ] }),
 	// System > Logs in one call: the three logs (lines each, 0 = left out)
 	// and both nft errors.
@@ -1031,12 +1030,7 @@ return baseclass.extend({
 	},
 	scoreTxt: function(v) { return v < 0 ? '\u2014' : String(v); },
 
-	// Score colour bands: green great, amber ok, red poor. 80 / 60 put
-	// the Competitive (40 ms) and Casual (80 ms) limits near the band edges.
-	scoreColor: function(v) {
-		return v < 0 ? 'inherit' : v >= 80 ? '#33cc66' : (v >= 60 ? '#e0a800' : '#e04545');
-	},
-	// Same bands as a pill class (qos-ex.css .label.pf-score.good/ok/poor).
+	// Score bands (green 80+, amber 60+, red below) as a pill class (qos-ex.css .label.pf-score.good/ok/poor).
 	scoreBand: function(v) {
 		return v < 0 ? '' : v >= 80 ? 'good' : (v >= 60 ? 'ok' : 'poor');
 	},
@@ -1508,8 +1502,6 @@ return baseclass.extend({
 		return 'qos_ex_adaptive';
 	},
 
-	clampN:     function(n, lo, hi) { return (n < lo) ? lo : (n > hi) ? hi : n; },
-
 	// A port list as the backends read it (the shaper's _port_list_raw,
 	// Ping Filter's _pf_ports_norm): ports or lo-hi ranges in 1-65535,
 	// comma or space separated. Both drop a bad entry with only a log line.
@@ -1616,9 +1608,6 @@ return baseclass.extend({
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
 	},
-	// The look of the QoS-Ex pages is Pro, as data-qx-theme on <html>;
-	// qos-ex.css restyles from it.
-	THEMES: [ 'pro' ],
 	// The Pro Overview's modules, in the order they sit on the page. The
 	// user picks at least MOD_MIN of them (settings.pro_modules); unset = the
 	// first six (MOD_DEFAULT). Each has a weight (the Radar is three, the rest
@@ -1636,9 +1625,9 @@ return baseclass.extend({
 		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
 		return (l.length >= this.MOD_MIN && this.modWeight(l) <= this.MOD_BUDGET) ? l : this.MOD_DEFAULT.slice();
 	},
-	// QoS-Ex has one look, Pro. A config still saying default or luci (the
-	// looks before 1.5.5.20) shows Pro, so nothing needs migrating.
-	themeName: function() { return 'pro'; },
+	// QoS-Ex has one look, Pro, as data-qx-theme on <html>; qos-ex.css restyles
+	// from it. A config still saying theme default or luci (the looks before
+	// 1.5.5.20) is ignored, so nothing needs migrating.
 	qxLook: function() {
 		document.documentElement.setAttribute('data-qx-theme', 'pro');
 		this.qxColour();
@@ -1663,18 +1652,17 @@ return baseclass.extend({
 		else root.setAttribute('data-qx-colour', c);
 	},
 	// Every menu entry opens a router (view/qos-ex/router/<page>.js), which
-	// opens the Pro page under view/qos-ex/pro/ (a page with none shows the
-	// shared page of that name, styled by qos-ex.css). LuCI wants a view for a menu entry, and a
-	// view starts itself when it is loaded: the router is one whose start is
-	// this call, and the page it loads starts as it would on its own, with
-	// its own load, render, footer and handlers.
+	// opens its page: a Pro page under view/qos-ex/pro/ ('pro.<page>'), or
+	// the shared page of that name (Lag Monitor has no Pro page). LuCI wants
+	// a view for a menu entry, and a view starts itself when it is loaded: the
+	// router is one whose start is this call, and the page it loads starts as
+	// it would on its own, with its own load, render, footer and handlers.
 	// The install token ('__VTOK__' is filled in on the router; empty when
 	// the files are not tokenised) is part of every module name.
-	routeView: function(page, pro) {
-		var self = this, seen = ROUTED;
+	routeView: function(page) {
+		var seen = ROUTED;
 		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
-			var t = self.themeName(), name = 'view.qos-ex.' + page;
-			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
+			var name = 'view.qos-ex.' + page;
 			var mod = VTOK ? name + '_' + VTOK : name;
 			// L.require makes a view page once and keeps it: the first visit draws
 			// the page as it loads, a later visit (a tab clicked after another,
@@ -1999,59 +1987,6 @@ return baseclass.extend({
 		bar.qosExSubs = [ paint ];
 		var st0 = self.parseState((cacheGet('state', true) || {}).output || '').state;
 		if (st0.version != null) paint(st0);
-		return row;
-	},
-
-	// Service controls laid out exactly like System -> Startup: an
-	// Enabled/Disabled toggle, then Start / Restart / Reload / Stop. Each
-	// button is enabled only when it can do something, and row.qosExSync()
-	// re-applies that from every poll, so the row follows the service.
-	//   cfg.toggle(want) -> Promise; resolves false to keep the old state
-	//   cfg.start / restart / reload / stop -> Promise
-	svcControls: function(cfg) {
-		var on = !!cfg.enabled, up = !!cfg.running, busy = false;
-		var tgl = E('button', {});
-		function btn(label, fn) {
-			var b = E('button', { 'class': 'btn cbi-button-action' }, label);
-			b.addEventListener('click', function() {
-				if (b.disabled || busy) return;
-				busy = true; paint(); b.textContent = '…';
-				Promise.resolve(fn()).catch(function() {}).then(function() {
-					busy = false; b.textContent = label; paint();
-				});
-			});
-			return b;
-		}
-		var bStart = btn(_('Start'), cfg.start), bRestart = btn(_('Restart'), cfg.restart),
-		    bReload = btn(_('Reload'), cfg.reload), bStop = btn(_('Stop'), cfg.stop);
-		function paint() {
-			tgl.className = 'btn cbi-button-' + (on ? 'positive' : 'negative');
-			if (!busy) tgl.textContent = on ? _('Enabled') : _('Disabled');
-			tgl.disabled = busy;
-			bStart.disabled   = busy || !on || up;
-			bRestart.disabled = busy || !on;
-			bReload.disabled  = busy || !on || !up;
-			bStop.disabled    = busy || !up;
-			var off = on ? '' : _('Enable first');
-			bStart.title = off || (up ? _('Already running') : '');
-			bRestart.title = off;
-			bReload.title = off || (up ? _('Rebuild the nft rules only') : _('Not running'));
-			bStop.title = up ? '' : _('Not running');
-		}
-		tgl.addEventListener('click', function() {
-			if (busy) return;
-			var want = !on;
-			busy = true; paint(); tgl.textContent = '…';
-			Promise.resolve(cfg.toggle(want)).then(function(ok) {
-				if (ok !== false) on = want;
-			}).catch(function() {}).then(function() { busy = false; paint(); });
-		});
-		paint();
-		var row = E('div', { 'class': 'qos-ex-svc' }, [ tgl, bStart, bRestart, bReload, bStop ]);
-		row.qosExSync = function(en, run) {
-			if (busy || (on === !!en && up === !!run)) return;
-			on = !!en; up = !!run; paint();
-		};
 		return row;
 	},
 
