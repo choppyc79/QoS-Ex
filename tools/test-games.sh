@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-for f in _pf_games_check _pf_games_ports; do
+for f in _isnum _pf_ports_norm _pf_games_check _pf_games_ports _pf_auto_ports; do
 	sed -n "/^$f() {/,/^}/p" QoS-Ex-PF.sh > "$T/f.$f"
 	[ -s "$T/f.$f" ] || { echo "no $f in QoS-Ex-PF.sh"; exit 1; }
 	# shellcheck disable=SC1090  # the function just cut out
@@ -43,6 +43,14 @@ eq "platform mismatch gives none" "$(_pf_games_ports fortnite:xbox)" ""
 eq "unknown id gives none" "$(_pf_games_ports nothing:ps5)" ""
 eq "two games join" "$(_pf_games_ports fortnite:pc other:ps5)" "9100-9200 20000-20000"
 eq "the sixth game is ignored" "$(_pf_games_ports x1:ps5 x2:ps5 x3:ps5 x4:ps5 x5:ps5 other:ps5)" ""
+PF_GAMES_FILE=$T/good
+ports() { _pf_auto_ports "$1" "$2"; echo "$PF_AUTO_PORTS_AWK"; }
+eq "no games, no ports: 3074 as before" "$(ports "" "")" "3074-3074"
+eq "no games: the typed ports" "$(ports "30000-30070" "")" "30000-30070"
+eq "a game drops generic 3074" "$(ports "3074" "fortnite:ps5")" "9100-9200 15112-15112"
+eq "a game adds to extra ports" "$(ports "40000" "fortnite:ps5")" "40000-40000 9100-9200 15112-15112"
+eq "a ticked game with no ports watches nothing" "$(ports "3074" "nothing:ps5")" ""
+# shellcheck disable=SC2034  # read by the functions cut out above
 PF_GAMES_FILE=$T/none
 eq "no file gives none" "$(_pf_games_ports fortnite:ps5)" ""
 exit $FAIL

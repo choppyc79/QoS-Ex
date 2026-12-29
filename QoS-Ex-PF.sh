@@ -59,6 +59,8 @@ PF_CT_TOT="$PF_RUN_DIR/.ct.tot"
 PF_CT_DST="$PF_RUN_DIR/.ct.dst"
 PF_CT_PRT="$PF_RUN_DIR/.ct.prt"
 PF_PORTS_TSV="$PF_RUN_DIR/ports.tsv"
+PF_GAMES_ETC="/etc/qos-ex/games.tsv"           # the list as last refreshed
+PF_GAMES_PKG="/usr/share/qos-ex/games.tsv"     # the list that came with the package
 PF_CT_LST="$PF_RUN_DIR/.ct.lst"
 
 _logline() {
@@ -428,9 +430,13 @@ pf_load_config() {
 	# or the server's. Unset or empty = 3074. (The ignore ports are read below
 	# and take the same parser.)
 	config_get _ap pingfilter auto_distance_ports "3074"
-	_pf_ports_norm "${_ap:-3074}"
-	PF_AUTO_PORTS_AWK=$PF_IGNORE_AWK
-	[ -n "$PF_AUTO_PORTS_AWK" ] || PF_AUTO_PORTS_AWK="3074-3074"
+	# The games the user ticked (list auto_game 'id:platform', five at most)
+	# add their ports from the game list.
+	config_get PF_AUTO_GAMES pingfilter auto_game ""
+	PF_AUTO_GAMES=$(echo "$PF_AUTO_GAMES" | tr -s ' ' | cut -d' ' -f1-5)
+	PF_GAMES_FILE=$PF_GAMES_ETC
+	[ -s "$PF_GAMES_FILE" ] || PF_GAMES_FILE=$PF_GAMES_PKG
+	_pf_auto_ports "$_ap" "$PF_AUTO_GAMES"
 	PF_AUTO_ON=0
 	if [ "$PF_AUTO_DIST" = 1 ] && [ "$PF_BLOCK_MODE" = "ping" ] && [ "${PF_THRESHOLD_MS:-0}" = 0 ] \
 	   && [ -f "$PF_RUN_DIR/.autodist" ]; then
@@ -700,6 +706,26 @@ _pf_games_ports() {
 		}
 	}
 	END { print out }' "$PF_GAMES_FILE"
+}
+# _pf_auto_ports <extra ports> <id:platform ...>: sets PF_AUTO_PORTS_AWK, what
+# Auto Distance watches. No games ticked: the extra ports, 3074 when there are
+# none (as before the game list). Games ticked: their ports and the extra
+# ports without 3074, which many games share; none at all = nothing watched.
+_pf_auto_ports() {
+	local _ex="$1" _gm="$2" _gp="" _ax="" _t
+	if [ -n "$_gm" ]; then
+		# shellcheck disable=SC2086 # ids: no blanks or glob characters
+		_gp=$(_pf_games_ports $_gm | tr ' ' ',')
+		for _t in $(echo "$_ex" | tr ',' ' '); do
+			case "$_t" in 3074|3074-3074) ;; *) _ax="${_ax:+$_ax,}$_t" ;; esac
+		done
+		_ex=$_ax
+	else
+		_ex=${_ex:-3074}
+	fi
+	_pf_ports_norm "${_ex:+$_ex,}$_gp"
+	PF_AUTO_PORTS_AWK=$PF_IGNORE_AWK
+	[ -n "$PF_AUTO_PORTS_AWK" ] || [ -n "$_gm" ] || PF_AUTO_PORTS_AWK="3074-3074"
 }
 
 # MAC -> its current IPv4, from the neighbour table and DHCP leases:
@@ -6746,6 +6772,8 @@ pf_status() {
 	echo "auto_distance=${PF_AUTO_DIST:-0}"
 	echo "auto_distance_on=${PF_AUTO_ON:-0}"
 	echo "auto_distance_ports=${PF_AUTO_PORTS_AWK:-}"
+	echo "auto_games=${PF_AUTO_GAMES:-}"
+	echo "auto_games_file=$([ -r "${PF_GAMES_FILE:-}" ] && echo "$PF_GAMES_FILE" || echo none)"
 	echo "area_min=${PF_AREA_MIN:-0}"
 	echo "match_end_wait=${PF_MATCH_END_WAIT:-30}"
 	echo "hold_active=$(_pf_hold_on && echo 1 || echo 0)"
