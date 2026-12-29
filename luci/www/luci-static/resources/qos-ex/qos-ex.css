@@ -1602,8 +1602,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--px-edge: #454545;
 	--px-edge-hi: #585858;
 	--px-text: #e8e8e8;
-	--px-t2: #aaaaaa;
-	--px-t3: #9c9c9c;
+	--px-t2: #c4c4c4;
+	--px-t3: #b3b3b3;
 	--px-t4: #dddddd;
 	--px-acc: #2ee6c5;
 	--px-acc-d: #1fa890;
@@ -1627,8 +1627,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--px-edge: #2b394d;
 	--px-edge-hi: #3a4d68;
 	--px-text: #e6edf3;
-	--px-t2: #94a3b8;
-	--px-t3: #8392a8;
+	--px-t2: #b0bdd0;
+	--px-t3: #9fadc2;
 	--px-t4: #cfd8e3;
 	--px-acc: #19d3c5;
 	--px-acc-d: #0f8f86;
@@ -1652,8 +1652,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--px-edge: #3b3531;
 	--px-edge-hi: #5c4b40;
 	--px-text: #efebe7;
-	--px-t2: #b3aba3;
-	--px-t3: #9d958d;
+	--px-t2: #cbc3bb;
+	--px-t3: #b8b0a8;
 	--px-t4: #e2dad2;
 	--px-acc: #ff6a1a;
 	--px-acc-d: #b84a0c;
@@ -1677,8 +1677,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--px-edge: #3a3458;
 	--px-edge-hi: #524a78;
 	--px-text: #ece9f5;
-	--px-t2: #aaa5c4;
-	--px-t3: #9a95b4;
+	--px-t2: #c4bfdc;
+	--px-t3: #b2adcc;
 	--px-t4: #ddd9ee;
 	--px-acc: #a78bfa;
 	--px-acc-d: #6d4fc4;
@@ -1694,8 +1694,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
  * accents. System fonts only (nothing is fetched). */
 :root[data-qx-theme="pro"] {
 	--qx-acc: var(--px-acc);
-	--qx-acc-2: #22f2a0;
-	--qx-good: #22f2a0;
+	--qx-acc-2: #46d36a;
+	--qx-good: #46d36a;
 	--qx-ok: #ffb020;
 	--qx-bad: #ff7a7a;
 	--qx-line: var(--px-line);
@@ -1713,6 +1713,10 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	--border-color-high: var(--px-line);
 	--border-color-medium: var(--px-line);
 	--border-color-low: var(--px-line2);
+	--primary-color-high: var(--px-acc);
+	--primary-color-medium: var(--px-acc);
+	--primary-color-low: var(--px-acc-d);
+	--on-primary-color: var(--px-p4);
 	background: var(--px-bg1);
 	color: var(--px-text);
 }
@@ -1728,7 +1732,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 	border-radius: 4px;
 	box-shadow: none;
 }
-:root[data-qx-theme="pro"] body.qx-app .qx-th.on { border-color: #22f2a0; box-shadow: 0 0 18px rgba(34, 242, 160, .16); }
+:root[data-qx-theme="pro"] body.qx-app .qx-th.on { border-color: var(--px-acc); box-shadow: 0 0 14px rgba(var(--px-acc-rgb), .14); }
 :root[data-qx-theme="pro"] body.qx-app .qx-now {
 	background: linear-gradient(135deg, var(--px-p1) 55%, var(--px-tint-b));
 	border-color: var(--px-tint-d);
@@ -1736,8 +1740,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 }
 :root[data-qx-theme="pro"] body.qx-app .qx-now.playing {
 	background: linear-gradient(135deg, var(--px-p1) 55%, var(--px-tint-a));
-	border-color: #22f2a0;
-	box-shadow: 0 0 32px rgba(34, 242, 160, .14);
+	border-color: var(--qx-good);
+	box-shadow: 0 0 18px rgba(70, 211, 106, .07);
 }
 /* The banner: flat, a left accent line, lit in a match. */
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar {
@@ -1748,8 +1752,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 }
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar:has(.label.pf-pill.active) {
 	background: linear-gradient(90deg, var(--px-tint-c), var(--px-p0) 60%);
-	border-color: #22f2a0;
-	box-shadow: 0 2px 24px rgba(34, 242, 160, .22);
+	border-color: var(--qx-good);
+	box-shadow: 0 2px 14px rgba(70, 211, 106, .10);
 }
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-appbar .qos-ex-hdr-title { letter-spacing: .04em; }
 /* Labels and tabs. */
@@ -1979,8 +1983,8 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-node-s { font-size: 12px; opacity: .65; min-height: 1.2em; }
 .pro-chain .pro-wire { flex: 0 0 22px; align-self: center; height: 2px; background: var(--qx-line); position: relative; }
 .pro-chain .pro-wire::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--qx-line); border-right: 0; }
-.pro-form.pro-setup .cbi-section { --qx-sec: var(--qx-acc); margin: 0 0 16px; padding: 0; border: 1px solid var(--qx-line); border-radius: 6px; background: var(--qx-panel); overflow: hidden; }
-.pro-form.pro-setup .cbi-section > h3 { margin: 0; padding: 12px 18px; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; border-left: 4px solid var(--qx-sec); background: color-mix(in srgb, var(--qx-sec) 8%, transparent); }
+.pro-form.pro-setup .cbi-section { --qx-sec: var(--qx-acc); margin: 0 0 16px; padding: 0; border: 1px solid var(--qx-line); border-radius: 4px; background: var(--qx-panel); overflow: hidden; }
+.pro-form.pro-setup .cbi-section > h3 { margin: 0; padding: 12px 18px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; border-left: 3px solid var(--qx-sec); background: var(--px-p0); }
 .pro-form.pro-setup .cbi-section-node { display: block; padding: 0; }
 .pro-form.pro-setup .cbi-section-node > .cbi-value { display: grid; grid-template-columns: minmax(170px, 260px) minmax(0, 1fr); column-gap: 28px; align-items: start; margin: 0; padding: 12px 18px; border: 0; border-top: 1px solid var(--qx-line); border-radius: 0; background: none; }
 .pro-form.pro-setup .cbi-section-node > .cbi-value > .cbi-value-title { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; padding: 6px 0 0; }
