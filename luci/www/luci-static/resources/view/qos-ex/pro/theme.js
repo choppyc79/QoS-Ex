@@ -42,6 +42,14 @@ var MODS = {
 	updates: [ _('Updates'), _('Whether a newer QoS-Ex is out.') ]
 };
 
+// The Pro colour sets: name, what it looks like, and the swatch (page, panel, accent).
+var COLOURS = {
+	original: [ _('Original'), _('The QoS-Ex greys with the teal accent.'), '#1b1b1b', '#262626', '#2ee6c5' ],
+	navy:     [ _('Navy'), _('Deep blue panels with the teal accent.'), '#090c11', '#0f151d', '#19d3c5' ],
+	ember:    [ _('Ember'), _('Charcoal and black with an orange accent.'), '#09090a', '#151517', '#ff6a1a' ],
+	violet:   [ _('Violet'), _('Dark purple panels with a violet accent.'), '#0b0914', '#14111f', '#a78bfa' ]
+};
+
 var THEMES = [
 	{ id: 'default', name: _('QoS-Ex'), tag: _('Default'),
 	  text: _('The look QoS-Ex has always had. Soft cards and a teal accent, light or dark with the LuCI theme.') },
@@ -62,6 +70,7 @@ return view.extend({
 		view.mods = E('div', { 'class': 'pro-mods' });
 		view.modNote = E('div', { 'class': 'qx-sub' });
 		view.grid = E('div', { 'class': 'qx-th-grid', 'role': 'radiogroup', 'aria-label': _('Theme') });
+		view.cols = E('div', { 'class': 'qx-th-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))', 'role': 'radiogroup', 'aria-label': _('Colour') });
 		view.inUse = E('span', {}, [ lookName(h.themeName()) ]);
 		var head = h.pageHead(_('Theme'), null, {});
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head,
@@ -72,10 +81,16 @@ return view.extend({
 						_('Applies to every QoS-Ex page, for every browser.')) ]),
 				view.grid ]),
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Colour'),
+					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' },
+						_('The colours of the Pro look. Saved for every browser.')) ]),
+				view.cols ]),
+			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Overview modules'),
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' }, _('Pick what the Overview shows.')) ]),
 				view.mods, view.modNote ]) ]);
 		view.paint();
+		view.paintCols();
 		view.paintMods();
 		return page;
 	},
@@ -109,6 +124,42 @@ return view.extend({
 				E('div', { 'class': 'qx-sub' }, t.text),
 				btn ]);
 		}));
+	},
+
+	paintCols: function() {
+		var view = this, cur = h.colourName();
+		dom.content(view.cols, h.COLOURS.map(function(id) {
+			var c = COLOURS[id], on = id === cur, btn;
+			if (on)
+				btn = E('button', { 'class': 'cbi-button cbi-button-positive qx-th-btn', 'disabled': '', 'type': 'button' }, '✓ ' + _('In use'));
+			else
+				btn = E('button', { 'class': 'cbi-button cbi-button-action qx-th-btn', 'type': 'button',
+					'disabled': view.busy ? '' : null,
+					'click': function() { view.pickCol(id); } }, _('Use this colour'));
+			var sw = E('div', { 'class': 'qx-th-sk', 'aria-hidden': 'true',
+				'style': 'background:' + c[2] + ';border:1px solid ' + c[4] + '55;border-radius:2px' }, [
+				E('i', { 'style': 'display:block;height:14px;margin-bottom:8px;background:' + c[3] }),
+				E('i', { 'style': 'display:block;height:6px;width:60%;background:' + c[4] }) ]);
+			return E('div', { 'class': 'qx-th' + (on ? ' on' : ''), 'role': 'radio', 'aria-checked': on ? 'true' : 'false' }, [
+				sw, E('div', { 'class': 'qx-th-name' }, c[0]), E('div', { 'class': 'qx-sub' }, c[1]), btn ]);
+		}));
+	},
+
+	pickCol: function(id) {
+		var view = this;
+		if (view.busy) return;
+		view.busy = true; view.paintCols();
+		return h.callUiColour(id).then(function(r) {
+			if (!(r && r.ok)) throw new Error('refused');
+			h.qxColour(id);
+			return h.uciReload();
+		}).then(function() {
+			h.notifyOk(_('Colour saved'));
+		}, function() {
+			h.notifyErr(_('Could not save the colour'));
+		}).then(function() {
+			view.busy = false; view.paintCols();
+		});
 	},
 
 	paintMods: function() {
