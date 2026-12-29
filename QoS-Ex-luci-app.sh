@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.21"
+VERSION="1.5.5.22"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="43745ecd43f59f8ae7b150a7eb1dabdbd1d4ab2c5a6c7ed9327e21b7d21bf6d4"
+LUCI_TAR_SHA="df16ebf3187f0e679941d0a7b676423c67c6291a7de783506e2e3fc42f96ec17"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -345,8 +345,8 @@ install_css() {
 install_views() {
 	local v="www/luci-static/resources/view/$APP" cb="${VTOK:-$VERSION}" f d bad=0
 	N_VIEWS=0
-	mkdir -p "$VIEW_DIR/pingfilter" "$VIEW_DIR/router" "$VIEW_DIR/pro" "$VIEW_DIR/stock"
-	for f in "$SRC/$v"/*.js "$SRC/$v"/pingfilter/*.js "$SRC/$v"/router/*.js "$SRC/$v"/pro/*.js "$SRC/$v"/stock/*.js; do
+	mkdir -p "$VIEW_DIR/router" "$VIEW_DIR/pro"
+	for f in "$SRC/$v"/*.js "$SRC/$v"/router/*.js "$SRC/$v"/pro/*.js; do
 		[ -f "$f" ] || continue
 		d="$VIEW_DIR/${f#"$SRC/$v/"}"
 		sed -e "s/__CACHEBUST__/$cb/g" -e "s/__VERSION__/v$VERSION/g" -e "s/__VTOK__/${VTOK}/g" "$f" > "$d"
@@ -408,7 +408,7 @@ tokenize_views() {
 	# 1. Point every `require view.qos-ex.<module> as <name>` (the helpers,
 	#    a router's two pages, the Pro kit) at the tokened module.
 	#    (_helpers.js itself has no such require, so skip it.)
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js; do
 		[ -f "$f" ] || continue
 		case "$f" in */_helpers.js) continue ;; esac
 		sed -i "s#\(require view\.qos-ex\.[A-Za-z0-9_.]*\) as #\1_${VTOK} as #g" "$f" || return 1
@@ -420,7 +420,7 @@ tokenize_views() {
 	fi
 
 	# 3. Rename every remaining view, preserving its subdirectory.
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js; do
 		[ -f "$f" ] || continue
 		d=$(dirname "$f"); b=$(basename "$f" .js)
 		case "$b" in _helpers_*) continue ;; esac   # already tokened in step 2
@@ -433,8 +433,7 @@ tokenize_views() {
 	#    that are not there. Both numbers are measured (a fixed 15 through
 	#    1.2.8.3 made a new view an install failure).
 	_ntok=0
-	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/pingfilter/*_"$VTOK".js \
-	         "$VIEW_DIR"/router/*_"$VTOK".js "$VIEW_DIR"/pro/*_"$VTOK".js "$VIEW_DIR"/stock/*_"$VTOK".js; do
+	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/router/*_"$VTOK".js "$VIEW_DIR"/pro/*_"$VTOK".js; do
 		[ -f "$f" ] && _ntok=$((_ntok + 1))
 	done
 	[ "$_ntok" -gt 0 ] && [ "$_ntok" -eq "$N_VIEWS" ] || {
@@ -784,13 +783,12 @@ Files installed:
   $TILE_DIR/${TILE_FILE%.js}_<token>.js  (box on Status > Overview)
 
 Every view ships with a cache-bust token appended to its filename, so the
-names on disk are _helpers_<token>.js, overview_<token>.js and so on. The
+names on disk are _helpers_<token>.js, pro/overview_<token>.js and so on. The
 token (QOS_EX_VERBOSE=1 install lists the files) is derived from this file's
 contents, so it only changes with a new release.
 
   $VIEW_DIR/_helpers_<token>.js      (RPC declarations + parsers)
-  $VIEW_DIR/{overview,autosetup,setup,stats,flows,lagmonitor,status,logs,maintenance,theme}_<token>.js
-  $VIEW_DIR/pingfilter/{dashboard,map,servers,settings}_<token>.js
+  $VIEW_DIR/lagmonitor_<token>.js   (the one shared page; the rest are under pro/)
   $VIEW_DIR/router/<page>_<token>.js (what each menu entry opens: the Pro page)
   $VIEW_DIR/pro/<page>_<token>.js    (QoS-Ex Pro pages)
 

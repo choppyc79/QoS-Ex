@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Logs (System > Theme > QoS-Ex Pro): the default Logs page; each log
+// QoS-Ex Pro Logs: the Logs page; each log
 // card also counts its error and warning lines in the title.
 'require view';
 'require uci';

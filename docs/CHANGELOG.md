@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.21 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.22 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.22
+
+- Removed: unused code left over from the old themes and from Auto Distance and the game list. The shared page of every view that has a Pro page (Auto Setup, Flows, Logs, Maintenance, Overview, Setup, Stats, Status and the four Ping Filter pages, about 8,400 lines) is no longer installed: only Lag Monitor, which has no Pro page, is still a shared page. The installer no longer makes the `pingfilter` and `stock` view folders. Gone from `_helpers.js`: `THEMES`, `themeName`, the unused `scoreColor`, `clampN`, `svcControls` and `callNfterr` (the `nfterr` call stays on the router, for `qos-ex-check.sh`). About 80 style rules in `qos-ex.css` that no page uses are gone.
+- Changed: each menu entry opens its page by name (`pro.<page>`) instead of choosing a theme first; nothing on screen changes. The Maintenance glance strip shows the Colour in use in place of the word Pro. The Theme section of the LuCI guide, and comments that still described the old themes, are corrected.
 
 ## Ping Filter 2.2.0.8
 

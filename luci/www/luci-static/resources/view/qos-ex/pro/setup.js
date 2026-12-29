@@ -8,7 +8,7 @@
 'require ui';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Setup (System > Theme > QoS-Ex Pro): the default Setup forms under
+// QoS-Ex Pro Setup: the Setup forms under
 // a glance strip of the line, queue and rule set.
 
 // The signal chain above the forms: the four parts of the setup as a row of

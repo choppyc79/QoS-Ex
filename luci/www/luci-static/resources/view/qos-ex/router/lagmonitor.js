@@ -2,8 +2,7 @@
 'require view';
 'require view.qos-ex._helpers as h';
 
-// Router for lagmonitor: opens the page of the saved theme (h.routeView).
-// One page for every theme; qos-ex.css restyles it.
+// Menu entry for lagmonitor: opens the shared page (h.routeView); it has no Pro page.
 return view.extend({
 	__init__: function() { return h.routeView('lagmonitor'); }
 });

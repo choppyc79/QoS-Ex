@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Status (System > Theme > QoS-Ex Pro): the default Status page with
+// QoS-Ex Pro Status: the Status page with
 // Health first, a big verdict over the checks laid out as an LED grid.
 'require view';
 'require uci';
