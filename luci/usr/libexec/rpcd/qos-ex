@@ -584,7 +584,6 @@ case "$1" in
 	"update_check_now": { "inst": false },
 	"update_cfg":   { "on": false },
 	"update_branch": { "branch": "" },
-	"ui_theme":     { "theme": "" },
 	"ui_colour":    { "colour": "" },
 	"ui_modules":   { "modules": "" },
 	"update_run":   {},
@@ -878,18 +877,7 @@ EOL
 				rm -f /var/run/qos-ex-update.json
 				printf '{"ok":true,"branch":"%s"}\n' "$br"
 				;;
-			# The look of the QoS-Ex pages (System > Theme): default, pro or
-			# luci. Direct uci commit like update_cfg: no reload_config, the
-			# shaper ignores this key and must not restart for it.
-			ui_theme)
-				read_params
-				json_get_var th theme 2>/dev/null
-				case "$th" in default|pro|luci) ;; *) json_err "the theme must be default, pro or luci" ;; esac
-				uci -q set "$UCI_PKG".settings.theme="$th" && uci -q commit "$UCI_PKG" \
-					|| json_err "could not save the setting"
-				printf '{"ok":true,"theme":"%s"}\n' "$th"
-				;;
-			# The Pro theme's colour set (System > Theme > Colour). Saved like ui_theme.
+			# The Pro theme's colour set (System > Theme > Colour). Saved with a direct uci commit (no reload_config): the shaper ignores this key and must not restart for it.
 			ui_colour)
 				read_params
 				json_get_var co colour 2>/dev/null
@@ -899,7 +887,7 @@ EOL
 				printf '{"ok":true,"colour":"%s"}\n' "$co"
 				;;
 			# Which Overview modules the Pro theme shows: a space-separated list of
-			# known names, at least 3, each once, their weight (radar 3, others 1) at most 8. Saved like ui_theme.
+			# known names, at least 3, each once, their weight (radar 3, others 1) at most 8. Saved the same way.
 			ui_modules)
 				read_params
 				json_get_var mods modules 2>/dev/null

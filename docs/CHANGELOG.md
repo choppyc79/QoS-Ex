@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.19 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.20 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+
+## LuCI app 1.5.5.20
+
+- Changed: QoS-Ex has one look, Pro, with the colour sets from 1.5.5.19. The QoS-Ex and LuCI themes are removed, with their theme picker, their pages under `view/qos-ex/stock/`, their CSS and the `ui_theme` call. A router whose config still says `theme 'default'` or `'luci'` simply shows Pro (the old key is ignored, nothing to migrate), in the Original colours unless another was picked. The shared pages that Pro reuses (Lag Monitor and others without a Pro page) are unchanged. Reverting this release restores the old themes.
 
 ## LuCI app 1.5.5.19
 
