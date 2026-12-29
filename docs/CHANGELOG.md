@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.23 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.24 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.24
+
+- Changed: the Overview modules show real figures. Lag Monitor: the game queue now, average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause and how long ago. Top devices: each device's download, upload and share, and how many are active. Last speed test: download and upload with the share shaped, idle ping, bufferbloat and when it ran. Health: every install check with its state, uptime, line and qdisc. Ping Filter: the game, the server in play, servers allowed, blocked and held, the lowest ping. Updates: installed and latest version of each part. Bufferbloat has a word grade and the idle ping; Download and Upload show their 5 minute peak; Traffic by class shows the gaming queue wait and drops or marks. Nothing new is polled: it all comes from what the page already reads. Fixed: Download and Upload threw a script error on the first paint, before the second reading came in.
 
 ## LuCI app 1.5.5.23
 

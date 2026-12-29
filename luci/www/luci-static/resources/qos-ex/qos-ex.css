@@ -1903,6 +1903,13 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-dev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
 .pro-dev-row .pro-seg { grid-column: 1 / -1; }
 .pro-dev-row .pro-cls-n, .pro-dev-row .pro-cls-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pro-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 2px 0 6px; font-size: 12px; }
+.pro-checks .qos-ex-check { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pro-mini-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px; }
+.pro-mini-2 .qx-big { font-size: 22px; }
+.pro-mini-2 .qx-big small { font-size: 11px; }
+.pro-upd-new { color: var(--qx-ok, #ffb020); font-weight: 600; }
+.pro-cls-foot { margin-top: 8px; }
 .pro-mini-r { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
 
 .pro-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

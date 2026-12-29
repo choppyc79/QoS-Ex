@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.23"
+VERSION="1.5.5.24"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="171aa83de6fc694e6624cacc4337e302aa7d70c0c30448a0e56362fd996a074f"
+LUCI_TAR_SHA="feaab7e9c7c6c8c00511e62256fd90d5c5f3c020293140a3d8262ca76d46fd81"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
