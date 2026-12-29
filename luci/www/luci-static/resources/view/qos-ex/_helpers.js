@@ -550,7 +550,7 @@ return baseclass.extend({
 	callUpdateCheckNow: rpc.declare({ object: 'qos-ex', method: 'update_check_now', params: [ 'inst' ] }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
-	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
+	callUiColour:    rpc.declare({ object: 'qos-ex', method: 'ui_colour', params: [ 'colour' ] }),
 	callUiModules:   rpc.declare({ object: 'qos-ex', method: 'ui_modules', params: [ 'modules' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
@@ -1616,12 +1616,9 @@ return baseclass.extend({
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
 	},
-	// The look of the QoS-Ex pages (System > Theme): qos-ex.settings.theme,
-	// default, pro or luci, as data-qx-theme on <html>; qos-ex.css restyles from
-	// it. A page's first paint has no config yet, so the last name seen in
-	// this browser is used until the config answers (pageHead runs this
-	// again once it has). Default sets no attribute.
-	THEMES: [ 'default', 'pro', 'luci' ],
+	// The look of the QoS-Ex pages is Pro, as data-qx-theme on <html>;
+	// qos-ex.css restyles from it.
+	THEMES: [ 'pro' ],
 	// The Pro Overview's modules, in the order they sit on the page. The
 	// user picks at least MOD_MIN of them (settings.pro_modules); unset = the
 	// first six (MOD_DEFAULT). Each has a weight (the Radar is three, the rest
@@ -1639,41 +1636,45 @@ return baseclass.extend({
 		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
 		return (l.length >= this.MOD_MIN && this.modWeight(l) <= this.MOD_BUDGET) ? l : this.MOD_DEFAULT.slice();
 	},
-	themeName: function() {
-		var t = null, s = null;
-		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
-		if (s && typeof s === 'object') {
-			// The config is loaded: an unset option is the default.
-			t = this.THEMES.indexOf(s.theme) < 0 ? 'default' : s.theme;
-			try { window.localStorage.setItem('qosex:theme', t); } catch (e) {}
-		} else {
-			try { t = window.localStorage.getItem('qosex:theme'); } catch (e) { t = null; }
+	// QoS-Ex has one look, Pro. A config still saying default or luci (the
+	// looks before 1.5.5.20) shows Pro, so nothing needs migrating.
+	themeName: function() { return 'pro'; },
+	qxLook: function() {
+		document.documentElement.setAttribute('data-qx-theme', 'pro');
+		this.qxColour();
+	},
+	// The Pro theme's colour set (System > Theme > Colour): settings.colour,
+	// as data-qx-colour on <html>; the first one is the default and sets none.
+	// Read from the config, else the last one seen in this browser.
+	COLOURS: [ 'original', 'navy', 'ember', 'violet' ],
+	colourName: function(pick) {
+		var c = pick || null, s = null;
+		if (!c) {
+			try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
+			if (s && typeof s === 'object') c = s.colour;
+			else { try { c = window.localStorage.getItem('qosex:colour'); } catch (e) { c = null; } }
 		}
-		return this.THEMES.indexOf(t) < 0 ? 'default' : t;
+		return this.COLOURS.indexOf(c) < 0 ? this.COLOURS[0] : c;
 	},
-	qxLook: function(name) {
-		var root = document.documentElement, t = name || this.themeName();
-		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
-		if (t === 'default') root.removeAttribute('data-qx-theme');
-		else root.setAttribute('data-qx-theme', t);
+	qxColour: function(name) {
+		var root = document.documentElement, c = this.colourName(name);
+		try { window.localStorage.setItem('qosex:colour', c); } catch (e) {}
+		if (c === this.COLOURS[0]) root.removeAttribute('data-qx-colour');
+		else root.setAttribute('data-qx-colour', c);
 	},
-	// One page, three looks (System > Theme). Every menu entry opens a router
-	// (view/qos-ex/router/<page>.js), which opens the page of the saved
-	// theme: QoS-Ex (default) is the page of that name, QoS-Ex Pro the page
-	// under view/qos-ex/pro/ and LuCI Theme the page under view/qos-ex/stock/
-	// once built (a page with none shows the default page, styled by
-	// qos-ex.css for the theme). LuCI wants a view for a menu entry, and a
+	// Every menu entry opens a router (view/qos-ex/router/<page>.js), which
+	// opens the Pro page under view/qos-ex/pro/ (a page with none shows the
+	// shared page of that name, styled by qos-ex.css). LuCI wants a view for a menu entry, and a
 	// view starts itself when it is loaded: the router is one whose start is
 	// this call, and the page it loads starts as it would on its own, with
 	// its own load, render, footer and handlers.
 	// The install token ('__VTOK__' is filled in on the router; empty when
 	// the files are not tokenised) is part of every module name.
-	routeView: function(page, pro, stock) {
+	routeView: function(page, pro) {
 		var self = this, seen = ROUTED;
 		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
 			var t = self.themeName(), name = 'view.qos-ex.' + page;
 			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
-			else if (t === 'luci' && stock) name = 'view.qos-ex.stock.' + stock;
 			var mod = VTOK ? name + '_' + VTOK : name;
 			// L.require makes a view page once and keeps it: the first visit draws
 			// the page as it loads, a later visit (a tab clicked after another,
@@ -1787,6 +1788,7 @@ return baseclass.extend({
 				// its colours would reach LuCI's own pages (the QoS-Ex box on
 				// Status -> Overview). pageHead puts it back on return.
 				document.documentElement.removeAttribute('data-qx-theme');
+				document.documentElement.removeAttribute('data-qx-colour');
 				document.documentElement.removeAttribute('data-qx-dark');
 			});
 			mo.observe(host, { childList: true });

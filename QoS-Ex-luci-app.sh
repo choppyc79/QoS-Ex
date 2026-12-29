@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.19"
+VERSION="1.5.5.21"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="154b5fc67bd29af73fb0ebbc9a9d2a624a0bb098eb7349ec6054c7afa5ef302b"
+LUCI_TAR_SHA="43745ecd43f59f8ae7b150a7eb1dabdbd1d4ab2c5a6c7ed9327e21b7d21bf6d4"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -791,9 +791,8 @@ contents, so it only changes with a new release.
   $VIEW_DIR/_helpers_<token>.js      (RPC declarations + parsers)
   $VIEW_DIR/{overview,autosetup,setup,stats,flows,lagmonitor,status,logs,maintenance,theme}_<token>.js
   $VIEW_DIR/pingfilter/{dashboard,map,servers,settings}_<token>.js
-  $VIEW_DIR/router/<page>_<token>.js (what each menu entry opens: the page of the saved theme)
+  $VIEW_DIR/router/<page>_<token>.js (what each menu entry opens: the Pro page)
   $VIEW_DIR/pro/<page>_<token>.js    (QoS-Ex Pro pages)
-  $VIEW_DIR/stock/<page>_<token>.js  (LuCI Theme pages)
 
 Pages (Network -> QoS-Ex):
   Overview · Ping Filter · Live · Setup · System

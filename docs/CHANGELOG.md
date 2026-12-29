@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.19 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.21 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 ## Ping Filter 2.2.0.8
 
@@ -15,9 +15,17 @@ Current: **LuCI app 1.5.5.19 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 - Removed: the debug report's "game ports seen" section (3.3.2.10).
 
-## LuCI app 1.5.5.19
+## LuCI app 1.5.5.21
 
 - Removed: the Auto Distance settings (Games I play, Extra ports, wait, Radius and Ping Catch under Auto Distance), the Update game list and Report these ports buttons, and the "auto distance" Mode summary, in both themes.
+
+## LuCI app 1.5.5.20
+
+- Changed: QoS-Ex has one look, Pro, with the colour sets from 1.5.5.19. The QoS-Ex and LuCI themes are removed, with their theme picker, their pages under `view/qos-ex/stock/`, their CSS and the `ui_theme` call. A router whose config still says `theme 'default'` or `'luci'` simply shows Pro (the old key is ignored, nothing to migrate), in the Original colours unless another was picked. The shared pages that Pro reuses (Lag Monitor and others without a Pro page) are unchanged. Reverting this release restores the old themes.
+
+## LuCI app 1.5.5.19
+
+- Added: **System → Theme → Colour** (Pro theme): Original (the QoS-Ex greys with teal, the default), Navy (the old Pro colours), Ember (charcoal and orange) and Violet. A pick is saved at once for every browser (`settings.colour`, through the new `ui_colour` call) and the page recolours without a reload. Every Pro colour in `qos-ex.css` is now a `--px-*` variable, so a colour set is one block of variables. Layout and options are the same in every set; green for good and the other state colours do not change.
 
 ## LuCI app 1.5.5.18
 
