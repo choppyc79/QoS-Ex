@@ -1160,12 +1160,45 @@ _pf_rec_tick() {   # now
 }
 # pf ports: what the recorder holds. Watching is read from the live file.
 pf_ports_report() {
-	echo "# plays kept: ended-at server-port console-port seconds packets pps listed (no addresses kept)"
-	if [ -s "$PF_PORTS_TSV" ]; then cat "$PF_PORTS_TSV"; else echo "(no play recorded yet)"; fi
+	local g=$PF_GAMES_ETC
+	[ -s "$g" ] || g=$PF_GAMES_PKG
+	echo "# plays kept: ended-at server-port console-port seconds packets pps listed game (no addresses kept)"
+	if [ -s "$PF_PORTS_TSV" ]; then
+		# game: the list's games (id:platform) with one of the play's ports.
+		awk -F'\t' -v gf="$g" '
+		BEGIN {
+			while ((getline l < gf) > 0) {
+				n = split(l, a, "\t")
+				if (n != 6 || l ~ /^#/ || a[1] == "id") continue
+				m = split(a[4], T, ",")
+				for (i = 1; i <= m; i++) {
+					t = T[i]; gsub(/ /, "", t); if (t !~ /-/) t = t "-" t
+					split(t, q, "-"); c++; GL[c] = q[1] + 0; GH[c] = q[2] + 0; GN[c] = a[1] ":" a[3]
+				}
+			}
+			close(gf)
+		}
+		{
+			g = ""
+			for (i = 1; i <= c; i++)
+				if ((($2 >= GL[i] && $2 <= GH[i]) || ($3 >= GL[i] && $3 <= GH[i])) && S[GN[i]] != NR) { S[GN[i]] = NR; g = g (g == "" ? "" : ",") GN[i] }
+			print $0 "\t" (g == "" ? "-" : g)
+		}' "$PF_PORTS_TSV"
+	else echo "(no play recorded yet)"; fi
 	echo "# now playing: server-port console-port seconds packets"
 	if [ -s "$PF_RUN_DIR/.rec" ]; then
-		awk -F'\t' -v now="$(date +%s)" '{ printf "%s\t%s\t%d\t%s\n", $2, $3, $5 - $4, $6 }' "$PF_RUN_DIR/.rec"
+		awk -F'\t' '{ printf "%s\t%s\t%d\t%s\n", $2, $3, $5 - $4, $6 }' "$PF_RUN_DIR/.rec"
 	else echo "(none)"; fi
+}
+# pf ports report [game] [platform]: a GitHub issue link, filled in with the
+# last plays (ports only, no address), for the user to check and send. The
+# router sends nothing itself.
+pf_ports_report_url() {
+	local game plat body
+	game=$(printf '%s' "$1" | tr -cd 'a-z0-9-')
+	plat=$(printf '%s' "$2" | tr -cd 'a-z0-9')
+	body=$(pf_ports_report | tail -n 25 | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/&/%26/g; s/+/%2B/g; s/"/%22/g; s/\t/%09/g' | awk '{ printf "%s%%0A", $0 }')
+	printf 'https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml&game=%s&platform=%s&ports=%s\n' "$game" "$plat" "$body"
 }
 # Land the blocks put off while a server was played: once it is out of
 # session it is graded on what it holds now (no guard), blocked (conntrack
@@ -7565,7 +7598,7 @@ pf_dispatch() {
 		profile)   pf_profile "$2" ;;
 		try)       pf_try "$2" ;;
 		sessions)  pf_sessions_json ;;
-		ports)     pf_ports_report ;;
+		ports)     case "$2" in report) pf_ports_report_url "$3" "$4" ;; *) pf_ports_report ;; esac ;;
 		games)     case "$2" in refresh) pf_games_refresh ;; *) pf_games_show ;; esac ;;
 		geo_check) pf_geo_check "$2" ;;
 		refresh_lists) pf_refresh_lists ;;
@@ -7599,7 +7632,7 @@ pf_dispatch() {
 			cat <<EOF
 Ping Filter — part of QoS-Ex
 Usage: $0 {start|stop|restart|reload|status|servers|scan}
-       $0 ports                   # ports of recent plays (recorder, observe only)
+       $0 ports [report <game> <platform>]   # ports of recent plays (recorder, observe only) / a link to send them
        $0 games [refresh]         # the game list Auto Distance uses / fetch the repo's
        $0 {enable|disable}
        $0 threshold <ms>          # ping limit (ping mode), 0 = watch only
