@@ -2099,6 +2099,9 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* Figures: big, mono, lit. */
 :root[data-qx-theme="pro"] body.qx-app .qx-big { font-size: 34px; letter-spacing: -.02em; }
 :root[data-qx-theme="pro"] body.qx-app .qx-big.qx-mid { font-size: 22px; }
+/* The Download / Upload / Gaming figures shrink to fit their tile (whatever the font or width) instead of being cut off. */
+:root[data-qx-theme="pro"] body.qx-app .qx-tile { container-type: inline-size; }
+:root[data-qx-theme="pro"] body.qx-app .qx-tile > .qx-big { font-size: min(34px, 9.5cqw); }
 /* The gauge figure sits inside the arc: keep it its own size under Pro, and smaller on a phone. */
 :root[data-qx-theme="pro"] body.qx-app .qx-gauge-wrap > .qx-big { font-size: 16px; letter-spacing: 0; }
 @media (max-width: 480px) { .qx-gauge-wrap > .qx-big, :root[data-qx-theme="pro"] body.qx-app .qx-gauge-wrap > .qx-big { font-size: 13px; } }
