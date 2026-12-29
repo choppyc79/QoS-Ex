@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.5"
+VERSION="2.2.0.6"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -7555,7 +7555,7 @@ pf_dispatch() {
 	# internal _daemon_* entries are not logged; the daemon's own calls bypass
 	# dispatch.
 	case "${1:-}" in
-		start|stop|restart|reload|scan|clear|session_reset|reclassify|refresh_lists|enable|disable|whitelist|blacklist|forget|ungrade|clear_wl|clear_bl|list_clear|threshold|radius|catch|mode|profile|mark)
+		start|stop|restart|reload|scan|clear|session_reset|reclassify|refresh_lists|games_refresh|enable|disable|whitelist|blacklist|forget|ungrade|clear_wl|clear_bl|list_clear|threshold|radius|catch|mode|profile|mark)
 			_logline "INFO" "pingfilter: $1${2:+ $2}${3:+ $3}"
 			;;
 	esac
@@ -7600,6 +7600,9 @@ pf_dispatch() {
 		sessions)  pf_sessions_json ;;
 		ports)     case "$2" in report) pf_ports_report_url "$3" "$4" ;; *) pf_ports_report ;; esac ;;
 		games)     case "$2" in refresh) pf_games_refresh ;; *) pf_games_show ;; esac ;;
+		games_list)    pf_games_show ;;
+		games_refresh) pf_games_refresh ;;
+		ports_report)  pf_ports_report_url "" "" ;;
 		geo_check) pf_geo_check "$2" ;;
 		refresh_lists) pf_refresh_lists ;;
 		enable)    pf_set_enabled enable ;;
