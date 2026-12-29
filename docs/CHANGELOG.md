@@ -5,7 +5,17 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.14 · Ping Filter 2.2.0.5 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.15 · Ping Filter 2.2.0.6 · shaper 3.3.2.11**
+
+## Ping Filter 2.2.0.6
+
+- Added: a game list for Auto Distance. `games.tsv` in the repo names games with the UDP ports their matches use, per platform. Tick up to five in `auto_game` (`id:platform`) and Auto Distance watches only their ports, so any other game stays on watch and is never blocked (the issue behind it: a filter left on while another game queued). With games ticked 3074 is no longer watched; `auto_distance_ports` stays as extra ports. Rows are added only from recorded matches: the list starts with none. A port that many games share (3074, 3478-3479, 3544, 4500), one under 1024, a range over 1000 ports, or a port two games on one platform share is refused by the checker (`tools/test-games.sh` in CI, and on the router before a new list is used).
+- Added: `qos-ex-pf.sh games` shows the list, `games refresh` fetches the repo's `games.tsv`, checks it against its line in `SHA256SUMS` and row by row, and replaces `/etc/qos-ex/games.tsv` only if all that passes. With games ticked and Auto Distance on, the daemon does it once a day in the background. The package ships a copy in `/usr/share/qos-ex`; an install from the installer script has none until the first refresh.
+- Added: the recorder's `ports` output names the list's games a play matched, and `ports report` prints a GitHub issue link filled in with the last plays (ports only) for the user to check and send. The router sends nothing itself.
+
+## LuCI app 1.5.5.15
+
+- Added: Settings → Mode has **Games I play** (up to five, with their platform) under Auto Distance, and the ports box became **Extra Auto Distance ports**. Tools has **Update game list** and **Report these ports** (both themes).
 
 ## LuCI app 1.5.5.14
 

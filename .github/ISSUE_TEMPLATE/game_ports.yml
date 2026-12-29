@@ -1,0 +1,44 @@
+name: Game ports report
+description: The ports a game used in a match, for the Auto Distance game list
+title: "Game ports: "
+labels: ["game-list"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. This adds a game to the list Auto Distance uses. It needs only ports, never an address.
+
+        1. Play one full match of one game.
+        2. Straight afterwards, in LuCI open **Ping Filter → Settings → Tools** and press **Report these ports** (it fills this form in), or run `/usr/sbin/qos-ex-pf.sh ports` over SSH and paste the output below.
+        3. Choose the game's name and platform, check the plays shown are that match, and press **Submit**.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: The game's name, e.g. Fortnite
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - ps5
+        - xbox
+        - pc
+        - switch
+    validations:
+      required: true
+  - type: textarea
+    id: ports
+    attributes:
+      label: Ports output
+      description: The plays the recorder kept. It holds ports, times and packet counts, no addresses. Delete any play that was not this game.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Ranked or casual, crossplay on or off, your country, anything odd about the match.
