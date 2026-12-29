@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-for f in _isnum _pf_ports_norm _pf_games_check _pf_games_ports _pf_auto_ports _pf_games_ref pf_games_refresh pf_ports_report pf_ports_report_url; do
+for f in _isnum _pf_ports_norm _pf_games_check _pf_games_ports _pf_auto_ports _pf_games_ref pf_games_refresh pf_ports_report pf_ports_report_url _pf_urlenc; do
 	sed -n "/^$f() {/,/^}/p" QoS-Ex-PF.sh > "$T/f.$f"
 	[ -s "$T/f.$f" ] || { echo "no $f in QoS-Ex-PF.sh"; exit 1; }
 	# shellcheck disable=SC1090  # the function just cut out
@@ -94,9 +94,10 @@ pf_ports_report > "$T/rep"
 grep -q '9150.*fortnite:ps5,fortnite:pc$' "$T/rep" && ok "a play on a listed port names its games" || { bad "game column"; cat "$T/rep"; }
 grep -q '12345.*[[:space:]]-$' "$T/rep" && ok "a play on no listed port shows -" || bad "no-game column"
 U=$(pf_ports_report_url fortnite ps5)
-case "$U" in https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml\&game=fortnite\&platform=ps5\&ports=*) ok "the report link names the form, game and platform" ;; *) bad "report link: $U" ;; esac
+case "$U" in https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml\&labels=game-list\&title=Game%20ports%3A%20\&game=fortnite\&platform=ps5\&ports=*) ok "the report link names the form, game and platform" ;; *) bad "report link: $U" ;; esac
 case "$U" in *" "*|*"	"*) bad "report link has a raw blank" ;; *) ok "the report link has no raw blanks" ;; esac
 [ "${#U}" -lt 7000 ] && ok "the report link is short enough" || bad "report link is ${#U} long"
 case "$U" in *%09*) ok "the report link carries the plays" ;; *) bad "report link has no plays" ;; esac
+case "$U" in *\&body=Game:%20fortnite%0APlatform:%20ps5*%60%60%60*) ok "the report link also carries the text for a blank issue" ;; *) bad "report link has no body: $U" ;; esac
 case "$(pf_ports_report_url 'x&y=1' 'ps5;rm')" in *game=xy1\&platform=ps5rm\&*) ok "the game and platform are cleaned" ;; *) bad "game/platform not cleaned" ;; esac
 exit $FAIL
