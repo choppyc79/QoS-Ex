@@ -305,17 +305,6 @@ return view.extend({
 				return form.MultiValue.prototype.load.apply(self, [ section_id ]);
 			});
 		};
-		// An empty list gives the dropdown no choices, which it cannot draw
-		// (TypeError). Say so instead, and leave what is saved alone.
-		o.renderWidget = function(section_id, option_index, cfgvalue) {
-			if (!this.keylist || !this.keylist.length)
-				return E('em', {}, _('No games in the list yet. Use Update game list in Tools, or Report these ports to add one.'));
-			return form.MultiValue.prototype.renderWidget.apply(this, arguments);
-		};
-		o.parse = function(section_id) {
-			if (!this.keylist || !this.keylist.length) return;
-			return form.MultiValue.prototype.parse.apply(this, arguments);
-		};
 		o.validate = function(section_id, value) {
 			var n = Array.isArray(value) ? value.length : String(value || '').split(/\s+/).filter(Boolean).length;
 			return n > 5 ? _('Tick five games at most.') : true;
