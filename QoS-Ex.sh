@@ -5743,8 +5743,6 @@ qos_ex_debug() {
 	else
 		echo "(conntrack not readable)"
 	fi
-	echo "--- game ports seen (Ping Filter recorder) ---"
-	[ -x "$PF_BIN" ] && "$PF_BIN" ports 2>/dev/null | tail -n 40 || echo "(pingfilter not installed)"
 	echo "--- pingfilter status ---"
 	[ -x "$PF_BIN" ] && "$PF_BIN" status 2>/dev/null || echo "(pingfilter not installed)"
 	echo "--- $RUN_LOG (last 40) ---"
