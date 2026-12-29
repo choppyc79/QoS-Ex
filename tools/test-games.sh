@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The game list: the checker (_pf_games_check) and the loader (_pf_games_ports)
+# cut out of QoS-Ex-PF.sh and run on small lists. Run: sh tools/test-games.sh
+cd "$(dirname "$0")/.." || exit 1
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+for f in _pf_games_check _pf_games_ports; do
+	sed -n "/^$f() {/,/^}/p" QoS-Ex-PF.sh > "$T/f.$f"
+	[ -s "$T/f.$f" ] || { echo "no $f in QoS-Ex-PF.sh"; exit 1; }
+	# shellcheck disable=SC1090  # the function just cut out
+	. "$T/f.$f"
+done
+FAIL=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; FAIL=1; }
+H='id	name	platform	ports	status	note'
+row() { printf '%s\t%s\t%s\t%s\tconfirmed\t-\n' "$1" "$2" "$3" "$4"; }
+chk() {   # name expect(0|1) file
+	_pf_games_check "$3" > "$T/out" 2>&1; r=$?
+	[ "$r" = "$2" ] && ok "$1" || { bad "$1 (exit $r, wanted $2)"; cat "$T/out"; }
+}
+{ echo "$H"; echo "# a comment"; row fortnite Fortnite ps5 "9100-9200, 15112"; row fortnite Fortnite pc 9100-9200; row other Other ps5 20000; } > "$T/good"
+chk "valid list passes" 0 "$T/good"
+{ echo "$H"; row a A ps5 9100; row a A ps5 9200; } > "$T/dup";            chk "duplicate id+platform fails" 1 "$T/dup"
+{ echo "$H"; row a A ps5 3074; } > "$T/p3074";                           chk "port 3074 fails" 1 "$T/p3074"
+{ echo "$H"; row a A ps5 3478-3479; } > "$T/pstun";                      chk "a refused range fails" 1 "$T/pstun"
+{ echo "$H"; row a A ps5 70000; } > "$T/big";                            chk "port above 65535 fails" 1 "$T/big"
+{ echo "$H"; row a A ps5 500; } > "$T/low";                              chk "port under 1024 fails" 1 "$T/low"
+{ echo "$H"; row a A wii 9100; } > "$T/plat";                            chk "unknown platform fails" 1 "$T/plat"
+{ echo "$H"; row a A ps5 9100-9200; row b B ps5 9150; } > "$T/shared";   chk "port shared on one platform fails" 1 "$T/shared"
+{ echo "$H"; row a A ps5 9100-9200; row b B xbox 9150; } > "$T/shx";     chk "same port on two platforms passes" 0 "$T/shx"
+{ echo "$H"; row a A ps5 20000-30000; } > "$T/wide";                     chk "range over 1000 ports fails" 1 "$T/wide"
+{ echo "$H"; printf 'a\tA\tps5\t9100\n'; } > "$T/cols";                  chk "wrong column count fails" 1 "$T/cols"
+: > "$T/empty";                                                          chk "empty file fails" 1 "$T/empty"
+printf '<html>404</html>\n' > "$T/html";                                 chk "an HTML page fails" 1 "$T/html"
+chk "the repo's games.tsv passes" 0 games.tsv
+
+PF_GAMES_FILE=$T/good
+eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$2', wanted '$3')"; }
+eq "ticked game gives its ports" "$(_pf_games_ports fortnite:ps5)" "9100-9200 15112-15112"
+eq "platform mismatch gives none" "$(_pf_games_ports fortnite:xbox)" ""
+eq "unknown id gives none" "$(_pf_games_ports nothing:ps5)" ""
+eq "two games join" "$(_pf_games_ports fortnite:pc other:ps5)" "9100-9200 20000-20000"
+eq "the sixth game is ignored" "$(_pf_games_ports x1:ps5 x2:ps5 x3:ps5 x4:ps5 x5:ps5 other:ps5)" ""
+PF_GAMES_FILE=$T/none
+eq "no file gives none" "$(_pf_games_ports fortnite:ps5)" ""
+exit $FAIL

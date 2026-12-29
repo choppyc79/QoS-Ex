@@ -642,6 +642,66 @@ _pf_ports_norm() {
 	PF_IGNORE_NFT=$_o; PF_IGNORE_AWK=$_a
 }
 
+# The game list (games.tsv): id, name, platform, UDP ports, status, note, tab
+# separated, a header line starting "id". _pf_games_check <file> prints each
+# problem as "line N: ..." and returns 1 if there is one: a row not of six
+# columns, a bad id, platform or status, a duplicate id on a platform, a port
+# under 1024, over 65535, in a range wider than 1000 ports, or one many games
+# share (3074, 3478-3479, 3544, 4500), and two games on one platform that
+# share a port. A file with no header line (empty, an HTML error page) fails.
+_pf_games_check() {
+	awk -F'\t' '
+	BEGIN { bad = 0; hdr = 0; np = 0; split("3074 3478 3479 3544 4500", RF, " ") }
+	function err(m) { print "line " NR ": " m; bad = 1 }
+	/^#/ || $0 == "" { next }
+	$1 == "id" { hdr = 1; next }
+	{
+		if (NF != 6) { err("needs 6 tab separated columns, has " NF); next }
+		if ($1 !~ /^[a-z0-9-]+$/) err("id " $1 " must be lower case letters, digits and -")
+		if ($3 !~ /^(ps5|xbox|pc|switch)$/) err("platform " $3 " is not ps5, xbox, pc or switch")
+		if ($5 != "confirmed") err("status must be confirmed")
+		k = $1 "/" $3
+		if (k in SEEN) err("duplicate " k)
+		SEEN[k] = 1
+		p = $4; gsub(/ /, "", p)
+		n = split(p, T, ",")
+		for (i = 1; i <= n; i++) {
+			if (T[i] !~ /^[0-9]+(-[0-9]+)?$/) { err("bad port " T[i]); continue }
+			lo = T[i] + 0; hi = lo
+			if (index(T[i], "-")) { split(T[i], q, "-"); lo = q[1] + 0; hi = q[2] + 0 }
+			if (lo < 1024 || hi > 65535 || lo > hi) { err("port " T[i] " is outside 1024-65535"); continue }
+			if (hi - lo >= 1000) { err("range " T[i] " is wider than 1000 ports"); continue }
+			ok = 1
+			for (j = 1; j <= 5; j++) if (RF[j] >= lo && RF[j] <= hi) { err("port " RF[j] " is shared by many games and cannot be listed"); ok = 0 }
+			if (!ok) continue
+			np++; L[np] = lo; H[np] = hi; I[np] = $1; PL[np] = $3; N[np] = NR
+		}
+	}
+	END {
+		for (a = 1; a <= np; a++) for (b = a + 1; b <= np; b++)
+			if (PL[a] == PL[b] && I[a] != I[b] && L[a] <= H[b] && L[b] <= H[a]) { print "line " N[b] ": ports overlap " I[a] " on line " N[a]; bad = 1 }
+		if (!hdr) { print "no header line (id ...)"; bad = 1 }
+		exit bad
+	}' "$1"
+}
+# _pf_games_ports <id:platform> ...: the ports of those games (the first five)
+# from $PF_GAMES_FILE as "lo-hi lo-hi". No file, no match: nothing.
+_pf_games_ports() {
+	[ -r "${PF_GAMES_FILE:-}" ] || return 0
+	awk -F'\t' -v want="$(echo "$*" | tr ' ' '\n' | head -n 5 | tr '\n' ' ')" '
+	BEGIN { n = split(want, W, " "); for (i = 1; i <= n; i++) A[W[i]] = 1 }
+	/^#/ || $1 == "id" || NF != 6 || $5 != "confirmed" { next }
+	($1 ":" $3) in A {
+		p = $4; gsub(/ /, "", p); m = split(p, T, ",")
+		for (i = 1; i <= m; i++) {
+			if (T[i] !~ /^[0-9]+(-[0-9]+)?$/) continue
+			if (T[i] !~ /-/) T[i] = T[i] "-" T[i]
+			out = out (out == "" ? "" : " ") T[i]
+		}
+	}
+	END { print out }' "$PF_GAMES_FILE"
+}
+
 # MAC -> its current IPv4, from the neighbour table and DHCP leases:
 # PF_MAC_MAP = "mac=ip ...". An unseen MAC is not monitored until it appears.
 # Sorted: the neighbour table lists a device's entries in any order, and
@@ -7609,7 +7669,11 @@ stage_self() {
 	case "$r" in /?*) ;; *) err "stage: give an absolute folder"; return 1 ;; esac
 	mkdir -p "$r${PF_BIN%/*}" "$r${PF_SYSCTL%/*}" &&
 	cp "$0" "$r$PF_BIN" && chmod 755 "$r$PF_BIN" &&
-	echo "net.netfilter.nf_conntrack_acct=1" > "$r$PF_SYSCTL" && chmod 644 "$r$PF_SYSCTL"
+	echo "net.netfilter.nf_conntrack_acct=1" > "$r$PF_SYSCTL" && chmod 644 "$r$PF_SYSCTL" || return 1
+	# The game list that ships with the package; a refresh keeps a newer one in /etc/qos-ex.
+	if [ -f "${0%/*}/games.tsv" ]; then
+		mkdir -p "$r/usr/share/qos-ex" && cp "${0%/*}/games.tsv" "$r/usr/share/qos-ex/games.tsv" && chmod 644 "$r/usr/share/qos-ex/games.tsv"
+	fi
 }
 
 uninstall_self() {
