@@ -1256,7 +1256,7 @@ EOL
 				json_get_var verb verb 2>/dev/null
 				json_get_var ip   ip   2>/dev/null
 				case "$verb" in
-					status|servers|dump|verify|games_list|ports_report) ;;
+					status|servers|dump|verify) ;;
 					# A plain read of the daemon's error file, as nfterr above:
 					# through the Ping Filter script, System > Logs parsed all of
 					# it on every poll to run one cat.
@@ -1278,7 +1278,7 @@ EOL
 				json_get_var verb verb 2>/dev/null
 				json_get_var ip   ip   2>/dev/null
 				case "$verb" in
-					scan|clear|refresh_lists|session_reset|games_refresh) ;;
+					scan|clear|refresh_lists|session_reset) ;;
 					reclassify) ;;
 					geo_check|livecap) ;;
 					*) json_err "bad verb" ;;

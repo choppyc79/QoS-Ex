@@ -1,3 +1,0 @@
-id	name	platform	ports	status	note
-# One row per game and platform: ports are UDP, "a-b" ranges allowed, status confirmed.
-# A row is added only from a recording of the ports a match really used.
