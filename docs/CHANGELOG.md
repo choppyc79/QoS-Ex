@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.17 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+Current: **LuCI app 1.5.5.18 · Ping Filter 2.2.0.7 · shaper 3.3.2.11**
+
+## LuCI app 1.5.5.18
+
+- Changed: the Pro theme's colours are now the original QoS-Ex greys with the teal accent, in place of the dark navy. The layout, gaming look and every Pro option are unchanged; only the colours moved (panels, lines, text, the radar and the theme picker's Pro preview). The QoS-Ex and LuCI themes are untouched.
 
 ## LuCI app 1.5.5.17
 
