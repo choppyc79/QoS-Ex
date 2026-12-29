@@ -825,8 +825,10 @@ return view.extend({
 				i.style.width = Math.max(3, Math.min(100, r.ping * 100 / full)).toFixed(0) + '%';
 				i.style.background = 'var(--qx-' + (lim > 0 && r.ping > lim ? 'bad' : r.ping <= 40 ? 'good' : 'ok') + ')';
 				return E('div', { 'class': 'pro-best-row' + (r.ip === bplay ? ' play' : '') }, [
-					E('span', { 'class': 'pro-best-n' }, [ [ r.city, r.country ].filter(Boolean).join(', ') || r.ip, ' ', E('code', {}, [ r.ip ]),
-						r.ip === bplay ? E('span', { 'class': 'label pf-pill on' }, _('in play')) : '' ]),
+					E('span', { 'class': 'pro-best-n' }, [
+						E('span', { 'class': 'pro-best-c' }, [ [ r.city, r.country ].filter(Boolean).join(', ') || r.ip ]),
+						E('span', { 'class': 'pro-best-ip' }, [ E('code', {}, [ r.ip ]),
+							r.ip === bplay ? E('span', { 'class': 'label pf-pill on' }, _('in play')) : '' ]) ]),
 					E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]),
 					E('b', { 'class': 'pro-best-ms' }, r.ping + ' ms') ]);
 			})) ];

@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.17 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.19 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 ## Ping Filter 2.2.0.8
 
@@ -15,9 +15,17 @@ Current: **LuCI app 1.5.5.17 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 - Removed: the debug report's "game ports seen" section (3.3.2.10).
 
-## LuCI app 1.5.5.17
+## LuCI app 1.5.5.19
 
 - Removed: the Auto Distance settings (Games I play, Extra ports, wait, Radius and Ping Catch under Auto Distance), the Update game list and Report these ports buttons, and the "auto distance" Mode summary, in both themes.
+
+## LuCI app 1.5.5.18
+
+- Changed: the Pro theme's colours are now the original QoS-Ex greys with the teal accent, in place of the dark navy. The layout, gaming look and every Pro option are unchanged; only the colours moved (panels, lines, text, the radar and the theme picker's Pro preview). The QoS-Ex and LuCI themes are untouched.
+
+## LuCI app 1.5.5.17
+
+- Fixed: Pro theme layout tidy. Overview → Best servers: every row is the same height, with the place on top and the address (and "in play") under it, so the ping bars start in one column (they stepped left and right before); on a phone the bar drops under the name instead of the name being cut off. Ping Filter → Settings → Tools: the buttons, notes and result box no longer touch the card edge. Setup → Devices on a phone: the device name and address sit above the Normal / Gaming / Low priority buttons instead of being squeezed to a few letters. Ping Filter Dashboard → Now playing: the server table fits the card, so Allow and Block are no longer cut off (Last seen is left out there). Maintenance → Download settings is styled like the buttons beside it (Pro and default).
 
 ## LuCI app 1.5.5.14
 

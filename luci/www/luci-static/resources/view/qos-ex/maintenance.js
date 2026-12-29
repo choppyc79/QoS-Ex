@@ -496,7 +496,7 @@ return view.extend({
 		}, _('Uninstall QoS-Ex'));
 
 		// Settings backup: QoS-Ex Settings.cfg (h.cfgBackup / h.cfgRestore).
-		var btnBackup = E('button', { 'class': 'btn cbi-button-action',
+		var btnBackup = E('button', { 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return h.cfgBackup(); }) }, _('Download settings'));
 		var btnRestore = E('button', { 'class': 'btn cbi-button', 'click': function() { h.cfgRestore(); } }, _('Restore from file\u2026'));
 		var backupSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
