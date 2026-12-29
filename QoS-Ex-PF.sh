@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.7"
+VERSION="2.2.0.8"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -57,11 +57,6 @@ PF_CT_PROC="${PF_CT_PROC:-/proc/net/nf_conntrack}"
 PF_CT_ACCT="${PF_CT_ACCT:-/proc/sys/net/netfilter/nf_conntrack_acct}"
 PF_CT_TOT="$PF_RUN_DIR/.ct.tot"
 PF_CT_DST="$PF_RUN_DIR/.ct.dst"
-PF_CT_PRT="$PF_RUN_DIR/.ct.prt"
-PF_PORTS_TSV="$PF_RUN_DIR/ports.tsv"
-PF_GAMES_ETC="/etc/qos-ex/games.tsv"           # the list as last refreshed
-PF_GAMES_PKG="/usr/share/qos-ex/games.tsv"     # the list that came with the package
-PF_CT_LST="$PF_RUN_DIR/.ct.lst"
 
 _logline() {
 	local _n _t
@@ -329,7 +324,7 @@ _pf_hosts_only() {
 PF_GEOIP_DEFAULT="http://ip-api.com/json"
 
 pf_load_config() {
-	local _e _m _i _ap
+	local _e _m _i
 	# A re-read in the same shell (the daemon): uci_load resets the list
 	# variables only, so an option deleted since the last read would keep
 	# its old value. Forget the last read first. Unreadable just now: keep
@@ -419,29 +414,6 @@ pf_load_config() {
 	# switch; the other mode's is zeroed here, in memory: the one gate every
 	# reader inherits.
 	_pf_num PF_PING_CATCH       ping_catch_ms      0   0   250
-	# Auto Distance: from watch (ping, no limit) the daemon runs distance
-	# while the listed ports carry traffic (_pf_auto_tick keeps .autodist).
-	# In memory only: UCI keeps the mode the user set, so a reload or a
-	# reboot never leaves distance behind.
-	config_get PF_AUTO_DIST        pingfilter auto_distance    "0"
-	[ "$PF_AUTO_DIST" = 1 ] || PF_AUTO_DIST=0
-	_pf_num PF_AUTO_DIST_WAIT   auto_distance_wait 60   30 1800
-	# The ports that mean "the game": UDP ports of the console's flow, its own
-	# or the server's. Unset or empty = 3074. (The ignore ports are read below
-	# and take the same parser.)
-	config_get _ap pingfilter auto_distance_ports "3074"
-	# The games the user ticked (list auto_game 'id:platform', five at most)
-	# add their ports from the game list.
-	config_get PF_AUTO_GAMES pingfilter auto_game ""
-	PF_AUTO_GAMES=$(echo "$PF_AUTO_GAMES" | tr -s ' ' | cut -d' ' -f1-5)
-	PF_GAMES_FILE=$PF_GAMES_ETC
-	[ -s "$PF_GAMES_FILE" ] || PF_GAMES_FILE=$PF_GAMES_PKG
-	_pf_auto_ports "$_ap" "$PF_AUTO_GAMES"
-	PF_AUTO_ON=0
-	if [ "$PF_AUTO_DIST" = 1 ] && [ "$PF_BLOCK_MODE" = "ping" ] && [ "${PF_THRESHOLD_MS:-0}" = 0 ] \
-	   && [ -f "$PF_RUN_DIR/.autodist" ]; then
-		PF_BLOCK_MODE=distance; PF_AUTO_ON=1
-	fi
 	if [ "$PF_BLOCK_MODE" = "distance" ]; then PF_THRESHOLD_MS=0; else PF_PING_CATCH=0; fi
 	# Try first (pingfilter.trying 1, pf_try): the mode is graded as usual,
 	# but nothing it decides is blocked; only Always block still blocks.
@@ -514,8 +486,6 @@ pf_load_config() {
 	PF_GEO_RETRY=60           # s before a failed location lookup is retried
 	PF_MATCH_END_WAIT=30      # s after a match before a put-off block lands
 	PF_PRESENCE_PPS=1         # game UDP rate that is matchmaking
-	PF_AUTO_PPS=3             # packets/s on the listed ports that mean the game (Auto Distance)
-	PF_AUTO_YOUNG=15          # s: a flow first seen this recently is not a match in progress (Auto Distance's switch)
 	PF_CONN_MIN_PPS=$((PF_ACTIVE_PPS / 2))   # the server being played
 	PF_SET_TIMEOUT=43200      # s a block or an estimate allow lasts unseen
 	PF_PREFIX_TTL=2592000     # s a measured /24 lends its ping
@@ -646,139 +616,6 @@ _pf_ports_norm() {
 		if [ "$_lo" = "$_hi" ]; then _o="${_o:+$_o, }$_lo"; else _o="${_o:+$_o, }$_lo-$_hi"; fi
 	done
 	PF_IGNORE_NFT=$_o; PF_IGNORE_AWK=$_a
-}
-
-# The game list (games.tsv): id, name, platform, UDP ports, status, note, tab
-# separated, a header line starting "id". _pf_games_check <file> prints each
-# problem as "line N: ..." and returns 1 if there is one: a row not of six
-# columns, a bad id, platform or status, a duplicate id on a platform, a port
-# under 1024, over 65535, in a range wider than 1000 ports, or one many games
-# share (3074, 3478-3479, 3544, 4500), and two games on one platform that
-# share a port. A file with no header line (empty, an HTML error page) fails.
-_pf_games_check() {
-	awk -F'\t' '
-	BEGIN { bad = 0; hdr = 0; np = 0; split("3074 3478 3479 3544 4500", RF, " ") }
-	function err(m) { print "line " NR ": " m; bad = 1 }
-	/^#/ || $0 == "" { next }
-	$1 == "id" { hdr = 1; next }
-	{
-		if (NF != 6) { err("needs 6 tab separated columns, has " NF); next }
-		if ($1 !~ /^[a-z0-9-]+$/) err("id " $1 " must be lower case letters, digits and -")
-		if ($3 !~ /^(ps5|xbox|pc|switch)$/) err("platform " $3 " is not ps5, xbox, pc or switch")
-		if ($5 != "confirmed") err("status must be confirmed")
-		k = $1 "/" $3
-		if (k in SEEN) err("duplicate " k)
-		SEEN[k] = 1
-		p = $4; gsub(/ /, "", p)
-		n = split(p, T, ",")
-		for (i = 1; i <= n; i++) {
-			if (T[i] !~ /^[0-9]+(-[0-9]+)?$/) { err("bad port " T[i]); continue }
-			lo = T[i] + 0; hi = lo
-			if (index(T[i], "-")) { split(T[i], q, "-"); lo = q[1] + 0; hi = q[2] + 0 }
-			if (lo < 1024 || hi > 65535 || lo > hi) { err("port " T[i] " is outside 1024-65535"); continue }
-			if (hi - lo >= 1000) { err("range " T[i] " is wider than 1000 ports"); continue }
-			ok = 1
-			for (j = 1; j <= 5; j++) if (RF[j] >= lo && RF[j] <= hi) { err("port " RF[j] " is shared by many games and cannot be listed"); ok = 0 }
-			if (!ok) continue
-			np++; L[np] = lo; H[np] = hi; I[np] = $1; PL[np] = $3; N[np] = NR
-		}
-	}
-	END {
-		for (a = 1; a <= np; a++) for (b = a + 1; b <= np; b++)
-			if (PL[a] == PL[b] && I[a] != I[b] && L[a] <= H[b] && L[b] <= H[a]) { print "line " N[b] ": ports overlap " I[a] " on line " N[a]; bad = 1 }
-		if (!hdr) { print "no header line (id ...)"; bad = 1 }
-		exit bad
-	}' "$1"
-}
-# _pf_games_ports <id:platform> ...: the ports of those games (the first five)
-# from $PF_GAMES_FILE as "lo-hi lo-hi". No file, no match: nothing.
-_pf_games_ports() {
-	[ -r "${PF_GAMES_FILE:-}" ] || return 0
-	awk -F'\t' -v want="$(echo "$*" | tr ' ' '\n' | head -n 5 | tr '\n' ' ')" '
-	BEGIN { n = split(want, W, " "); for (i = 1; i <= n; i++) A[W[i]] = 1 }
-	/^#/ || $1 == "id" || NF != 6 || $5 != "confirmed" { next }
-	($1 ":" $3) in A {
-		p = $4; gsub(/ /, "", p); m = split(p, T, ",")
-		for (i = 1; i <= m; i++) {
-			if (T[i] !~ /^[0-9]+(-[0-9]+)?$/) continue
-			if (T[i] !~ /-/) T[i] = T[i] "-" T[i]
-			out = out (out == "" ? "" : " ") T[i]
-		}
-	}
-	END { print out }' "$PF_GAMES_FILE"
-}
-# The branch the router follows (as the LuCI app's update does): the update
-# branch setting, else the one the last update installed, else main.
-_pf_games_ref() {
-	local r
-	r=$(uci -q get $UCI_CFG.settings.update_branch)
-	case "$r" in dev|main|v2) echo "$r"; return 0 ;; esac
-	r=""; [ -r /etc/qos-ex/installed-ref ] && read -r r < /etc/qos-ex/installed-ref
-	case "$r" in dev|v2) echo "$r" ;; *) echo main ;; esac
-}
-# pf games refresh: games.tsv and SHA256SUMS from the repo (public, no
-# token), the file's line in the sums compared with its checksum, then the
-# list checked row by row; only then does it replace $PF_GAMES_ETC (a temp
-# beside it, then a rename). Any failure keeps the list there. "quiet": no
-# message on success.
-pf_games_refresh() {
-	local ref base t="$PF_RUN_DIR/.games.$$" want got why=""
-	ref=$(_pf_games_ref)
-	base="https://raw.githubusercontent.com/choppyc79/QoS-Ex/$ref"
-	mkdir -p "$PF_RUN_DIR" "${PF_GAMES_ETC%/*}" 2>/dev/null
-	if ! _pf_fetch 20 -T 15 -qO "$t.sums" "$base/SHA256SUMS" 2>/dev/null || ! _pf_fetch 20 -T 15 -qO "$t.tsv" "$base/games.tsv" 2>/dev/null; then
-		why="could not fetch it from the repo ($ref)"
-	else
-		want=$(awk '$2 == "games.tsv" { print $1; exit }' "$t.sums" 2>/dev/null)
-		got=$(sha256sum "$t.tsv" 2>/dev/null | cut -d' ' -f1)
-		if [ -z "$want" ] || [ "$want" != "$got" ]; then
-			why="its checksum does not match the repo's (a cached copy, or a change in transit)"
-		elif ! _pf_games_check "$t.tsv" > "$t.msg" 2>&1; then
-			why="the list was refused: $(head -n 1 "$t.msg")"
-		elif ! cp "$t.tsv" "$PF_GAMES_ETC.new" 2>/dev/null || ! mv "$PF_GAMES_ETC.new" "$PF_GAMES_ETC" 2>/dev/null; then
-			why="could not save it to $PF_GAMES_ETC"
-		fi
-	fi
-	rm -f "$t.sums" "$t.tsv" "$t.msg" "$PF_GAMES_ETC.new" 2>/dev/null
-	if [ -n "$why" ]; then
-		err "game list not updated, kept the one in use: $why"
-		return 1
-	fi
-	date +%s > "$PF_RUN_DIR/.games.stamp" 2>/dev/null
-	[ "${1:-}" = quiet ] || msg "game list updated ($(grep -vc '^#\|^id' "$PF_GAMES_ETC") games and platforms, from $ref)"
-	return 0
-}
-# pf games: what the router has.
-pf_games_show() {
-	local f=$PF_GAMES_ETC
-	[ -s "$f" ] || f=$PF_GAMES_PKG
-	if [ -s "$f" ]; then
-		echo "# $f"
-		grep -v '^#' "$f"
-	else
-		echo "(no game list on this router: run  $0 games refresh)"
-	fi
-}
-
-# _pf_auto_ports <extra ports> <id:platform ...>: sets PF_AUTO_PORTS_AWK, what
-# Auto Distance watches. No games ticked: the extra ports, 3074 when there are
-# none (as before the game list). Games ticked: their ports and the extra
-# ports without 3074, which many games share; none at all = nothing watched.
-_pf_auto_ports() {
-	local _ex="$1" _gm="$2" _gp="" _ax="" _t
-	if [ -n "$_gm" ]; then
-		# shellcheck disable=SC2086 # ids: no blanks or glob characters
-		_gp=$(_pf_games_ports $_gm | tr ' ' ',')
-		for _t in $(echo "$_ex" | tr ',' ' '); do
-			case "$_t" in 3074|3074-3074) ;; *) _ax="${_ax:+$_ax,}$_t" ;; esac
-		done
-		_ex=$_ax
-	else
-		_ex=${_ex:-3074}
-	fi
-	_pf_ports_norm "${_ex:+$_ex,}$_gp"
-	PF_AUTO_PORTS_AWK=$PF_IGNORE_AWK
-	[ -n "$PF_AUTO_PORTS_AWK" ] || [ -n "$_gm" ] || PF_AUTO_PORTS_AWK="3074-3074"
 }
 
 # MAC -> its current IPv4, from the neighbour table and DHCP leases:
@@ -1039,22 +876,7 @@ _pf_in_session() {
 	local t=""
 	[ -f "$PF_RUN_DIR/.play-$1" ] && read -r t < "$PF_RUN_DIR/.play-$1" 2>/dev/null
 	case "$t" in ''|*[!0-9]*) return 1 ;; esac
-	[ $(( ${PF_NOW:-$(date +%s)} - t )) -lt "${PF_MATCH_END_WAIT:-30}" ] || return 1
-	# Auto Distance's switch (PF_AUTO_NOW): a flow first seen in the few
-	# seconds the detector needs is not a match in progress.
-	[ "${PF_AUTO_NOW:-0}" = 1 ] && _pf_sess_young "$1" && return 1
-	return 0
-}
-# _pf_sess_young <ip>: 0 = the server's flow was first seen within
-# PF_AUTO_YOUNG s (field 7 of .sess: the first snapshot that held it). Not
-# known = 1: an entry from before this field, or first seen within that time
-# of the daemon's start (a restart mid-match cannot tell new from old).
-_pf_sess_young() {
-	local t
-	t=$(awk -F'\t' -v ip="$1" '$1 == ip { print $7; exit }' "$PF_RUN_DIR/.sess" 2>/dev/null)
-	case "$t" in ''|*[!0-9]*) return 1 ;; esac
-	[ $((t - ${PF_START_TS:-0})) -gt "${PF_AUTO_YOUNG:-15}" ] || return 1
-	[ $(( ${PF_NOW:-$(date +%s)} - t )) -le "${PF_AUTO_YOUNG:-15}" ]
+	[ $(( ${PF_NOW:-$(date +%s)} - t )) -lt "${PF_MATCH_END_WAIT:-30}" ]
 }
 # _pf_defer <ip>: 0 = in session, kept allowed and marked due.
 _pf_defer() {
@@ -1080,7 +902,7 @@ _pf_sess_tick() {   # now
 	    -v dir="$PF_RUN_DIR" -v sf="$f" -v out="$f.$$" '
 		BEGIN {
 			while ((getline l < sf) > 0) {
-				split(l, a, "\t"); P[a[1]] = a[2]; T[a[1]] = a[3]; G[a[1]] = a[4]; S[a[1]] = a[5]; D[a[1]] = a[6]; F[a[1]] = a[7]
+				split(l, a, "\t"); P[a[1]] = a[2]; T[a[1]] = a[3]; G[a[1]] = a[4]; S[a[1]] = a[5]; D[a[1]] = a[6]
 				if (a[5] + 0) { o = dir "/.play-" a[1]; if ((getline x < o) <= 0) { S[a[1]] = 0; G[a[1]] = 0 }; close(o) }
 			}
 			close(sf)
@@ -1089,8 +911,6 @@ _pf_sess_tick() {   # now
 		END {
 			for (ip in C) {
 				s = (now - S[ip] < w) ? S[ip] + 0 : 0
-				# First seen: this snapshot; an entry from before the field: unknown.
-				F[ip] = (ip in P) ? (F[ip] == "" ? "-" : F[ip]) : now
 				if (ip in P) {
 					# A flow gone from the table lowers the sum: no packets this tick.
 					d = C[ip] - P[ip]; if (d < 0) d = 0
@@ -1099,11 +919,11 @@ _pf_sess_tick() {   # now
 					else if (d > 0 && s && G[ip] + 0 > 0) s = now
 				}
 				if (s == now) { o = dir "/.play-" ip; print now > o; close(o) }
-				printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s\n", ip, C[ip], now, G[ip], s, D[ip], F[ip] > out
+				printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", ip, C[ip], now, G[ip], s, D[ip] > out
 			}
 			# Gone from conntrack: in session until its wait is over.
 			for (ip in P) if (!(ip in C)) {
-				if (now - S[ip] < w) printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s\n", ip, P[ip], T[ip], G[ip], S[ip], D[ip], (F[ip] == "" ? "-" : F[ip]) > out
+				if (now - S[ip] < w) printf "%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", ip, P[ip], T[ip], G[ip], S[ip], D[ip] > out
 				else { o = dir "/.play-" ip; if ((getline x < o) > 0) printf "%s ", o; close(o) }
 			}
 			printf "" > out
@@ -1112,102 +932,6 @@ _pf_sess_tick() {   # now
 	# shellcheck disable=SC2086 # stamp paths: no blanks or glob characters
 	[ -n "$gone" ] && rm -f $gone 2>/dev/null
 	return 0
-}
-# Port recorder (observe only: nothing here changes a block or a mode). One
-# awk per daemon loop over $PF_CT_PRT, this tick's game-port UDP flows. A
-# server and its port is a play until it has been quiet PF_REC_END s; one
-# that ran PF_REC_MIN_S s and PF_REC_MIN_PKT packets is kept as a line of
-# $PF_PORTS_TSV: ended-at, server port, console port, seconds, packets,
-# packets/s, listed (1 = a port of auto_distance_ports). No address is kept.
-# Live state in $PF_RUN_DIR/.rec: ip port console-port first last packets.
-_pf_rec_tick() {   # now
-	[ "${PF_CT_FRESH:-0}" = 1 ] && [ -f "$PF_CT_PRT" ] || return 0
-	local f="$PF_RUN_DIR/.rec" out n
-	[ -f "$f" ] || : > "$f"
-	out=$(awk -F'\t' -v now="$1" -v w="${PF_REC_END:-30}" -v mins="${PF_REC_MIN_S:-20}" -v minp="${PF_REC_MIN_PKT:-200}" \
-	    -v alp="$PF_AUTO_PORTS_AWK" -v sf="$f" -v nf="$f.$$" '
-		BEGIN {
-			na = split(alp, AP, " "); for (i = 1; i <= na; i++) { split(AP[i], q, "-"); AL[i] = q[1] + 0; AH[i] = q[2] + 0 }
-			while ((getline l < sf) > 0) { split(l, a, "\t"); k = a[1] "|" a[2]; S[k] = a[3]; F[k] = a[4]; L[k] = a[5]; M[k] = a[6]; I[k] = a[1]; D[k] = a[2] }
-			close(sf)
-		}
-		function listed(p,    i) { for (i = 1; i <= na; i++) if (p >= AL[i] && p <= AH[i]) return 1; return 0 }
-		{ k = $1 "|" $3; C[k] += $4; if ($4 + 0 >= B[k]) { B[k] = $4 + 0; SP[k] = $2 }; I[k] = $1; D[k] = $3 }
-		END {
-			for (k in C) {
-				if (!(k in F)) { F[k] = now; M[k] = 0 }
-				if (C[k] > M[k]) M[k] = C[k]
-				L[k] = now; S[k] = SP[k]
-			}
-			for (k in F) {
-				if (now - L[k] >= w) {
-					dur = L[k] - F[k]
-					if (dur >= mins && M[k] >= minp) printf "%d\t%d\t%d\t%d\t%.0f\t%.1f\t%d\n", now, D[k], S[k], dur, M[k], M[k] / dur, (listed(D[k]) || listed(S[k])) ? 1 : 0
-				} else printf "%s\t%s\t%s\t%s\t%s\t%s\n", I[k], D[k], S[k], F[k], L[k], M[k] > nf
-			}
-			printf "" > nf
-		}' "$PF_CT_PRT" 2>/dev/null) || { rm -f "$f.$$" 2>/dev/null; return 0; }
-	mv "$f.$$" "$f" 2>/dev/null
-	[ -n "$out" ] || return 0
-	printf '%s\n' "$out" >> "$PF_PORTS_TSV" 2>/dev/null
-	n=$(wc -l < "$PF_PORTS_TSV" 2>/dev/null)
-	if [ "${n:-0}" -gt "${PF_REC_MAX:-200}" ] 2>/dev/null; then
-		tail -n "${PF_REC_MAX:-200}" "$PF_PORTS_TSV" > "$PF_PORTS_TSV.$$" 2>/dev/null \
-			&& mv "$PF_PORTS_TSV.$$" "$PF_PORTS_TSV" 2>/dev/null
-		rm -f "$PF_PORTS_TSV.$$" 2>/dev/null
-	fi
-	return 0
-}
-# pf ports: what the recorder holds. Watching is read from the live file.
-pf_ports_report() {
-	local g=$PF_GAMES_ETC
-	[ -s "$g" ] || g=$PF_GAMES_PKG
-	echo "# plays kept: ended-at server-port console-port seconds packets pps listed game (no addresses kept)"
-	if [ -s "$PF_PORTS_TSV" ]; then
-		# game: the list's games (id:platform) with one of the play's ports.
-		awk -F'\t' -v gf="$g" '
-		BEGIN {
-			while ((getline l < gf) > 0) {
-				n = split(l, a, "\t")
-				if (n != 6 || l ~ /^#/ || a[1] == "id") continue
-				m = split(a[4], T, ",")
-				for (i = 1; i <= m; i++) {
-					t = T[i]; gsub(/ /, "", t); if (t !~ /-/) t = t "-" t
-					split(t, q, "-"); c++; GL[c] = q[1] + 0; GH[c] = q[2] + 0; GN[c] = a[1] ":" a[3]
-				}
-			}
-			close(gf)
-		}
-		{
-			g = ""
-			for (i = 1; i <= c; i++)
-				if ((($2 >= GL[i] && $2 <= GH[i]) || ($3 >= GL[i] && $3 <= GH[i])) && S[GN[i]] != NR) { S[GN[i]] = NR; g = g (g == "" ? "" : ",") GN[i] }
-			print $0 "\t" (g == "" ? "-" : g)
-		}' "$PF_PORTS_TSV"
-	else echo "(no play recorded yet)"; fi
-	echo "# now playing: server-port console-port seconds packets"
-	if [ -s "$PF_RUN_DIR/.rec" ]; then
-		awk -F'\t' '{ printf "%s\t%s\t%d\t%s\n", $2, $3, $5 - $4, $6 }' "$PF_RUN_DIR/.rec"
-	else echo "(none)"; fi
-}
-# pf ports report [game] [platform]: a GitHub issue link, filled in with the
-# last plays (ports only, no address), for the user to check and send. The
-# router sends nothing itself.
-pf_ports_report_url() {
-	local game plat plays
-	game=$(printf '%s' "$1" | tr -cd 'a-z0-9-')
-	plat=$(printf '%s' "$2" | tr -cd 'a-z0-9')
-	plays=$(pf_ports_report | tail -n 15)
-	# template= fills the issue form once game_ports.yml is on the default
-	# branch; until then GitHub opens a blank issue and body= fills that.
-	printf 'https://github.com/choppyc79/QoS-Ex/issues/new?template=game_ports.yml&labels=game-list&title=Game%%20ports%%3A%%20&game=%s&platform=%s&ports=%s&body=%s\n' \
-		"$game" "$plat" "$(printf '%s\n' "$plays" | _pf_urlenc)" \
-		"$(printf 'Game: %s\nPlatform: %s\n\nPorts the recorder kept (no addresses; delete any play that was not this game):\n```\n%s\n```\n' "$game" "$plat" "$plays" | _pf_urlenc)"
-}
-# stdin as a URL query value: the characters that matter escaped, lines
-# joined with %0A.
-_pf_urlenc() {
-	sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/&/%26/g; s/+/%2B/g; s/"/%22/g; s/`/%60/g; s/\t/%09/g' | awk '{ printf "%s%%0A", $0 }'
 }
 # Land the blocks put off while a server was played: once it is out of
 # session it is graded on what it holds now (no guard), blocked (conntrack
@@ -3120,7 +2844,6 @@ pf_persist_save() {
 	_pf_atomic_cp "$PF_TELE_HIST"  "$PF_PERSIST_DIR/telemetry.tsv"
 	_pf_atomic_cp "$PF_SESS_TSV"   "$PF_PERSIST_DIR/sessions.tsv"
 	_pf_atomic_cp "$PF_OWNER_TSV"  "$PF_PERSIST_DIR/owner.tsv"
-	_pf_atomic_cp "$PF_PORTS_TSV"  "$PF_PERSIST_DIR/ports.tsv"
 	echo "$now" > "$stamp" 2>/dev/null
 }
 
@@ -3142,7 +2865,6 @@ pf_persist_restore() {
 	_pf_restore_one "$PF_PERSIST_DIR/telemetry.tsv" "$PF_TELE_HIST"
 	_pf_restore_one "$PF_PERSIST_DIR/sessions.tsv"  "$PF_SESS_TSV"
 	_pf_restore_one "$PF_PERSIST_DIR/owner.tsv"     "$PF_OWNER_TSV"
-	_pf_restore_one "$PF_PERSIST_DIR/ports.tsv"     "$PF_PORTS_TSV"
 	# Left by the game names of Ping Filter 2.0.8.3 and older.
 	rm -f "$PF_PERSIST_DIR/games.tsv" "$PF_RUN_DIR/games.tsv" "$PF_RUN_DIR/game-learn.tsv" \
 		"$PF_RUN_DIR/.gamelist" "$PF_RUN_DIR/.dnstap" "$PF_RUN_DIR"/.gdev-* \
@@ -3449,24 +3171,21 @@ _pf_ct_snap() {
 	for _g in $GAMING_IP4 $GAMING_IP6; do set -- "$@" -e "src=$_g "; done
 	[ $# -gt 0 ] || return 0
 	{ read -r _a < "$PF_CT_ACCT"; } 2>/dev/null
-	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" -v alp="$PF_AUTO_PORTS_AWK" -v lst="$PF_CT_LST.$$" -v prt="$PF_CT_PRT.$$" '
+	grep -F "$@" "$PF_CT_PROC" 2>/dev/null | awk -v gips="$GAMING_IP4 $GAMING_IP6" -v minport=1024 -v tot="$PF_CT_TOT.$$" -v ign="$PF_IGNORE_AWK" -v acs="$_a" '
 	BEGIN { n = split(gips, A, /[ \t]+/); for (i = 1; i <= n; i++) if (A[i] != "") G[A[i]] = 1
-		na = split(alp, AP, " "); for (i = 1; i <= na; i++) { split(AP[i], q, "-"); AL[i] = q[1] + 0; AH[i] = q[2] + 0 }
 		ni = split(ign, R, " "); for (i = 1; i <= ni; i++) { split(R[i], q, "-"); IL[i] = q[1] + 0; IH[i] = q[2] + 0 } }
-	function listed(p,    i) { for (i = 1; i <= na; i++) if (p >= AL[i] && p <= AH[i]) return 1; return 0 }
 	function game(p, a,    i) {
 		if (!is_udp || p < minport) return 0
 		for (i = 1; i <= ni; i++) if (p >= IL[i] && p <= IH[i]) return 0
 		return a !~ /^(0\.|10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|2(2[4-9]|[3-5][0-9])\.|f[c-f])/
 	}
 	{
-		src = ""; dst = ""; rsrc = ""; sport = -1; dport = -1; np = 0; nb = 0; p1 = 0; p2 = 0; b1 = 0; b2 = 0; is_udp = 0
+		src = ""; dst = ""; rsrc = ""; dport = -1; np = 0; nb = 0; p1 = 0; p2 = 0; b1 = 0; b2 = 0; is_udp = 0
 		for (i = 1; i <= NF; i++) {
 			if ($i == "udp") is_udp = 1
 			else if (src == "" && substr($i, 1, 4) == "src=") src = substr($i, 5)
 			else if (rsrc == "" && substr($i, 1, 4) == "src=") rsrc = substr($i, 5)
 			else if (dst == "" && substr($i, 1, 4) == "dst=") dst = substr($i, 5)
-			else if (sport < 0 && substr($i, 1, 6) == "sport=") sport = substr($i, 7) + 0
 			else if (dport < 0 && substr($i, 1, 6) == "dport=") dport = substr($i, 7) + 0
 			else if (substr($i, 1, 8) == "packets=") { np++; if (np == 1) p1 = substr($i, 9) + 0; else if (np == 2) p2 = substr($i, 9) + 0 }
 			else if (substr($i, 1, 6) == "bytes=") { nb++; if (nb == 1) b1 = substr($i, 7) + 0; else if (nb == 2) b2 = substr($i, 7) + 0 }
@@ -3478,17 +3197,12 @@ _pf_ct_snap() {
 		}
 		all += p1 + p2
 		if (is_udp && dport >= minport) udp += p1 + p2
-		if (is_udp && (listed(sport) || listed(dport))) lp += p1 + p2
 		# %.0f: BusyBox awk casts %d to a 32-bit int, so a flow past 2 GiB
 		# printed a frozen negative byte count.
 		if (dst != "") printf "%s\t%s\t%.0f\t%.0f\t%d\n", dst, src, (np >= 2 ? p2 : p1), b2, game(dport, dst)
-		# Rows for the port recorder: server, console port, server port, packets.
-		if (dst != "" && game(dport, dst)) printf "%s\t%d\t%d\t%.0f\n", dst, sport, dport, p1 + p2 > prt
 	}
-	END { printf "" > prt; if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot; printf "%.0f\n", lp + 0 > lst }
+	END { if (!acct && (NR > 0 || acs == "0")) print "-1 -1" > tot; else print udp + 0, all + 0 > tot }
 	' > "$PF_CT_DST.$$" 2>/dev/null || return 0
-	mv "$PF_CT_LST.$$" "$PF_CT_LST" 2>/dev/null
-	mv "$PF_CT_PRT.$$" "$PF_CT_PRT" 2>/dev/null
 	mv "$PF_CT_DST.$$" "$PF_CT_DST" 2>/dev/null && mv "$PF_CT_TOT.$$" "$PF_CT_TOT" 2>/dev/null && PF_CT_FRESH=1
 	return 0
 }
@@ -5653,79 +5367,6 @@ pf_activity_state() {
 	if pf_gaming_presence 2>/dev/null; then echo "matchmaking"; else echo "idle"; fi
 }
 
-# Auto Distance (pingfilter.auto_distance): watch (ping, limit 0) becomes
-# distance while a gaming device's UDP flows use the listed ports (see
-# _pf_auto_listed; a flow's first packets switch it, so the first server is
-# judged, not one found mid-match), and goes back after auto_distance_wait s
-# without them. The marker $PF_RUN_DIR/.autodist
-# holds the last busy time; pf_load_config reads it, so a reload keeps the mode.
-# The re-grade is the daemon's own, without PF_USER_NOW: a server in session
-# is kept and blocked after the match (the session guard). A mode picked by
-# hand (pf_set_mode) leaves .autohold: no new switch until the next idle.
-# The game is the listed UDP ports (auto_distance_ports, the console's own port
-# or the server's), by their own packet RATE: a flow parked in conntrack, or
-# a game on other ports, is idle here, so a switch of game ends the stay in
-# distance after the wait without the device going idle. Idle chatter on a
-# shared port (3074 is Xbox Live's) must stay under PF_AUTO_PPS to be ignored.
-# $1 = now; 0 = the mode changed.
-_pf_auto_listed() {
-	local f="$PF_RUN_DIR/.autoctr" c="" pt=0 pc=0 r=idle
-	[ "${PF_CT_FRESH:-0}" = 1 ] && read -r c < "$PF_CT_LST" 2>/dev/null
-	case "$c" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null; echo idle; return ;; esac
-	[ -f "$f" ] && read -r pt pc < "$f" 2>/dev/null
-	case "$pt" in ''|*[!0-9]*) pt=0 ;; esac
-	case "$pc" in ''|*[!0-9]*) pc=0 ;; esac
-	printf '%s %s\n' "$1" "$c" > "$f" 2>/dev/null
-	# A sample older than 10 s is a new baseline, not a rate.
-	[ "$pt" -gt 0 ] && [ $(($1 - pt)) -gt 0 ] && [ $(($1 - pt)) -le 10 ] && [ "$c" -ge "$pc" ] \
-	   && [ $(( (c - pc) / ($1 - pt) )) -ge "${PF_AUTO_PPS:-3}" ] && r=active
-	echo "$r"
-}
-_pf_auto_tick() {
-	local m="$PF_RUN_DIR/.autodist" h="$PF_RUN_DIR/.autohold" cur=0 last="" st
-	[ -f "$m" ] && cur=1
-	st=$(_pf_auto_listed "$2")
-	if [ "${PF_AUTO_DIST:-0}" != 1 ] \
-	   || { [ "$PF_AUTO_ON" != 1 ] && { [ "$PF_BLOCK_MODE" != "ping" ] || [ "${PF_THRESHOLD_MS:-0}" != 0 ]; }; }; then
-		# Off, or the mode is no longer watch: a stale marker goes.
-		[ "$cur" = 1 ] || return 1
-		rm -f "$m" "$h" 2>/dev/null
-		_pf_auto_apply "off"
-		return 0
-	fi
-	if [ "$st" = idle ]; then
-		rm -f "$h" 2>/dev/null
-		[ "$cur" = 1 ] || return 1
-		read -r last < "$m" 2>/dev/null
-		case "$last" in ''|*[!0-9]*) last=0 ;; esac
-		[ $(($2 - last)) -ge "${PF_AUTO_DIST_WAIT:-60}" ] || return 1
-		rm -f "$m" 2>/dev/null
-		_pf_auto_apply "back to watch, no game on the listed ports for ${PF_AUTO_DIST_WAIT:-60}s"
-		return 0
-	fi
-	[ -f "$h" ] && return 1
-	if [ "$cur" = 1 ]; then
-		echo "$2" > "$m" 2>/dev/null
-		return 1
-	fi
-	echo "$2" > "$m" 2>/dev/null
-	_pf_auto_apply "distance, game on the listed ports" now
-	return 0
-}
-# $2 = now: at the switch to distance a server whose flow was first seen in
-# the 2-3 s the detector needs is graded at once, not kept by the session
-# guard (PF_AUTO_NOW, _pf_in_session). A flow older than PF_AUTO_YOUNG, or of
-# unknown age, keeps the guard: a match running over a switch back and forth
-# or a restart is not cut. Going back to watch only lets servers in.
-_pf_auto_apply() {
-	local PF_AUTO_NOW=0
-	[ "$2" = now ] && PF_AUTO_NOW=1
-	pf_note "INFO" "ping filter: auto distance - $1"
-	pf_load_config 2>/dev/null
-	pf_table_install >/dev/null 2>&1
-	pf_reclassify
-}
-
 # TERM / INT / HUP handler for both daemon entry points. Workers forked with
 # ( ... ) & do not get the trap (a subshell resets caught signals): take them
 # and their ping / tcpdump children down first, or they orphan.
@@ -5784,9 +5425,7 @@ pf_daemon_loop() {
 	# ct bytes / packets are zero without conntrack accounting.
 	sysctl -w net.netfilter.nf_conntrack_acct=1 >/dev/null 2>&1
 	local _cfg="/etc/config/$UCI_CFG" _cs="$PF_RUN_DIR/.cfg.stamp"
-	local _last_cfg=0 _last_up=0 _last_gm=0 _tb="" _t _view=0 now state _slept
-	{ read -r _last_gm < "$PF_RUN_DIR/.games.stamp"; } 2>/dev/null || _last_gm=0
-	PF_START_TS=$(date +%s)
+	local _last_cfg=0 _last_up=0 _tb="" _t _view=0 now state _slept
 	PF_HS_PID=""; PF_HS_SRC=""; PF_HS_BAD=""
 	while :; do
 		now=$(date +%s)
@@ -5829,22 +5468,10 @@ pf_daemon_loop() {
 		if [ $((now - _last_up)) -ge "${PF_UPKEEP:-30}" ]; then
 			PF_SKIP_UPKEEP=0; _last_up=$now
 		fi
-		# The game list, once a day while Auto Distance has games ticked (in
-		# the background: a fetch never holds the loop).
-		if [ "$PF_AUTO_DIST" = 1 ] && [ -n "$PF_AUTO_GAMES" ] && [ $((now - _last_gm)) -ge "${PF_GAMES_EVERY:-86400}" ]; then
-			_last_gm=$now
-			( _pf_title pf-games; exec </dev/null >/dev/null 2>&1; pf_games_refresh quiet ) &
-		fi
 		_pf_hs_tick
 		_pf_ct_snap
 		_pf_sess_tick "$now"
-		_pf_rec_tick "$now"
 		state=$(pf_activity_tick)
-		if _pf_auto_tick "$state" "$now"; then
-			# The table is already rebuilt: note its signature as the config check does.
-			_t=0; _pf_hold_on && _t="$_HOLD$PF_FIRST_PKTS"
-			_tb="$_t|$PF_IGNORE_NFT|$PF_WL_NETS|$PF_BL_NETS|${GAMING_IP6:+6}"
-		fi
 		_pf_stuck_tick "$state" "$now"
 		pf_scan_once
 		# Blocks put off while a server was played land once its session is
@@ -6332,8 +5959,6 @@ pf_set_mode() {
 	# A pick of a mode ends a try (Try first), unless pf_try is the caller.
 	# Flash wear: a commit only when something changed.
 	local c=0
-	# The hand wins over Auto Distance until the game is over.
-	[ -f "$PF_RUN_DIR/.autodist" ] && { rm -f "$PF_RUN_DIR/.autodist"; : > "$PF_RUN_DIR/.autohold"; }
 	_pf_try_drop && c=1
 	[ "$(uci -q get $UCI_CFG.pingfilter.block_mode)" = "$mode" ] || { uci set $UCI_CFG.pingfilter.block_mode="$mode"; c=1; }
 	[ "$c" = 1 ] && uci commit $UCI_CFG
@@ -6871,11 +6496,6 @@ pf_status() {
 	echo "set_timeout=$PF_SET_TIMEOUT"
 	echo "row_ttl=$PF_ROW_TTL"
 	echo "block_mode=${PF_BLOCK_MODE:-ping}"
-	echo "auto_distance=${PF_AUTO_DIST:-0}"
-	echo "auto_distance_on=${PF_AUTO_ON:-0}"
-	echo "auto_distance_ports=${PF_AUTO_PORTS_AWK:-}"
-	echo "auto_games=${PF_AUTO_GAMES:-}"
-	echo "auto_games_file=$([ -r "${PF_GAMES_FILE:-}" ] && echo "$PF_GAMES_FILE" || echo none)"
 	echo "area_min=${PF_AREA_MIN:-0}"
 	echo "match_end_wait=${PF_MATCH_END_WAIT:-30}"
 	echo "hold_active=$(_pf_hold_on && echo 1 || echo 0)"
@@ -7564,7 +7184,7 @@ pf_dispatch() {
 	# internal _daemon_* entries are not logged; the daemon's own calls bypass
 	# dispatch.
 	case "${1:-}" in
-		start|stop|restart|reload|scan|clear|session_reset|reclassify|refresh_lists|games_refresh|enable|disable|whitelist|blacklist|forget|ungrade|clear_wl|clear_bl|list_clear|threshold|radius|catch|mode|profile|mark)
+		start|stop|restart|reload|scan|clear|session_reset|reclassify|refresh_lists|enable|disable|whitelist|blacklist|forget|ungrade|clear_wl|clear_bl|list_clear|threshold|radius|catch|mode|profile|mark)
 			_logline "INFO" "pingfilter: $1${2:+ $2}${3:+ $3}"
 			;;
 	esac
@@ -7607,11 +7227,6 @@ pf_dispatch() {
 		profile)   pf_profile "$2" ;;
 		try)       pf_try "$2" ;;
 		sessions)  pf_sessions_json ;;
-		ports)     case "$2" in report) pf_ports_report_url "$3" "$4" ;; *) pf_ports_report ;; esac ;;
-		games)     case "$2" in refresh) pf_games_refresh ;; *) pf_games_show ;; esac ;;
-		games_list)    pf_games_show ;;
-		games_refresh) pf_games_refresh ;;
-		ports_report)  pf_ports_report_url "" "" ;;
 		geo_check) pf_geo_check "$2" ;;
 		refresh_lists) pf_refresh_lists ;;
 		enable)    pf_set_enabled enable ;;
@@ -7644,8 +7259,6 @@ pf_dispatch() {
 			cat <<EOF
 Ping Filter — part of QoS-Ex
 Usage: $0 {start|stop|restart|reload|status|servers|scan}
-       $0 ports [report <game> <platform>]   # ports of recent plays (recorder, observe only) / a link to send them
-       $0 games [refresh]         # the game list Auto Distance uses / fetch the repo's
        $0 {enable|disable}
        $0 threshold <ms>          # ping limit (ping mode), 0 = watch only
        $0 mode <ping|distance>
@@ -7804,11 +7417,7 @@ stage_self() {
 	case "$r" in /?*) ;; *) err "stage: give an absolute folder"; return 1 ;; esac
 	mkdir -p "$r${PF_BIN%/*}" "$r${PF_SYSCTL%/*}" &&
 	cp "$0" "$r$PF_BIN" && chmod 755 "$r$PF_BIN" &&
-	echo "net.netfilter.nf_conntrack_acct=1" > "$r$PF_SYSCTL" && chmod 644 "$r$PF_SYSCTL" || return 1
-	# The game list that ships with the package; a refresh keeps a newer one in /etc/qos-ex.
-	if [ -f "${0%/*}/games.tsv" ]; then
-		mkdir -p "$r/usr/share/qos-ex" && cp "${0%/*}/games.tsv" "$r/usr/share/qos-ex/games.tsv" && chmod 644 "$r/usr/share/qos-ex/games.tsv"
-	fi
+	echo "net.netfilter.nf_conntrack_acct=1" > "$r$PF_SYSCTL" && chmod 644 "$r$PF_SYSCTL"
 }
 
 uninstall_self() {

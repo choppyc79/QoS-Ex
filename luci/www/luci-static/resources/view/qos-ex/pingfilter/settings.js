@@ -54,7 +54,7 @@ function runText(verb, ip) {
 	// changes state goes through pf_run, which is write-granted. Deciding it
 	// here, from the verb, keeps every button below unaware of the split --
 	// and keeps the split impossible to forget when a button is added.
-	var MUTATING = { scan: 1, clear: 1, refresh_lists: 1, games_refresh: 1,
+	var MUTATING = { scan: 1, clear: 1, refresh_lists: 1,
 	                 session_reset: 1, reclassify: 1,
 	                 geo_check: 1, livecap: 1 };
 	var call = MUTATING[verb] ? h.callPfRun(verb, ip || '') : h.callPfText(verb, ip || '');
@@ -285,66 +285,16 @@ return view.extend({
 		o.depends('block_mode', 'ping');
 		o.retain = true;
 
-		o = s.option(form.Flag, 'auto_distance', _('Auto Distance'),
-			_('Watch only, and block by distance (the Radius and Ping Catch below) while the ports below carry game traffic. Back to watch when they go quiet.'));
-		o.default = '0'; o.rmempty = false;
-		o.depends({ block_mode: 'ping', threshold_ms: '0' });
-
-		o = s.option(form.MultiValue, 'auto_game', _('Games I play'),
-			_('Tick up to five. Auto Distance then watches only their ports (from the game list), and everything else stays on watch. Add a game through Update game list in Tools.'));
-		o.depends('auto_distance', '1');
-		o.display_size = 5; o.retain = true;
-		o.load = function(section_id) {
-			var self = this, pf = { ps5: 'PS5', xbox: 'Xbox', pc: 'PC', 'switch': 'Switch' };
-			return L.resolveDefault(h.callPfText('games_list', ''), {}).then(function(r) {
-				String((r && r.output) || '').split('\n').forEach(function(l) {
-					var c = l.split('\t');
-					if (c.length >= 3 && c[0] && c[0] !== 'id' && l.charAt(0) !== '#')
-						self.value(c[0] + ':' + c[2], c[1] + ' (' + (pf[c[2]] || c[2]) + ')');
-				});
-				return form.MultiValue.prototype.load.apply(self, [ section_id ]);
-			});
-		};
-		// An empty list gives the dropdown no choices, which it cannot draw
-		// (TypeError). Say so instead, and leave what is saved alone.
-		o.renderWidget = function(section_id, option_index, cfgvalue) {
-			if (!this.keylist || !this.keylist.length)
-				return E('em', {}, _('No games in the list yet. Use Update game list in Tools, or Report these ports to add one.'));
-			return form.MultiValue.prototype.renderWidget.apply(this, arguments);
-		};
-		o.parse = function(section_id) {
-			if (!this.keylist || !this.keylist.length) return;
-			return form.MultiValue.prototype.parse.apply(this, arguments);
-		};
-		o.validate = function(section_id, value) {
-			var n = Array.isArray(value) ? value.length : String(value || '').split(/\s+/).filter(Boolean).length;
-			return n > 5 ? _('Tick five games at most.') : true;
-		};
-
-		o = s.option(form.Value, 'auto_distance_ports', _('Extra Auto Distance ports'),
-			_('UDP ports or ranges, the console\'s own or the server\'s, e.g. 30000-30070. With games ticked above these add to theirs, and 3074 (shared by many games) is not watched. With none ticked, 3074 is the default.'));
-		o.placeholder = '3074'; o.default = '3074';
-		o.depends('auto_distance', '1');
-		o.retain = true;
-
-		o = s.option(form.Value, 'auto_distance_wait', _('Auto Distance wait (s)'),
-			_('Seconds without traffic on those ports before it goes back to watch.'));
-		o.datatype = 'range(30,1800)'; o.default = '60';
-		o.depends('auto_distance', '1');
-		o.retain = true;
-
 		o = s.option(form.Value, 'home_radius_km', _('Radius (km)'),
 			_('Servers inside it are allowed, those outside blocked.'));
 		o.datatype = 'range(50,20000)'; o.default = '1000'; o.rmempty = false;
 		o.depends('block_mode', 'distance');
-		o.depends('auto_distance', '1');
 		o.retain = true;
 
 		o = s.option(form.Value, 'ping_catch_ms', _('Ping Catch (ms)'),
 			_('Outside your radius, let in servers at or under this. 0 = off'));
 		o.datatype = 'range(0,250)'; o.default = '0';
 		o.depends('block_mode', 'distance');
-		o.depends('auto_distance', '1');
 		o.retain = true;
 
 		o = s.option(form.DynamicList, 'allow_country', _('Only these countries'),
@@ -500,19 +450,6 @@ return view.extend({
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Diagnostics')),
 				rows([
-					row(_('Update game list'), 'action', 'games_refresh',
-						_('Fetch the repo\'s game list (checked first; the current list stays if anything fails).')),
-					E('div', {}, E('button', {
-						'class': 'cbi-button cbi-button-action qos-ex-pf-adv-btn',
-						'click': ui.createHandlerFn(this, function() {
-							return h.callPfText('ports_report', '').then(function(r) {
-								var u = String((r && r.output) || '').trim();
-								if (u.indexOf('https://github.com/choppyc79/QoS-Ex/issues/new') === 0) window.open(u, '_blank', 'noopener');
-								else setResult(_('Could not build the report link.'), true);
-							});
-						})
-					}, _('Report these ports'))),
-					E('div', { 'class': 'cbi-value-description' }, _('Open a GitHub issue filled in with the ports your last plays used (no addresses). You check it and press Submit; nothing is sent from the router.')),
 					row(_('Show status'), 'neutral', 'status',
 						_('Daemon state, set counts, prerequisites, cadence.')),
 					row(_('Live capture (10s)'), 'action', 'livecap',

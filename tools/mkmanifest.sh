@@ -23,7 +23,7 @@
 set -e
 R=${1:-}; FORCE=${2:-}
 sh tools/mkluci.sh check
-set -- QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh games.tsv qos-ex-luci.tar.gz
+set -- QoS-Ex.sh lib/install.sh QoS-Ex-PF.sh QoS-Ex-luci-app.sh QoS-Ex-install.sh qos-ex-check.sh qos-ex-luci.tar.gz
 ver() { sed -n 's/^VERSION="\([0-9.]*\)".*/\1/p' "$1" | head -n 1; }
 no() { echo "mkmanifest: $* - SHA256SUMS not written" >&2; exit 1; }
 for f in "$@"; do

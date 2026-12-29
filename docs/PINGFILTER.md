@@ -92,41 +92,6 @@ A change on the Dashboard or the Map applies at once, even to the server you
 are playing on; a warning shows while a match is on. Each mode keeps its own
 number, so you can switch back and forth.
 
-**Auto Distance.** To watch between games and filter by distance only while
-you play, tick **Auto Distance** in **Settings → Mode** (it shows with Block
-by Ping and the limit at 0). It watches the UDP ports in **Auto Distance
-ports** (default `3074`), on either end of your console's flow. When they carry
-3 or more packets a second, the filter switches to **Distance**, so the first
-server is judged too; when they have been quiet for `auto_distance_wait`
-(default 60 s) it goes back to watch, even if another game is running. A
-server first reached in the last 15 s before the switch is judged at once and
-cut if it is outside the radius; one you have been playing on longer is never
-cut, and is blocked after the match. Picking a mode by hand on the Dashboard or Map
-wins until those ports go quiet. Needs a home location.
-
-**Games I play.** Next to the ports, tick the games you play (up to five, each
-with its platform). Auto Distance then watches only those games' ports, from
-the game list (`games.tsv` in the repo), so a game you did not tick, such as one
-you queue for right after, is never filtered. With games ticked, 3074 is not
-watched. **Tools → Update game list** fetches the newest list; with games
-ticked the Ping Filter also does it once a day. A game is in the list only if
-its ports were recorded in real matches, so it starts short: after a match,
-**Tools → Report these ports** opens a GitHub issue filled in with the ports
-your last plays used, for you to check and send.
-
-Port 3074 is **not** unique to one game. It is Xbox Live's port, so any Xbox
-game (and some others) on it can switch Auto Distance on, and voice or party
-traffic on it can too. No game's server port is listed by default because
-the publishers' port lists name ports to open, not the one a match uses;
-add ports you have seen in your own traffic.
-
-**Port recorder.** To find those ports, the Ping Filter keeps a short record
-of each game you play: the server's port, your console's port, how long, how
-many packets and whether one of your Auto Distance ports was among them. No
-address is kept, and it changes nothing. Run `/usr/sbin/qos-ex-pf.sh ports`
-after a match (it is also in the debug report) and add the server port to
-**Auto Distance ports**.
-
 **Try first.** To see what a mode would block before it blocks anything,
 press **Try first** on the **Ping** or **Distance** card. The mode grades
 servers as usual but blocks nothing: only the **Always block** list still
@@ -380,10 +345,6 @@ range-checks every number.
 | `whitelist` / `blacklist` | *(lists)* | **Always allow** / **Always block**: an address or a range (`1.2.3.0/24`) |
 | `allow_country` | *(list)* | Country names as the server list shows them (`United Kingdom`). When set, servers elsewhere are blocked |
 | `ignore_ports` | `3478-3481` | UDP ports (the server's port) never treated as game servers, not counted as play, and never blocked. Add your voice-chat ports (e.g. Discord 50000-65535) unless your game's servers use them |
-| `auto_distance` | `0` | `1` = **Auto Distance**: while Block by is Ping with limit 0 (watch only), traffic of 3 or more packets a second on `auto_distance_ports` switches the filter to distance (your radius); it goes back to watch when that traffic stops for `auto_distance_wait`. UCI keeps `block_mode` as you set it |
-| `auto_game` | none | List: `id:platform` of the games you play, five at most (e.g. `fortnite:ps5`), from `games.tsv`. Their ports are what Auto Distance watches, and 3074 is then left out of `auto_distance_ports` |
-| `auto_distance_ports` | `3074` | UDP ports or ranges that mean "the game" for Auto Distance, matched on either end of the console's flow (its own port or the server's), e.g. `30000-30070`; with `auto_game` set these are extra. 3074 is Xbox Live's port, shared by Xbox games generally and some others |
-| `auto_distance_wait` | `60` | Seconds without traffic on those ports before Auto Distance goes back to watch (30–1800) |
 | `auto_pin` | `2` | 0–20. Once a /24 holds this many Always allow (or Always block) servers, new ones in it join the list. With Ping Catch, a server without its own ping goes with the measured servers in its /24 and area (150 km): more under the catch than confirmed over, with one of them in its /24 or this many in the area, lets it in; this many confirmed over (the game's exchange over the catch on two connects, or a country not allowed) and none under keeps it out. 0 = off |
 | `geoip_lookup` | `yes` | Look up server locations. New servers' addresses go to `get.geojs.io` together, up to 50 in one HTTPS request; any it cannot place to a city are sent one by one to the lookup services, in turn until one answers: `ipwho.is`, `get.geojs.io`, `freeipapi.com`, `ipapi.co` (all HTTPS), then `geoip_api`. `no` = no lookups: servers have no map position, and distance mode has no location to work from |
 | `geoip_api` | `http://ip-api.com/json` | The last lookup service (plain HTTP). Set it to a service of your own and only that one is asked |

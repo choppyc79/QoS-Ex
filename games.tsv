@@ -1,4 +1,0 @@
-id	name	platform	ports	status	note
-# One row per game and platform: ports are UDP, "a-b" ranges allowed, status confirmed.
-# A row is added only from a recording of the ports a match really used.
-fortnite	Fortnite	ps5	9000-9200, 15000-15200	confirmed	one PS5 match, 2026-12-29 (issue 58): servers on 9002, 9028, 9073 and 15002, 15028, 15073; 9112 and 15112 seen 2026-12-23
