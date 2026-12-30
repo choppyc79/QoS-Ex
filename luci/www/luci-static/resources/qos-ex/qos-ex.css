@@ -2159,3 +2159,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-hr-range { flex: 1 1 auto; min-width: 0; accent-color: var(--qx-acc, #2EE6A8); }
 .pro-hr-out { min-width: 5.5em; font-weight: bold; font-variant-numeric: tabular-nums; }
 .pro-hr-note { margin-top: 4px; opacity: .75; font-size: 13px; }
+
+.pro-headline { margin: 0 0 12px; min-height: 2.6em; }
+.pro-headline-t { font-size: 26px; font-weight: bold; line-height: 1.2; }
+.pro-headline.playing .pro-headline-t { color: var(--qx-acc-2, inherit); }
