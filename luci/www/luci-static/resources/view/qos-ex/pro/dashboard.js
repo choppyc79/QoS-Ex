@@ -502,7 +502,9 @@ return view.extend({
 		view.gq.png.set(lp && lim ? lp / lim : 0);
 		var tried = (j.trying | 0) === 1, nb = tried ? cnt.would : cnt.blocked, tot = cnt.allowed + nb;
 		h.setText(tv.alw, String(cnt.allowed));
-		h.setText(tv.alws, (tried ? _('%d would be blocked') : _('%d blocked')).format(nb));
+		var dk = j.drops || {}, dpk = (tried ? dk.would : dk.blocked) | 0;
+		h.setText(tv.alws, (tried ? _('%d would be blocked') : _('%d blocked')).format(nb) +
+			(dpk > 0 ? ' \u00b7 ' + (tried ? _('%s packets would be stopped') : _('%s packets stopped')).format(dpk.toLocaleString()) : ''));
 		view.gq.alw.set(tot ? cnt.allowed / tot : 0);
 		h.setText(tv.srv, String(cnt.live));
 		h.setText(tv.srvs, (cnt.cached ? _('+%d cached') : _('none cached')).format(cnt.cached) + ' \u00b7 ' + _('the last %d minutes').format(SRV_WIN / 60));

@@ -2609,13 +2609,18 @@ return baseclass.extend({
 			var loc = [ r.city, r.country ].filter(Boolean).join(', ') ||
 				(r._list ? _('not seen yet') : self.pfLocated(r) ? '—' : _('not located yet'));
 			var age = r.ts > 0 ? self.fmtAge(r.ts) : '—';
+			// Packets the filter has stopped (or, while a mode is tried, would
+			// have stopped) from this server since the filter started.
+			var dropTxt = (r.drop_pk | 0) > 0 ? [ ' ', E('span', { 'class': 'qos-ex-muted', 'title': r.state === 'would'
+				? _('Packets that would have been blocked since the filter started')
+				: _('Packets blocked since the filter started') }, _('%s pkts').format((r.drop_pk | 0).toLocaleString())) ] : [];
 			var open = !!o.open;
 			var sig = [ r.state, conn ? 1 : 0, playing ? 1 : 0, sc, nSess, caught ? 1 : 0, r.geo_suspect ? 1 : 0,
-				pingTxt, loc, km, r.fam || '', age, open ? 1 : 0, r.gname || '' ].join('\u0001');
+				pingTxt, loc, km, r.fam || '', age, open ? 1 : 0, r.gname || '', r.drop_pk | 0 ].join('\u0001');
 			return { k: r.ip, cls: 'pf-row' + (open ? ' open' : ''), sig: sig, cells: function() {
 				return [
 					E('td', {}, [ conn ? E('span', { 'class': 'pf-badge-connected' + (playing ? ' pf-live' : ''),
-						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags)),
+						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags, dropTxt)),
 					E('td', {}, [ E('code', {}, [ r.ip ]),
 						r.gname ? E('span', { 'class': 'qos-ex-muted' }, [ ' \u00b7 ' + r.gname ]) : '',
 						r.fam === 'v6' ? E('span', { 'class': 'label pf-fam6', 'title': _('IPv6 server') }, 'v6') : '' ]),
