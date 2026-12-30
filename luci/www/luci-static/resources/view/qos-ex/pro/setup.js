@@ -159,6 +159,7 @@ function buildShaper(view, scope, loaded) {
 		window.setTimeout(function() {
 			scope.setAttribute('data-qdisc', qdiscNow());
 			scope.setAttribute('data-mss', mssState());
+			if (oHr && oHr.show) oHr.show();
 		}, 0);
 	}
 	function watch(opt) { opt.onchange = refresh; return opt; }
@@ -224,19 +225,36 @@ function buildShaper(view, scope, loaded) {
 	oUp = mbps('upload_kbps', _('Upload rate (Mbps)'),
 		_('Line upload speed. 0 = not shaped; both 0 = Ping Filter only.'), '100');
 
-	oHr = watch(s.option(form.ListValue, 'bw_headroom', _('Headroom'),
-		_('Shape a little under the line, so the queue stays here.')));
-	oHr.value('100', _('100% — off'));
-	[ '95', '90', '85', '80', '75', '70' ].forEach(function(p) { oHr.value(p, p + '%'); });
-	// 90 matches the backend default.
-	oHr.default = '90';
-	oHr.rmempty = false;
-	// A CLI value outside the presets gets its own entry instead of
-	// rendering blank and being rewritten on save.
-	var hrNow = String(uci.get('qos-ex', 'settings', 'bw_headroom') || '90');
-	if (/^[0-9]+$/.test(hrNow) && !/^(100|95|90|85|80|75|70)$/.test(hrNow) &&
-	    parseInt(hrNow, 10) >= 50 && parseInt(hrNow, 10) <= 100)
-		oHr.value(hrNow, hrNow + '%');
+	oHr = watch(s.option(form.Value, 'bw_headroom', _('Headroom'),
+		_('Shape a little under the line, so the queue stays here. 100% is off.')));
+	// 90 matches the backend default; the backend takes 50 to 100.
+	oHr.datatype = 'range(50,100)'; oHr.default = '90'; oHr.rmempty = false;
+	// A slider over the usual text input, which stays the stored value.
+	oHr.renderWidget = function(sid, idx, cfg) {
+		var node = form.Value.prototype.renderWidget.call(this, sid, idx, cfg),
+		    inp = node.querySelector('input'), out = E('output', { 'class': 'pro-hr-out' }),
+		    note = E('div', { 'class': 'pro-hr-note' });
+		function num() { var n = parseInt(inp.value, 10); return (n >= 50 && n <= 100) ? n : 90; }
+		function show() {
+			var n = num(), r = rates(), f = function(k) { return (k / 1000).toFixed(k >= 100000 ? 0 : 1); };
+			sl.value = n; out.textContent = n === 100 ? _('100% (off)') : n + '%';
+			note.textContent = (r.lineDn > 0 || r.lineUp > 0)
+				? _('Shaper uses %s of %s Mbit/s down, %s of %s up').format(f(Math.floor(r.lineDn * n / 100)), f(r.lineDn),
+					f(Math.floor(r.lineUp * n / 100)), f(r.lineUp)) : '';
+		}
+		var sl = E('input', { 'type': 'range', 'min': '50', 'max': '100', 'step': '1', 'class': 'pro-hr-range',
+			'aria-label': _('Headroom'), 'input': function() {
+				inp.value = sl.value; inp.dispatchEvent(new Event('keyup', { bubbles: true }));
+				inp.dispatchEvent(new Event('change', { bubbles: true })); show();
+			} });
+		inp.style.display = 'none';
+		inp.addEventListener('change', show); inp.addEventListener('keyup', show);
+		node.appendChild(E('div', { 'class': 'pro-hr' }, [ sl, out ]));
+		node.appendChild(note);
+		oHr.show = show;
+		window.setTimeout(show, 0);
+		return node;
+	};
 
 	o = s.option(form.ListValue, 'linklayer', _('Link layer'),
 		_('ATM for ADSL (53-byte cells); Ethernet for everything else.'));

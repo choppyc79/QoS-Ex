@@ -2154,3 +2154,8 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-maint-grid .qos-ex-card-err .qos-ex-grid > div { padding: 9px 0; }
 .pro-maint-grid .qos-ex-card-err .qos-ex-grid > div:nth-child(odd) { padding-right: 20px; }
 .pro-maint-grid .qos-ex-card-err .qos-ex-grid > div:nth-child(even) > button { margin: 0 0 8px; }
+
+.pro-hr { display: flex; align-items: center; gap: 12px; max-width: 360px; }
+.pro-hr-range { flex: 1 1 auto; min-width: 0; accent-color: var(--qx-acc, #2EE6A8); }
+.pro-hr-out { min-width: 5.5em; font-weight: bold; font-variant-numeric: tabular-nums; }
+.pro-hr-note { margin-top: 4px; opacity: .75; font-size: 13px; }
