@@ -1266,6 +1266,11 @@ return view.extend({
 			var jv = (r.hist_jitter > 0) ? r.hist_jitter
 				: ((r.jitter_live > 0) ? r.jitter_live : 0);
 			if (jv > 0) meta.push(_('jitter') + ' ' + jv + ' ms');
+			// Live packet rate, for a server your device is talking to now.
+			if ((r.connected === true || r.connected === 'true') && (r.pps | 0) > 0)
+				meta.push((r.pps | 0) + ' ' + _('packets/s'));
+			if ((r.drop_pk | 0) > 0)
+				meta.push((r.drop_pk | 0).toLocaleString() + ' ' + (r.state === 'would' ? _('packets would be blocked') : _('packets blocked')));
 			// This server's own distance from the home pin -- the same
 			// h.haversineKm the server detail rows and the catch tag use, so
 			// they can never disagree. Shown in both ping and distance mode:
