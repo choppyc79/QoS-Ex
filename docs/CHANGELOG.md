@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.35 · Ping Filter 2.2.0.9 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.36 · Ping Filter 2.2.0.9 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.36
+
+- Changed: the Map popup shows 2 servers at a time (was 4); a location with more scrolls. Cards are a little tighter so the two fit a smaller box.
 
 ## LuCI app 1.5.5.35
 

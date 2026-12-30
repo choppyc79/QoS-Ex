@@ -1229,7 +1229,7 @@ return view.extend({
 			'pending':  _('Not measured yet')
 		};
 
-		var PF_POPUP_MAX_ROWS = 4;
+		var PF_POPUP_MAX_ROWS = 2;
 		var rowsHtml = '';
 		for (var i = 0; i < rows.length; i++) {
 			var r = rows[i];
