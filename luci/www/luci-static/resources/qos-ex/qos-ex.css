@@ -432,27 +432,82 @@ details.qos-ex-raw > summary {
 .leaflet-popup-content .pf-popup-head {
 	margin-bottom: 5px;
 }
-.leaflet-popup-content .pf-popup-src {
-	margin-top: 2px;
+.leaflet-popup-content .pf-pop-title {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 0 18px 8px 0;
+	font-size: 14px;
 }
+.leaflet-popup-content .pf-pop-title > span { font-size: 12px; white-space: nowrap; }
+.leaflet-popup-content .pf-pop-now {
+	margin: 0 18px 2px 0;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	color: #14733c;
+}
+.leaflet-popup-content .pf-pop-warn {
+	margin-bottom: 6px;
+	font-weight: 700;
+	color: var(--error-color-high, #c43c35);
+}
+.leaflet-popup-content .qos-ex-muted { color: #666; }
+@media (max-width: 600px) {
+	.leaflet-popup-content { width: auto !important; min-width: 0 !important; max-width: calc(100vw - 110px) !important; }
+}
+.leaflet-popup-content .pf-popup-src {
+	margin-top: 6px;
+	font-size: 11px;
+}
+/* The server list scrolls inside the popup: capped height, a thin bar in
+   the theme's colours, cards that snap into place, and a fade at the bottom
+   edge while more is below (mask, so it works on any popup background). */
 .leaflet-popup-content .pf-popup-scroll {
+	max-height: min(250px, 40vh);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	scroll-snap-type: y proximity;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-color-high, #999) transparent;
+	margin-right: -6px;
+	padding-right: 6px;
+	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
 }
-/* Server rows in a map popup: fixed 46px so the 4-row scroll box always
-   cuts between rows. Line 1 = ip / state / ping / W B, line 2 = meta. */
+.leaflet-popup-content .pf-popup-scroll:focus-visible { outline: 2px solid #0b6f5e; outline-offset: 2px; }
+.leaflet-popup-content .pf-popup-scroll::-webkit-scrollbar { width: 6px; }
+.leaflet-popup-content .pf-popup-scroll::-webkit-scrollbar-track { background: transparent; }
+.leaflet-popup-content .pf-popup-scroll::-webkit-scrollbar-thumb {
+	background: var(--border-color-high, #999);
+	border-radius: 3px;
+}
+/* One card per server: line 1 = ip / state / ping, then the detail chips
+   (wrap, never cut off), then the two list buttons. */
 .leaflet-popup-content .pf-prow {
-	height: 46px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 	box-sizing: border-box;
-	padding: 4px 0;
-	border-top: 1px solid rgba(127,127,127,0.15);
+	padding: 8px 10px;
+	margin: 0 0 6px;
+	border: 1px solid rgba(127,127,127,0.28);
+	border-radius: 8px;
+	background: rgba(127,127,127,0.07);
 	font-size: 12px;
+	scroll-snap-align: start;
 }
+.leaflet-popup-content .pf-prow.st-allowed,
+.leaflet-popup-content .pf-prow.st-whitelist { border-left: 3px solid #1f9d55; }
+.leaflet-popup-content .pf-prow.st-blocked,
+.leaflet-popup-content .pf-prow.st-blacklist { border-left: 3px solid #c43c35; }
+.leaflet-popup-content .pf-prow.st-would { border-left: 3px solid #b07d00; }
 .leaflet-popup-content .pf-prow-l {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	height: 24px;
+	gap: 8px;
 }
 .leaflet-popup-content .pf-prow-ip {
 	flex: 1;
@@ -462,26 +517,42 @@ details.qos-ex-raw > summary {
 	white-space: nowrap;
 }
 .leaflet-popup-content .pf-prow-ms {
-	width: 44px;
+	min-width: 48px;
 	text-align: right;
+	font-size: 15px;
 	font-weight: bold;
-}
-.leaflet-popup-content .pf-prow-btns { white-space: nowrap; }
-.leaflet-popup-content .pf-prow-btns .pf-popup-btn {
-	padding: 0 7px;
-	height: 22px;
-	min-height: 0;
-	line-height: 20px;
-	font-size: 11px;
+	font-variant-numeric: tabular-nums;
 }
 .leaflet-popup-content .pf-prow-m {
-	height: 13px;
-	line-height: 13px;
-	margin-top: 1px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.leaflet-popup-content .pf-chip {
+	padding: 1px 7px;
+	border-radius: 999px;
 	font-size: 11px;
+	line-height: 16px;
 	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	font-variant-numeric: tabular-nums;
+	background: rgba(127,127,127,0.18);
+}
+.leaflet-popup-content .pf-chip > i { font-style: normal; opacity: .7; }
+.leaflet-popup-content .pf-chip.live { color: #14733c; background: rgba(31,157,85,0.16); }
+.leaflet-popup-content .pf-chip.bad { color: #a82a24; background: rgba(196,60,53,0.14); }
+.leaflet-popup-content .pf-prow-btns { display: flex; gap: 6px; }
+.leaflet-popup-content .pf-prow-btns .pf-popup-btn {
+	flex: 1;
+	padding: 0 8px;
+	height: 26px;
+	min-height: 0;
+	line-height: 24px;
+	font-size: 12px;
+}
+.leaflet-popup-content .pf-prow-btns .pf-popup-btn[aria-pressed="true"] {
+	box-shadow: inset 0 0 0 1px #0b6f5e;
+	color: #0b6f5e;
+	font-weight: 600;
 }
 /* Popup opened from the top half of the map hangs BELOW the marker (tip
    flipped to point up) so it opens toward the free space. */
@@ -569,6 +640,30 @@ details.qos-ex-raw > summary {
 	position: sticky;
 	top: 0;
 	z-index: 1;
+}
+/* The app's plain scroll boxes: a thin bar in the theme's colours instead of
+   the browser's wide arrowed one, a rounded frame, and no scroll chaining to
+   the page. (Flows and the quality ladder, .qos-ex-sbox, keep their own bar
+   that starts under the sticky header.) */
+.pf-serverlist-wrap,
+.pf-list-scroll,
+.pf-devbox {
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-color-high, #888) transparent;
+}
+.pf-serverlist-wrap::-webkit-scrollbar,
+.pf-list-scroll::-webkit-scrollbar,
+.pf-devbox::-webkit-scrollbar { width: 8px; height: 8px; }
+.pf-serverlist-wrap::-webkit-scrollbar-track,
+.pf-list-scroll::-webkit-scrollbar-track,
+.pf-devbox::-webkit-scrollbar-track { background: transparent; }
+.pf-serverlist-wrap::-webkit-scrollbar-thumb,
+.pf-list-scroll::-webkit-scrollbar-thumb,
+.pf-devbox::-webkit-scrollbar-thumb { background: var(--border-color-high, #888); border-radius: 4px; }
+.pf-serverlist-wrap {
+	border: 1px solid var(--border-color-medium, rgba(127,127,127,0.3));
+	border-radius: 8px;
 }
 @media (max-width: 600px) {
 .qos-ex-cmdbar {
