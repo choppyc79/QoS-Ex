@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.24 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.25 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.25
+
+- Changed: Setup > Headroom is a slider from 50% to 100% instead of a list, with a live line showing the rate the shaper will use against the line rate (100% is off). The stored value is the same `bw_headroom`, so existing settings carry over, including values that were not in the old list.
 
 ## LuCI app 1.5.5.24
 
