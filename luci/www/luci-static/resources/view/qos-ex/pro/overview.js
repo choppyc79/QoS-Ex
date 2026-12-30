@@ -865,7 +865,8 @@ return view.extend({
 		// (the poll's state, live sample, connection table and Lag Monitor
 		// reply; the speed test and update check are asked once).
 		function mini(title, link, kids) {
-			return [ E('h3', { 'class': 'qos-ex-card-title' }, [ title, link ? E('span', { 'class': 'qos-ex-tools' }, link) : '' ]) ].concat(kids);
+			return [ E('h3', { 'class': 'qos-ex-card-title' }, [ title, link ? E('span', { 'class': 'qos-ex-tools' }, link) : '' ]),
+				E('div', { 'class': 'pro-mini-b' }, kids) ];
 		}
 		function line(a, b) { return E('div', { 'class': 'pro-mini-r' }, [ E('span', { 'class': 'qx-sub' }, a), E('b', {}, b) ]); }
 		function note(t) { return E('div', { 'class': 'qx-sub' }, t); }

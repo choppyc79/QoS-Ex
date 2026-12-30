@@ -5,11 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.28 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.29 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 
 ## LuCI app 1.5.5.28
 
 - Changed: the **Try first** button is gone from the Ping Filter **Ping** and **Distance** cards. Picking Ping, Distance, Casual or Competitive now tries the mode first: servers are graded but nothing is blocked until you press **Block now** (or **Stop trying** to go back). Watch only still applies at once.
+
+## LuCI app 1.5.5.29
+
+- Changed: the small Overview modules (Lag Monitor, Top devices, Last speed test, Health, Ping Filter, Updates) use their width. A card wider than about 520 px lays its figures out in columns, and Health's checks run across in a row, instead of every label and value being pushed to the two far edges. Narrow cards are unchanged. Pro look only.
 
 ## LuCI app 1.5.5.27
 
