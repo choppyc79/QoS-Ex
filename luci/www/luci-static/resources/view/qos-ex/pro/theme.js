@@ -121,14 +121,14 @@ return view.extend({
 		dom.content(view.mods, h.MODULES.map(function(m) {
 			var is = on.indexOf(m) >= 0;
 			// At the minimum a module cannot be switched off; at the maximum none can be added.
-			var lock = view.busy || (is ? n <= h.MOD_MIN : h.modWeight(on) + (m === 'radar' ? 3 : 1) > h.MOD_BUDGET);
+			var lock = view.busy || (is ? n <= h.MOD_MIN : !h.canAdd(on, m));
 			return E('label', { 'class': 'pro-mod' + (is ? ' on' : '') + (lock && !view.busy ? ' lock' : '') }, [
 				E('input', { 'type': 'checkbox', 'checked': is ? '' : null, 'disabled': lock ? '' : null,
 					'change': function(ev) { view.pickMods(m, ev.target.checked); } }),
-				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
+				E('span', { 'class': 'pro-mod-n' }, MODS[m][0] + ' \u00b7 ' + [ '', _('small'), _('mid'), _('large') ][h.modPoints(m)]),
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
-		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three and the total is capped at 10, so the page stays about the size it was; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
+		dom.content(view.modNote, _('%d on (most %d), %d of %d points. Keep at least %d. Small cards are 1 point, mid 2, large 3, so the page stays about the size you chose; switch one off to add another.').format(n, h.MOD_MAX, h.modWeight(on), h.MOD_BUDGET, h.MOD_MIN));
 	},
 
 	resetLayout: function() {
@@ -146,7 +146,7 @@ return view.extend({
 		var view = this;
 		if (view.busy) return;
 		var cur = h.proModules(), next = h.MODULES.filter(function(x) { return x === m ? want : cur.indexOf(x) >= 0; });
-		if (next.length < h.MOD_MIN || h.modWeight(next) > h.MOD_BUDGET) return view.paintMods();
+		if (next.length < h.MOD_MIN || (want && !h.canAdd(next.filter(function(x) { return x !== m; }), m))) return view.paintMods();
 		view.busy = true; view.paintMods();
 		return h.callUiModules(next.join(' ')).then(function(r) {
 			if (!(r && r.ok)) throw new Error('refused');

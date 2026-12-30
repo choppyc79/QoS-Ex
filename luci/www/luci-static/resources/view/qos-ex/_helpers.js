@@ -1610,16 +1610,21 @@ return baseclass.extend({
 		}
 	},
 	// The Pro Overview's cards (modules), as System > Theme lists them. Every card can be
-	// switched off, at least MOD_MIN stay on, and the picked weights (the Radar is three,
-	// the rest one) stay within MOD_BUDGET: the default set weighs 10, which is the whole budget:
-	// switch one off to add another. The choice is settings.pro_mods; a router that saved the older
-	// settings.pro_modules (before Now playing and Shaper could be switched off) keeps it,
-	// with those two on. Keep the names and weights in step with the shim's ui_modules.
+	// switched off and at least MOD_MIN stay on. Each has a size by what it takes up at
+	// its default place (small 1, mid 2, large 3 points) and the picks may add up to
+	// MOD_BUDGET, so the page stays about one and a half screens; switch one off to add another.
+	// The choice is settings.pro_mods; a router that saved the older settings.pro_modules
+	// (before Now playing and Shaper could be switched off) keeps it, with those two on.
+	// A saved choice over the budget is kept as it is (nothing more can be added until it is
+	// under). Keep the names in step with the shim's ui_modules.
 	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
 		'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ],
-	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
-	MOD_MIN: 3, MOD_BUDGET: 10,
-	modWeight: function(l) { return l.reduce(function(n, m) { return n + (m === 'radar' ? 3 : 1); }, 0); },
+	MOD_SIZE: { now: 2, ctl: 2, traffic: 2, flows: 2, queue: 2, radar: 3, servers: 3 },
+	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'queue' ],
+	MOD_MIN: 3, MOD_MAX: 8, MOD_BUDGET: 12,
+	canAdd: function(l, m) { return l.length < this.MOD_MAX && this.modWeight(l) + this.modPoints(m) <= this.MOD_BUDGET; },
+	modPoints: function(m) { return this.MOD_SIZE[m] || 1; },
+	modWeight: function(l) { var self = this; return l.reduce(function(n, m) { return n + self.modPoints(m); }, 0); },
 	proModules: function() {
 		var v = '', old = false, self = this;
 		var get = function(k) { try { return String(uci.get('qos-ex', 'settings', k) || ''); } catch (e) { return ''; } };
@@ -1628,7 +1633,7 @@ return baseclass.extend({
 		var l = v.split(/\s+/).filter(function(m, i, a) { return self.MODULES.indexOf(m) >= 0 && a.indexOf(m) === i; });
 		if (old) [ 'now', 'ctl' ].forEach(function(m) { if (l.indexOf(m) < 0) l.push(m); });
 		l = this.MODULES.filter(function(m) { return l.indexOf(m) >= 0; });
-		return (l.length >= this.MOD_MIN && this.modWeight(l) <= this.MOD_BUDGET) ? l : this.MOD_DEFAULT.slice();
+		return l.length >= this.MOD_MIN ? l : this.MOD_DEFAULT.slice();
 	},
 	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each
 	// in page order): w = columns of 12 (3 to 12), r = rows spanned (1 to 3), mh = least
