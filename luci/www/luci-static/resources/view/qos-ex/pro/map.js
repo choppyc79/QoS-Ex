@@ -1066,7 +1066,7 @@ return view.extend({
 			var marker = view.markers[k];
 			if (!marker) {
 				marker = L.circleMarker([g.lat, g.lon], style);
-				marker.bindPopup('', { minWidth: 260, maxWidth: 300, autoPan: false });
+				marker.bindPopup('', { minWidth: 320, maxWidth: 380, autoPan: false });
 				marker.addTo(view.layerGroup);
 				marker.__qosExHtml = '';
 				view.markers[k] = marker;
@@ -1201,22 +1201,20 @@ return view.extend({
 			? { lat: parseFloat(view.homeLat), lon: parseFloat(view.homeLon) }
 			: null;
 		var header =
-			'<div style="margin-bottom:6px">' +
-				'<strong>' + loc + '</strong>' +
-				'<div class="qos-ex-muted" style="font-size:11px">' +
-				rows.length + _(' server') + (rows.length > 1 ? 's' : '') +
-				'</div>' +
-			'</div>';
+			'<div class="pf-pop-title"><strong>' + loc + '</strong>' +
+				'<span class="qos-ex-muted">' +
+				(rows.length > 1 ? _('%d servers') : _('%d server')).format(rows.length) +
+				'</span></div>';
 		// A blacklisted cell that is carrying traffic is the one thing on
 		// this map worth interrupting the user for.
 		if (groupPin === 'bl' && anyConnected) {
-			header = '<div style="margin-bottom:6px;font-weight:700;color:var(--error-color-high, #c43c35)">' +
+			header = '<div class="pf-pop-warn">' +
 				_('Blocked, but traffic is flowing') +
 				'</div>' + header;
 		}
 		if (anyConnected) {
-			header = '<div><span class="pf-badge-connected"></span> <strong>' +
-				_('Currently connected') + '</strong></div>' + header;
+			header = '<div class="pf-pop-now"><span class="pf-badge-connected"></span> ' +
+				_('Currently connected') + '</div>' + header;
 		}
 
 		// Measured = icmp (old rows: real). udp/tcp rows predate the
@@ -1252,25 +1250,31 @@ return view.extend({
 				? '<span class="pf-badge-connected' + (r.ip === view._liveIp ? ' pf-live' : '') +
 				  '" style="margin-right:3px"></span>'
 				: '';
-			// Second line: the telemetry the map used to throw away even
-			// though every field already arrives in the pf_servers feed.
+			// Detail chips: the telemetry the feed carries for this server,
+			// each a label + value that wraps instead of being cut off.
 			// Score only for servers actually played (graded sessions, i.e.
 			// on the Quality ladder) -- anything else has nothing to score.
 			var meta = [];
-			if (r.gname) meta.push(esc(r.gname));
+			var chip = function(label, val, cls, title) {
+				meta.push('<span class="pf-chip' + (cls ? ' ' + cls : '') + '"' +
+					(title ? ' title="' + esc(title) + '"' : '') + '>' +
+					(label ? '<i>' + label + '</i> ' : '') + val + '</span>');
+			};
+			if (r.gname) chip('', esc(r.gname));
 			if ((r.hist_sessions | 0) > 0) {
 				var sc = h.score(r);
-				meta.push(_('grade') + ' <strong class="qx-gtxt ' + h.scoreBand(sc) + '" title="' +
-					_('Score %d').format(sc) + '">' + h.grade(sc) + '</strong>');
+				chip(_('Grade'), '<strong class="qx-gtxt ' + h.scoreBand(sc) + '">' + h.grade(sc) + '</strong>', '',
+					_('Score %d').format(sc));
 			}
 			var jv = (r.hist_jitter > 0) ? r.hist_jitter
 				: ((r.jitter_live > 0) ? r.jitter_live : 0);
-			if (jv > 0) meta.push(_('jitter') + ' ' + jv + ' ms');
+			if (jv > 0) chip(_('Jitter'), jv + ' ms');
 			// Live packet rate, for a server your device is talking to now.
-			if ((r.connected === true || r.connected === 'true') && (r.pps | 0) > 0)
-				meta.push((r.pps | 0) + ' ' + _('packets/s'));
+			if (isConn && (r.pps | 0) > 0)
+				chip(_('Live'), (r.pps | 0) + ' ' + _('packets/s'), 'live');
 			if ((r.drop_pk | 0) > 0)
-				meta.push((r.drop_pk | 0).toLocaleString() + ' ' + (r.state === 'would' ? _('packets would be blocked') : _('packets blocked')));
+				chip(r.state === 'would' ? _('Would block') : _('Blocked'),
+					(r.drop_pk | 0).toLocaleString() + ' ' + _('packets'), 'bad');
 			// This server's own distance from the home pin -- the same
 			// h.haversineKm the server detail rows and the catch tag use, so
 			// they can never disagree. Shown in both ping and distance mode:
@@ -1278,15 +1282,16 @@ return view.extend({
 			if (home && r.lat && r.lon) {
 				var rkm = h.haversineKm(home.lat, home.lon,
 					parseFloat(r.lat), parseFloat(r.lon));
-				if (rkm >= 0) meta.push(rkm + ' km');
+				if (rkm >= 0) chip(_('Distance'), rkm.toLocaleString() + ' km');
 			}
 			if ((r.hist_sessions | 0) > 0)
-				meta.push((r.hist_sessions | 0) + ' ' + _('sessions'));
+				chip(_('Sessions'), String(r.hist_sessions | 0));
 			if (pinKindOf(r.state))
-				meta.push(_('pinned manually'));
-			else if ((r.expiry_remaining_sec | 0) > 0)
-				meta.push(_('expires in') + ' ' +
-					Math.max(1, Math.round(r.expiry_remaining_sec / 60)) + ' m');
+				chip('', _('Pinned manually'));
+			else if ((r.expiry_remaining_sec | 0) > 0) {
+				var em = Math.max(1, Math.round(r.expiry_remaining_sec / 60));
+				chip(_('Expires in'), em < 120 ? em + ' m' : em < 2880 ? Math.round(em / 60) + ' h' : Math.round(em / 1440) + ' d');
+			}
 			// One control per list. Already on that list -> it renders
 			// pressed and unpins, so the button never silently no-ops.
 			var onW = (r.state === 'whitelist'), onB = (r.state === 'blacklist');
@@ -1298,18 +1303,17 @@ return view.extend({
 					label + '</button>';
 			};
 			rowsHtml +=
-				'<div class="pf-prow"><div class="pf-prow-l">' +
+				'<div class="pf-prow st-' + esc(r.state) + '"><div class="pf-prow-l">' +
 					'<span class="pf-prow-ip">' + connDot + '<code>' + ipEnc + '</code>' + fam6 + '</span>' +
 					stateBadge +
 					'<span class="pf-prow-ms"' + pingTitleAttr + '>' + pTxt + '</span>' +
-					'<span class="pf-prow-btns">' +
-						listBtn(onW, 'A', 'whitelist',
-							onW ? _('Remove from always allowed') : _('Always allow')) +
-						listBtn(onB, 'B', 'blacklist',
-							onB ? _('Remove from always blocked') : _('Always block')) +
-					'</span>' +
-				'</div><div class="pf-prow-m qos-ex-muted">' +
-					meta.join(' \u00b7 ') +
+				'</div>' +
+				(meta.length ? '<div class="pf-prow-m">' + meta.join('') + '</div>' : '') +
+				'<div class="pf-prow-btns">' +
+					listBtn(onW, _('Always allow'), 'whitelist',
+						onW ? _('Remove from always allowed') : _('Always allow')) +
+					listBtn(onB, _('Always block'), 'blacklist',
+						onB ? _('Remove from always blocked') : _('Always block')) +
 				'</div></div>';
 		}
 		// A cluster marker can cover dozens of servers, and Leaflet sizes a
@@ -1317,14 +1321,13 @@ return view.extend({
 		// map itself and the actions at the bottom become unreachable. Above
 		// PF_POPUP_MAX_ROWS the list becomes its own scroller.
 		//
-		// Rows are a fixed 46px (.pf-prow), so max-height = rows x 46 always
-		// cuts BETWEEN rows: a half-row at the fold reads as a rendering fault.
+		// Cards vary in height (the detail chips wrap), so the box is capped
+		// in CSS (.pf-popup-scroll) and snaps card to card.
 		if (rows.length > PF_POPUP_MAX_ROWS) {
-			rowsHtml = '<div class="pf-popup-scroll" style="max-height:' +
-				(PF_POPUP_MAX_ROWS * 46) + 'px">' + rowsHtml + '</div>' +
-				'<div class="pf-popup-src qos-ex-muted" style="font-size:11px">' +
-					PF_POPUP_MAX_ROWS + ' ' + _('of') + ' ' + rows.length +
-					' \u00b7 ' + _('scroll for more') +
+			rowsHtml = '<div class="pf-popup-scroll" tabindex="0" role="region" aria-label="' +
+					esc(_('Servers at this location')) + '">' + rowsHtml + '</div>' +
+				'<div class="pf-popup-src qos-ex-muted">' +
+					_('%d servers').format(rows.length) + ' \u00b7 ' + _('scroll for more') +
 				'</div>';
 		}
 		return header + rowsHtml;
