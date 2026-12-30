@@ -421,23 +421,24 @@ return view.extend({
 		// The modules the user picked (System > Theme): Now playing and the
 		// controls are always there; the rest follow settings.pro_modules.
 		var b = view.boxes, mods = h.proModules(), on = function(m) { return mods.indexOf(m) >= 0; };
+		b.ctl = ctl; b.traffic = tiles;
 		view.lay = h.proLayout(mods);
 		view.grid = E('div', { 'class': 'pro-grid' });
 		view.layPaint(view.lay);
-		var rest = [ view.layBar(), view.grid ];
-		return E([], [ head, b.head, b.alert, b.setup,
-			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
-			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
+		view.layHandles();
+		return E([], [ head, b.head, b.alert, b.setup, view.grid ]);
 	},
 
-	// ---- Layout: the picked modules sit on a 12-column grid. Arrange mode (button
-	// above the grid) shows a grip to drag a card to another place and a corner
-	// handle to size it (wider / narrower in columns, taller from its content).
+	// ---- Layout: every card (Now playing, Bufferbloat, Shaper, Traffic tiles and the picked
+	// modules) sits on a 12-column grid. On a wide screen, hover a card: a grip at the top
+	// drags it to another place and a handle in the corner sizes it (wider / narrower in
+	// columns, taller from its content). Letting go saves the layout.
 	layBox: function(m) { return this.boxes[m === 'queue' ? 'cls' : m]; },
 	layPaint: function(lay) {
 		var view = this;
 		lay.forEach(function(x) {
 			var el = view.layBox(x.m);
+			if (!el) return;
 			el.setAttribute('data-m', x.m);
 			el.style.setProperty('--w', x.w);
 			el.style.setProperty('--r', x.r);
@@ -445,112 +446,84 @@ return view.extend({
 			view.grid.appendChild(el);
 		});
 	},
-	layBar: function() {
+	layHandles: function() {
 		var view = this;
-		var go = E('button', { 'class': 'cbi-button qx-lay-go', 'click': function() { view.layEdit(!view.editing); } }, _('Arrange modules'));
-		var save = E('button', { 'class': 'cbi-button cbi-button-positive', 'click': function() { view.laySave(); } }, _('Save layout'));
-		var undo = E('button', { 'class': 'cbi-button', 'click': function() { view.layEdit(false, true); } }, _('Cancel'));
-		var reset = E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { view.layReset(); } }, _('Reset to default'));
-		view.layGo = go;
-		view.layTools = E('span', { 'class': 'qx-lay-tools', 'hidden': '' }, [ save, undo, reset,
-			E('span', { 'class': 'qx-sub' }, _('Drag a card by its top bar to move it; drag the corner to resize.')) ]);
-		return E('div', { 'class': 'qx-lay-bar' }, [ go, view.layTools ]);
+		[].slice.call(view.grid.children).forEach(function(el) {
+			var grip = E('div', { 'class': 'qx-lay-grip', 'title': _('Drag to move') }, '\u2807\u2807\u2807'),
+				size = E('div', { 'class': 'qx-lay-size', 'title': _('Drag to resize') });
+			grip.addEventListener('pointerdown', function(ev) { view.layDrag(ev, el); });
+			size.addEventListener('pointerdown', function(ev) { view.laySize(ev, el); });
+			el.appendChild(grip);
+			el.appendChild(size);
+		});
 	},
 	layRead: function() {
-		var view = this;
-		return [].slice.call(view.grid.children).map(function(el) {
-			var m = el.getAttribute('data-m');
-			return { m: m, w: +el.style.getPropertyValue('--w') || 12, r: +el.style.getPropertyValue('--r') || 1,
+		return [].slice.call(this.grid.children).map(function(el) {
+			return { m: el.getAttribute('data-m'), w: +el.style.getPropertyValue('--w') || 12, r: +el.style.getPropertyValue('--r') || 1,
 				mh: parseInt(el.style.getPropertyValue('--mh'), 10) || 0 };
 		});
 	},
-	layEdit: function(on, cancel) {
-		var view = this, g = view.grid;
-		view.editing = on;
-		g.classList.toggle('qx-lay-edit', on);
-		view.layTools.hidden = !on;
-		dom.content(view.layGo, on ? _('Done arranging') : _('Arrange modules'));
-		[].slice.call(g.children).forEach(function(el) {
-			[].slice.call(el.querySelectorAll(':scope > .qx-lay-grip, :scope > .qx-lay-size')).forEach(function(n) { n.remove(); });
-		});
-		if (on) {
-			view.layWas = view.layRead();
-			[].slice.call(g.children).forEach(function(el) {
-				var grip = E('div', { 'class': 'qx-lay-grip', 'title': _('Drag to move') }, '\u2807\u2807 '),
-					size = E('div', { 'class': 'qx-lay-size', 'title': _('Drag to resize') });
-				grip.appendChild(E('span', {}, _('Move')));
-				grip.addEventListener('pointerdown', function(ev) { view.layDrag(ev, el); });
-				size.addEventListener('pointerdown', function(ev) { view.laySize(ev, el); });
-				el.insertBefore(grip, el.firstChild);
-				el.appendChild(size);
-			});
-		} else if (cancel && view.layWas) {
-			view.layPaint(view.layWas);
-		}
+	// Follow the pointer until it is let go, then call done(); the page does not
+	// act on clicks meanwhile.
+	layTrack: function(move, done) {
+		var g = this.grid, up = function() {
+			g.classList.remove('qx-lay-busy');
+			document.removeEventListener('pointermove', move);
+			document.removeEventListener('pointerup', up);
+			document.removeEventListener('pointercancel', up);
+			done();
+		};
+		g.classList.add('qx-lay-busy');
+		document.addEventListener('pointermove', move);
+		document.addEventListener('pointerup', up);
+		document.addEventListener('pointercancel', up);
 	},
 	layDrag: function(ev, el) {
-		var view = this, g = view.grid;
+		var view = this, g = view.grid, before = view.layString();
 		if (ev.button) return;
 		ev.preventDefault();
 		el.classList.add('qx-lay-moving');
-		var move = function(e) {
+		view.layTrack(function(e) {
 			var t = document.elementFromPoint(e.clientX, e.clientY);
-			t = t && t.closest ? t.closest('.pro-grid > .qos-ex-card') : null;
-			if (!t || t === el || t.parentNode !== g) return;
+			while (t && t.parentNode !== g) t = t.parentNode;
+			if (!t || t === el) return;
 			var r = t.getBoundingClientRect();
 			var after = (e.clientY - r.top) / r.height > 0.5 && (e.clientX - r.left) / r.width > 0.5;
 			g.insertBefore(el, after ? t.nextSibling : t);
-		};
-		var up = function() {
+		}, function() {
 			el.classList.remove('qx-lay-moving');
-			document.removeEventListener('pointermove', move);
-			document.removeEventListener('pointerup', up);
-			document.removeEventListener('pointercancel', up);
-		};
-		document.addEventListener('pointermove', move);
-		document.addEventListener('pointerup', up);
-		document.addEventListener('pointercancel', up);
+			view.laySave(before);
+		});
 	},
 	laySize: function(ev, el) {
-		var view = this, g = view.grid;
+		var view = this, g = view.grid, before = view.layString();
 		if (ev.button) return;
 		ev.preventDefault();
-		var gw = g.getBoundingClientRect().width, col = (gw + 12) / 12,
-			x0 = ev.clientX, y0 = ev.clientY, r0 = el.getBoundingClientRect(),
-			w0 = +el.style.getPropertyValue('--w') || 12, h0 = r0.height, nat = 0;
+		var col = (g.getBoundingClientRect().width + 12) / 12,
+			x0 = ev.clientX, y0 = ev.clientY,
+			w0 = +el.style.getPropertyValue('--w') || 12, h0 = el.getBoundingClientRect().height, nat;
 		el.style.setProperty('--mh', '0px');
 		nat = el.getBoundingClientRect().height;
 		el.style.setProperty('--mh', Math.round(h0) + 'px');
-		var move = function(e) {
+		view.layTrack(function(e) {
 			var w = Math.max(h.LAY_W[0], Math.min(h.LAY_W[1], Math.round(w0 + (e.clientX - x0) / col)));
 			var mh = Math.round((h0 + e.clientY - y0) / 20) * 20;
-			mh = mh <= nat + 10 ? 0 : Math.min(h.LAY_MH, mh);
 			el.style.setProperty('--w', w);
-			el.style.setProperty('--mh', mh + 'px');
-		};
-		var up = function() {
-			document.removeEventListener('pointermove', move);
-			document.removeEventListener('pointerup', up);
-			document.removeEventListener('pointercancel', up);
-		};
-		document.addEventListener('pointermove', move);
-		document.addEventListener('pointerup', up);
-		document.addEventListener('pointercancel', up);
+			el.style.setProperty('--mh', (mh <= nat + 10 ? 0 : Math.min(h.LAY_MH, mh)) + 'px');
+		}, function() { view.laySave(before); });
 	},
-	laySave: function(reset) {
-		var view = this, v = reset ? '' : h.layString(view.layRead());
+	layString: function() { return h.layString(this.layRead()); },
+	// Saved at once when a card is let go (nothing is sent if it did not change).
+	laySave: function(before) {
+		var view = this, v = view.layString();
+		if (v === before) return;
 		return h.callUiLayout(v).then(function(r) {
 			if (!(r && r.ok)) throw new Error('refused');
 			return h.uciReload();
-		}).then(function() {
-			h.notifyOk(reset ? _('Layout reset') : _('Layout saved'));
-			if (reset) { view.lay = h.proLayout(h.proModules()); view.layPaint(view.lay); }
-			view.layEdit(false);
-		}, function() {
+		}).catch(function() {
 			h.notifyErr(_('Could not save the layout'));
 		});
 	},
-	layReset: function() { return this.laySave(true); },
 
 	// One live sample. Counters are cumulative: the first sample, or a
 	// direction with no counters (stopped / unshaped), gives no rate.

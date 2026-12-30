@@ -67,7 +67,10 @@ return view.extend({
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Overview modules'),
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' }, _('Pick what the Overview shows.')) ]),
-				view.mods, view.modNote ]) ]);
+				view.mods, view.modNote,
+				E('div', { 'style': 'margin-top:10px' }, [
+					E('button', { 'class': 'cbi-button', 'type': 'button', 'click': function() { view.resetLayout(); } }, _('Reset card layout')),
+					E('span', { 'class': 'qx-sub', 'style': 'margin-left:10px' }, _('On the Overview, drag a card by the grip at its top and size it from its corner; this puts them back.')) ]) ]) ]);
 		view.paintCols();
 		view.paintMods();
 		return page;
@@ -125,6 +128,17 @@ return view.extend({
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
 		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three, so the page stays about one screen; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
+	},
+
+	resetLayout: function() {
+		return h.callUiLayout('').then(function(r) {
+			if (!(r && r.ok)) throw new Error('refused');
+			return h.uciReload();
+		}).then(function() {
+			h.notifyOk(_('Card layout reset'));
+		}, function() {
+			h.notifyErr(_('Could not reset the layout'));
+		});
 	},
 
 	pickMods: function(m, want) {

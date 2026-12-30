@@ -2094,8 +2094,6 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-radar-svg { background: none; }
 .pro-lane, .pro-chip, .pro-mod { border-radius: 8px; }
 /* Overview with a module left out. */
-.pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-@media (max-width: 1000px) { .pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1fr); } }
 .pro-col:only-child { margin: 0; }
 /* The module picker on System > Theme. */
 .pro-mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
@@ -2156,17 +2154,17 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-chip-id { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pro-chip-move { flex: 0 0 auto; max-width: 8.5em; }
 
-/* Pro Overview: the picked modules on a 12-column grid the user can rearrange. */
+/* Pro Overview: every card on a 12-column grid the user can rearrange (hover for the grip and corner). */
 .pro-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; margin: 0 0 16px; }
-.pro-grid > .qos-ex-card { grid-column: span var(--w, 12); grid-row: span var(--r, 1); min-height: var(--mh, 0px); margin: 0; min-width: 0; position: relative; }
-@media (max-width: 900px) { .pro-grid > .qos-ex-card { grid-column: span 12; grid-row: auto; min-height: 0; } }
-.qx-lay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
-.qx-lay-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.qx-lay-tools[hidden] { display: none; }
-.pro-grid.qx-lay-edit > .qos-ex-card { outline: 2px dashed var(--qx-acc, #2aa7c9); outline-offset: 2px; }
-.pro-grid.qx-lay-edit > .qos-ex-card > :not(.qx-lay-grip):not(.qx-lay-size) { pointer-events: none; user-select: none; }
-.pro-grid.qx-lay-edit > .qos-ex-card.qx-lay-moving { opacity: .55; }
-.qx-lay-grip { position: sticky; top: 0; z-index: 3; margin: -4px -4px 8px; padding: 6px 10px; cursor: grab; touch-action: none; user-select: none; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; background: var(--qx-acc, #2aa7c9); color: #fff; border-radius: 8px; }
-.qx-lay-grip:active { cursor: grabbing; }
-.qx-lay-size { position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; z-index: 3; cursor: nwse-resize; touch-action: none; border-right: 4px solid var(--qx-acc, #2aa7c9); border-bottom: 4px solid var(--qx-acc, #2aa7c9); border-radius: 0 0 8px 0; }
-@media (max-width: 900px) { .qx-lay-bar .qx-lay-go { display: none; } .qx-lay-tools { display: none; } }
+.pro-grid > * { grid-column: span var(--w, 12); grid-row: span var(--r, 1); min-height: var(--mh, 0px); margin: 0; min-width: 0; position: relative; }
+@media (max-width: 900px) { .pro-grid > * { grid-column: span 12; grid-row: auto; min-height: 0; } }
+.qx-lay-grip, .qx-lay-size { display: none; }
+@media (min-width: 901px) and (hover: hover) {
+	.qx-lay-grip { display: block; position: absolute; top: 3px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 0 12px; line-height: 14px; font-size: 11px; letter-spacing: 2px; cursor: grab; touch-action: none; user-select: none; opacity: 0; transition: opacity .15s; background: var(--qx-acc, #2aa7c9); color: #fff; border-radius: 8px; }
+	.qx-lay-size { display: block; position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; z-index: 3; cursor: nwse-resize; touch-action: none; opacity: 0; transition: opacity .15s; border-right: 3px solid var(--qx-acc, #2aa7c9); border-bottom: 3px solid var(--qx-acc, #2aa7c9); border-radius: 0 0 8px 0; }
+	.pro-grid > *:hover > .qx-lay-grip, .pro-grid > *:hover > .qx-lay-size, .pro-grid.qx-lay-busy .qx-lay-moving > .qx-lay-grip { opacity: 1; }
+	.qx-lay-grip:active { cursor: grabbing; }
+}
+.pro-grid.qx-lay-busy { user-select: none; }
+.pro-grid.qx-lay-busy > * > :not(.qx-lay-grip):not(.qx-lay-size) { pointer-events: none; }
+.pro-grid.qx-lay-busy > .qx-lay-moving { opacity: .55; outline: 2px dashed var(--qx-acc, #2aa7c9); outline-offset: 2px; }

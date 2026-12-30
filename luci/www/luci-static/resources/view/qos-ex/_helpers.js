@@ -1626,7 +1626,7 @@ return baseclass.extend({
 		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
 		return (l.length >= this.MOD_MIN && this.modWeight(l) <= this.MOD_BUDGET) ? l : this.MOD_DEFAULT.slice();
 	},
-	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each,
+	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each, now and ctl (Shaper) always there,
 	// in page order): w = columns of 12 (3 to 12), r = rows spanned (1 to 3), mh = least
 	// height in px (0 = fit the content). The picks above still cap how many modules there are;
 	// this only moves and sizes them. Keep the limits in step with the shim's ui_layout.
@@ -1635,7 +1635,11 @@ return baseclass.extend({
 		var on = function(m) { return mods.indexOf(m) >= 0; }, rad = on('radar'), out = [];
 		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ].filter(on);
 		var mw = minis.length >= 3 ? 4 : minis.length === 2 ? 6 : 12;
-		var side = [ 'flows', 'servers' ].filter(on);
+		var side = [ 'flows', 'servers' ].filter(on), bl = on('bloat');
+		out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
+		if (bl) out.push({ m: 'bloat', w: 3, r: 1, mh: 0 });
+		out.push({ m: 'ctl', w: 4, r: 1, mh: 0 });
+		if (on('traffic')) out.push({ m: 'traffic', w: 12, r: 1, mh: 0 });
 		if (rad) out.push({ m: 'radar', w: side.length ? 5 : 12, r: side.length ? 2 : 1, mh: 0 });
 		side.forEach(function(m) { out.push({ m: m, w: rad ? 7 : 12, r: 1, mh: 0 }); });
 		if (on('queue')) out.push({ m: 'queue', w: 12, r: 1, mh: 0 });
@@ -1648,15 +1652,17 @@ return baseclass.extend({
 		var n = function(x, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(+x) || lo)); };
 		v.split(/\s+/).forEach(function(t) {
 			var a = t.split(':'), m = a[0] === 'cls' ? 'queue' : a[0];
-			if (!(m in { radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, updates: 1 }) || seen[m] || mods.indexOf(m) < 0) return;
+			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, updates: 1 }) || seen[m] || (m !== 'now' && m !== 'ctl' && mods.indexOf(m) < 0)) return;
 			seen[m] = 1;
 			out.push({ m: m, w: n(a[1], self.LAY_W[0], self.LAY_W[1]), r: n(a[2], self.LAY_R[0], self.LAY_R[1]),
 				mh: Math.max(0, Math.min(self.LAY_MH, Math.round(+a[3]) || 0)) });
 		});
 		if (!out.length) return this.layDefault(mods);
-		// A module switched on since the layout was saved goes last at its default size.
-		this.layDefault(mods).forEach(function(d) { if (!seen[d.m]) out.push(d); });
-		return out;
+		// Now playing, Bufferbloat and Shaper (new in this layout) go first if the saved one lacks them;
+		// any other module switched on since it was saved goes last, at its default size.
+		var def = this.layDefault(mods), head = [];
+		def.forEach(function(d) { if (!seen[d.m]) (d.m === 'now' || d.m === 'bloat' || d.m === 'ctl' || d.m === 'traffic' ? head : out).push(d); });
+		return head.concat(out);
 	},
 	layString: function(l) { return l.map(function(x) { return x.m + ':' + x.w + ':' + x.r + ':' + x.mh; }).join(' '); },
 	// QoS-Ex has one look, Pro, as data-qx-theme on <html>; qos-ex.css restyles
