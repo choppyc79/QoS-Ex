@@ -806,79 +806,79 @@ function buildRules(view, scope, loaded) {
 	};
 	o.remove = o.write;
 	o.renderWidget = function() {
-		var CH = [ [ '', _('Normal') ], [ 'gaming', _('Gaming') ], [ 'lowprio', _('Low priority') ] ];
-		var rows = E('div', { 'class': 'qos-ex-dev-rows' }), rowOf = {};
-		var sum = E('span', { 'class': 'qos-ex-muted' });
+		// Three lanes; drag a device between them, or use its menu. pick is
+		// the same map as before, so saving is unchanged.
+		var CH = [ [ 'gaming', _('Gaming') ], [ '', _('Normal') ], [ 'lowprio', _('Low priority') ] ];
+		var chipOf = {}, laneOf = {}, cnt = {}, dragging = null;
 		var err = E('span', { 'class': 'qos-ex-err' });
 		var q = E('input', { 'type': 'search', 'class': 'cbi-input-text qos-ex-dev-q',
 			'placeholder': _('Filter by name, IP or MAC'), 'aria-label': _('Filter devices') });
 		var add = E('input', { 'type': 'text', 'class': 'cbi-input-text qos-ex-dev-q',
 			'placeholder': _('MAC or IP address'), 'aria-label': _('Add a device') });
 		function count() {
-			var n = { gaming: 0, lowprio: 0 };
-			Object.keys(pick).forEach(function(v) { if (pick[v]) n[pick[v]]++; });
-			h.setText(sum, _('%d gaming · %d low priority').format(n.gaming, n.lowprio));
+			CH.forEach(function(c) { h.setText(cnt[c[0]], String(laneOf[c[0]].querySelectorAll('.pro-chip').length)); });
 		}
-		function paint(seg, cls) {
-			seg.querySelectorAll('button').forEach(function(b) {
-				var on = b.getAttribute('data-v') === cls;
-				b.classList.toggle('sel', on);
-				b.setAttribute('aria-pressed', on ? 'true' : 'false');
-			});
+		function put(v, cls, first) {
+			pick[v] = cls;
+			var ln = laneOf[cls], c = chipOf[v];
+			if (first && ln.firstChild) ln.insertBefore(c, ln.firstChild); else ln.appendChild(c);
+			c.querySelector('select').value = cls;
+			count();
 		}
-		function row(v) {
+		function chip(v) {
 			var d = devs[v], name = d.name || (d.addr ? v : d.ip) || v;
 			var sub = d.addr ? _('by address') : [ d.off ? _('not on the network now') : (d.name ? d.ip : ''),
 				name === v ? '' : v ].filter(Boolean).join(' · ');
-			var seg = E('span', { 'class': 'qos-ex-seg', 'role': 'group', 'aria-label': name },
-				CH.map(function(c) {
-					return E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-v': c[0],
-						'click': function() { pick[v] = c[0]; paint(seg, c[0]); count(); } }, c[1]);
-				}));
-			paint(seg, pick[v] || '');
-			return rowOf[v] = E('div', { 'class': 'qos-ex-dev-row', 'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase() }, [
-				E('div', { 'class': 'qos-ex-dev-id' }, [
-					E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
-					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]),
-				seg ]);
+			var sel = E('select', { 'class': 'pro-chip-move', 'aria-label': _('Move %s').format(name),
+				'change': function() { put(v, sel.value); } },
+				CH.map(function(c) { return E('option', { 'value': c[0] }, c[1]); }));
+			var c = E('div', { 'class': 'pro-chip', 'draggable': 'true',
+				'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase(),
+				'dragstart': function(ev) { dragging = v; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', v); c.classList.add('drag'); },
+				'dragend': function() { dragging = null; c.classList.remove('drag'); } }, [
+				E('div', { 'class': 'pro-chip-id' }, [ E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
+					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]), sel ]);
+			return chipOf[v] = c;
 		}
+		var lanes = E('div', { 'class': 'pro-lanes' }, CH.map(function(c) {
+			cnt[c[0]] = E('span', { 'class': 'pro-lane-n' }, '0');
+			var body = laneOf[c[0]] = E('div', { 'class': 'pro-lane-body' });
+			return E('div', { 'class': 'pro-lane', 'data-lane': c[0] || 'normal',
+				'dragover': function(ev) { if (dragging) { ev.preventDefault(); this.classList.add('over'); } },
+				'dragleave': function() { this.classList.remove('over'); },
+				'drop': function(ev) { ev.preventDefault(); this.classList.remove('over'); if (dragging) put(dragging, c[0]); } }, [
+				E('div', { 'class': 'pro-lane-h' }, [ E('span', {}, c[1]), cnt[c[0]] ]), body ]);
+		}));
+		var none = devKeys.length ? null : laneOf[''].appendChild(
+			E('div', { 'class': 'qos-ex-muted' }, _('No devices found yet — add one below.')));
+		devKeys.forEach(function(v) { chip(v); put(v, pick[v] || ''); });
 		function filter() {
 			var t = q.value.trim().toLowerCase();
-			Object.keys(rowOf).forEach(function(v) { rowOf[v].hidden = !!t && rowOf[v].getAttribute('data-q').indexOf(t) < 0; });
+			Object.keys(chipOf).forEach(function(v) { chipOf[v].hidden = !!t && chipOf[v].getAttribute('data-q').indexOf(t) < 0; });
 		}
-		var rank = { gaming: 0, lowprio: 1 };
-		devKeys.slice().sort(function(a, b) {
-			var x = rank[pick[a]] != null ? rank[pick[a]] : 2, y = rank[pick[b]] != null ? rank[pick[b]] : 2;
-			return (x - y) || (devKeys.indexOf(a) - devKeys.indexOf(b));
-		}).forEach(function(v) { rows.appendChild(row(v)); });
-		var none = devKeys.length ? null : rows.appendChild(
-			E('div', { 'class': 'qos-ex-dev-row qos-ex-muted' }, _('No devices found yet — add one below.')));
 		// A device the router does not list: a MAC, or an address when the
-		// router cannot see its MAC (behind another router). Goes to the top
-		// as Normal, ready to set.
+		// router cannot see its MAC (behind another router). Starts as Normal.
 		function doAdd() {
 			var v = add.value.trim().toLowerCase();
 			h.setText(err, '');
 			if (!kind(v)) return h.setText(err, _('Expecting a MAC (aa:bb:cc:dd:ee:ff) or an IP address'));
 			if (addrMac[v]) v = addrMac[v];
 			if (!devs[v]) devs[v] = macRe.test(v) ? { name: '', ip: '', off: true } : { name: '', ip: '', addr: true };
-			if (!(v in pick)) pick[v] = '';
-			if (none && none.parentNode) rows.removeChild(none);
-			if (!rowOf[v]) rows.insertBefore(row(v), rows.firstChild);
+			if (none && none.parentNode) none.parentNode.removeChild(none);
+			if (!chipOf[v]) { chip(v); put(v, pick[v] || '', true); }
 			add.value = ''; q.value = ''; filter();
-			rowOf[v].scrollIntoView({ block: 'nearest' });
-			rowOf[v].querySelector('button[data-v="gaming"]').focus();
+			chipOf[v].scrollIntoView({ block: 'nearest' });
+			chipOf[v].querySelector('select').focus();
 		}
 		add.addEventListener('keydown', function(ev) { if (ev.key === 'Enter') { ev.preventDefault(); doAdd(); } });
 		q.addEventListener('input', filter);
-		count();
 		return E('div', { 'class': 'qos-ex-dev' }, [
-			E('div', { 'class': 'qos-ex-dev-bar' }, [ q, sum ]),
-			rows,
+			E('div', { 'class': 'qos-ex-dev-bar' }, [ q ]),
+			lanes,
 			E('div', { 'class': 'qos-ex-dev-bar' }, [ add,
 				E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add', 'click': doAdd }, _('Add')), err ]),
 			E('div', { 'class': 'cbi-value-description' },
-				_('Gaming first, Low priority last. Not listed? Add its MAC or IP.'))
+				_('Drag a device to a lane, or use its menu. Gaming first, Low priority last. Not listed? Add its MAC or IP.'))
 		]);
 	};
 

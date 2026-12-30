@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.26 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.27 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.27
+
+- Changed: Setup > Devices & Ports shows three lanes, Gaming, Normal and Low priority. Drag a device from one lane to another, or use the menu on the device (for the keyboard and touch screens). Same filter, Add by MAC or IP, and same saved settings as before; nothing else on the page changed.
 
 ## LuCI app 1.5.5.26
 
