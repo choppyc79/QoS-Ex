@@ -9,7 +9,7 @@ Current: **LuCI app 1.5.5.35 · Ping Filter 2.2.0.9 · shaper 3.3.2.12**
 
 ## LuCI app 1.5.5.35
 
-- Changed: the Map popup shows each server as a card: IP, state and ping on top, then detail chips that wrap instead of being cut off (grade, jitter, live packets/s, packets blocked, distance, sessions, expiry in minutes, hours or days), then labelled Always allow / Always block buttons (the old A and B). Long lists scroll in a capped box with a thin bar, cards that snap into place and a fade at the foot. The popup is wider on desktop and narrower on phones.
+- Changed: the Map popup shows each server as a card: IP, state and ping on top, then detail chips that wrap instead of being cut off (grade, jitter, live packets/s, packets blocked, distance, sessions, expiry in minutes, hours or days), then labelled Always allow / Always block buttons (the old A and B). Long lists scroll in a capped box with a thin bar, cards that snap into place and a fade at the foot. The popup is wider on desktop and narrower on phones, and on a phone the map slides to bring a popup fully into view.
 - Changed: the Servers list, the Ping Filter lists and the device box scroll with a thin bar in the theme's colours instead of the browser's wide arrowed one; the Servers list gets a rounded frame.
 
 ## LuCI app 1.5.5.34

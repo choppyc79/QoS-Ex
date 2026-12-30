@@ -1066,7 +1066,7 @@ return view.extend({
 			var marker = view.markers[k];
 			if (!marker) {
 				marker = L.circleMarker([g.lat, g.lon], style);
-				marker.bindPopup('', { minWidth: 320, maxWidth: 380, autoPan: false });
+				marker.bindPopup('', { minWidth: 320, maxWidth: 380, autoPan: window.matchMedia('(max-width: 600px)').matches, autoPanPadding: [ 12, 12 ] });
 				marker.addTo(view.layerGroup);
 				marker.__qosExHtml = '';
 				view.markers[k] = marker;
