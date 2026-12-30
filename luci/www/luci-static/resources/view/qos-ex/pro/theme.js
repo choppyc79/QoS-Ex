@@ -128,7 +128,7 @@ return view.extend({
 				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
-		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three and there is room for 14 in all, so the page does not grow without end; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
+		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three and the total is capped at 10, so the page stays about the size it was; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
 	},
 
 	resetLayout: function() {

@@ -1611,14 +1611,14 @@ return baseclass.extend({
 	},
 	// The Pro Overview's cards (modules), as System > Theme lists them. Every card can be
 	// switched off, at least MOD_MIN stay on, and the picked weights (the Radar is three,
-	// the rest one) stay within MOD_BUDGET: the default set weighs 10, so there is room for
-	// four more small cards. The choice is settings.pro_mods; a router that saved the older
+	// the rest one) stay within MOD_BUDGET: the default set weighs 10, which is the whole budget:
+	// switch one off to add another. The choice is settings.pro_mods; a router that saved the older
 	// settings.pro_modules (before Now playing and Shaper could be switched off) keeps it,
 	// with those two on. Keep the names and weights in step with the shim's ui_modules.
 	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
 		'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ],
 	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
-	MOD_MIN: 3, MOD_BUDGET: 14,
+	MOD_MIN: 3, MOD_BUDGET: 10,
 	modWeight: function(l) { return l.reduce(function(n, m) { return n + (m === 'radar' ? 3 : 1); }, 0); },
 	proModules: function() {
 		var v = '', old = false, self = this;

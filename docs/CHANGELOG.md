@@ -10,7 +10,7 @@ Current: **LuCI app 1.5.5.32 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
 ## LuCI app 1.5.5.32
 
 - Changed: on the Overview, click a card to select it; a grip at its top then moves it and a handle in its corner resizes it. This replaces the hover handles, which vanished from cards whose content is rebuilt as it updates (the Ping card, Gaming flow). Links and buttons in a card still work; click elsewhere or press Esc to let go.
-- Added: System > Theme lists every Overview card, including **Ping** (Now playing) and **Shaper**, each with its own switch. At least 3 stay on and the total weight is at most 14 (the Radar counts 3, the rest 1; the default set weighs 10, so four small cards fit on top). The choice is saved as `settings.pro_mods`; a router that had `pro_modules` keeps its picks, with Ping and Shaper on.
+- Added: System > Theme lists every Overview card, including **Ping** (Now playing) and **Shaper**, each with its own switch. At least 3 stay on and the total weight is at most 10 (the Radar counts 3, the rest 1), which is the default set, so the page stays the size it was; switch one off to add another. The choice is saved as `settings.pro_mods`; a router that had `pro_modules` keeps its picks, with Ping and Shaper on.
 
 ## LuCI app 1.5.5.31
 
