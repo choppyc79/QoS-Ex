@@ -466,7 +466,7 @@ details.qos-ex-raw > summary {
    the theme's colours, cards that snap into place, and a fade at the bottom
    edge while more is below (mask, so it works on any popup background). */
 .leaflet-popup-content .pf-popup-scroll {
-	max-height: min(250px, 40vh);
+	max-height: min(258px, 42vh);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	scroll-snap-type: y proximity;
@@ -489,9 +489,9 @@ details.qos-ex-raw > summary {
 .leaflet-popup-content .pf-prow {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 5px;
 	box-sizing: border-box;
-	padding: 8px 10px;
+	padding: 6px 9px;
 	margin: 0 0 6px;
 	border: 1px solid rgba(127,127,127,0.28);
 	border-radius: 8px;
@@ -544,9 +544,9 @@ details.qos-ex-raw > summary {
 .leaflet-popup-content .pf-prow-btns .pf-popup-btn {
 	flex: 1;
 	padding: 0 8px;
-	height: 26px;
+	height: 22px;
 	min-height: 0;
-	line-height: 24px;
+	line-height: 20px;
 	font-size: 12px;
 }
 .leaflet-popup-content .pf-prow-btns .pf-popup-btn[aria-pressed="true"] {
