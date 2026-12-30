@@ -1595,13 +1595,13 @@ return baseclass.extend({
 			}
 			return 1;
 		}
-		function set() {
+		var set = this.qxDark = function() {
 			if (lum(document.getElementById('maincontent') || document.body) < 0.45) root.setAttribute('data-qx-dark', '');
 			else root.removeAttribute('data-qx-dark');
-		}
+		};
 		document.body.classList.add('qx-app');
-		set();
 		this.qxLook();
+		set();
 		if (window.matchMedia && !this.qxWatch) {
 			this.qxWatch = true;
 			var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1632,10 +1632,11 @@ return baseclass.extend({
 		document.documentElement.setAttribute('data-qx-theme', 'pro');
 		this.qxColour();
 	},
-	// The Pro theme's colour set (System > Theme > Colour): settings.colour,
-	// as data-qx-colour on <html>; the first one is the default and sets none.
+	// The theme (System > Theme; stored as settings.colour): settings.colour,
+	// as data-qx-colour on <html>: original = QoS-Ex colours (the default, sets
+	// none), luci = the LuCI theme's own colours.
 	// Read from the config, else the last one seen in this browser.
-	COLOURS: [ 'original', 'navy', 'ember', 'violet' ],
+	COLOURS: [ 'original', 'luci' ],
 	colourName: function(pick) {
 		var c = pick || null, s = null;
 		if (!c) {
@@ -1650,6 +1651,7 @@ return baseclass.extend({
 		try { window.localStorage.setItem('qosex:colour', c); } catch (e) {}
 		if (c === this.COLOURS[0]) root.removeAttribute('data-qx-colour');
 		else root.setAttribute('data-qx-colour', c);
+		if (this.qxDark) this.qxDark();
 	},
 	// Every menu entry opens a router (view/qos-ex/router/<page>.js), which
 	// opens its page: a Pro page under view/qos-ex/pro/ ('pro.<page>'), or

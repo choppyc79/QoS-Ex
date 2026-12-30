@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.29 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.30 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.30
+
+- Changed: calmer look. Cards, the banner, pills, tabs, bars and switches are soft and rounded, titles and tabs are plain sentence case, and the glow, cut corners, background grid and LED-segment meters are gone. Layout, pages, modules and every function are unchanged.
+- Changed: System > Theme now offers two themes, **QoS-Ex** (the dark greys with the teal accent, as before) and **LuCI** (the same look in the LuCI theme's own colours, light or dark as LuCI is), plus a "Coming soon" place-holder for a third. The Navy, Ember and Violet colour sets are removed; a router that had one saved falls back to QoS-Ex.
 
 ## LuCI app 1.5.5.28
 

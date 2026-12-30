@@ -881,7 +881,7 @@ EOL
 			ui_colour)
 				read_params
 				json_get_var co colour 2>/dev/null
-				case "$co" in original|navy|ember|violet) ;; *) json_err "the colour must be original, navy, ember or violet" ;; esac
+				case "$co" in original|luci) ;; *) json_err "the theme must be original or luci" ;; esac
 				uci -q set "$UCI_PKG".settings.colour="$co" && uci -q commit "$UCI_PKG" \
 					|| json_err "could not save the setting"
 				printf '{"ok":true,"colour":"%s"}\n' "$co"
