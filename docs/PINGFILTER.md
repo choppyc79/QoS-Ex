@@ -92,8 +92,9 @@ A change on the Dashboard or the Map applies at once, even to the server you
 are playing on; a warning shows while a match is on. Each mode keeps its own
 number, so you can switch back and forth.
 
-**Try first.** To see what a mode would block before it blocks anything,
-press **Try first** on the **Ping** or **Distance** card. The mode grades
+**Try first.** Picking a mode (**Ping**, **Distance**, **Casual** or
+**Competitive**) tries it first, so you see what it would block before it
+blocks anything. The mode grades
 servers as usual but blocks nothing: only the **Always block** list still
 blocks (a country list does not, and new servers are not held). Servers it
 would block read **would block** on the Servers list and the Map, and the
@@ -102,7 +103,7 @@ server named there is one **Block now** would cut: if your game needs it
 (an online service rather than a match server), **Allow** it on the Servers
 list first. **Block now** turns the mode on, at once; **Stop trying** goes
 back to what ran before. While trying, **Casual**, **Competitive** and a new
-limit, radius or Ping Catch are tried too; picking a mode card ends the try.
+limit, radius or Ping Catch are tried too; picking **Watch only** ends the try.
 
 ### Always allow or block a server
 

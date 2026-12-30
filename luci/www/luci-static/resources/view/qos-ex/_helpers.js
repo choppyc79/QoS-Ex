@@ -2217,8 +2217,8 @@ return baseclass.extend({
 	// limit), Distance (radius, Ping Catch, Set on Map) and Watch only.
 	// A pick acts at once (pf_action) and keeps the other
 	// mode's number. A number commits on change, 500 ms later, so one edit
-	// is one reload. Try first (Ping, Distance) grades as that mode and
-	// blocks nothing until Block now. The cards are disabled while a call
+	// is one reload. A pick of Ping or Distance tries it first: graded as that
+	// mode, nothing blocked until Block now. The cards are disabled while a call
 	// runs, then repaint from a fresh UCI. o.done runs after each change;
 	// o.map: on the Map; o.reply() gives the pf_servers reply the trying box
 	// counts from. node.qxPaint() repaints from UCI (only when it changed).
@@ -2262,13 +2262,12 @@ return baseclass.extend({
 		}
 		// The card in use shows no line of its own: the line above the cards
 		// (the Dashboard's pfModeText) says what runs. The others say what
-		// a click gives, and Ping and Distance have Try first (tryIt).
-		function card(on, label, sub, pick, ctl, tryIt) {
+		// a click gives. Picking Ping or Distance (or Casual / Competitive) tries
+		// it first: graded, nothing blocked, until Block now.
+		function card(on, label, sub, pick, ctl) {
 			return E('div', { 'class': 'qx-mode' + (on ? ' on' : '') }, [
 				E('button', { 'type': 'button', 'class': 'qx-mode-hd', 'aria-pressed': on ? 'true' : 'false',
 					'disabled': busy ? '' : null, 'click': on ? null : pick }, [ E('b', {}, label), on ? '' : E('span', {}, sub) ]),
-				!on && tryIt ? E('button', { 'type': 'button', 'class': 'btn cbi-button qx-try', 'disabled': busy ? '' : null,
-					'title': _('Grades servers as this mode and blocks nothing'), 'click': tryIt }, _('Try first')) : '',
 				on && ctl ? E('div', { 'class': 'qx-mode-ctl' }, ctl) : '' ]);
 		}
 		// While a mode is tried: what it would block, from o.reply() (servers
@@ -2314,28 +2313,26 @@ return baseclass.extend({
 				return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-pre' + (pre === add ? ' sel' : ''),
 					'aria-pressed': pre === add ? 'true' : 'false', 'disabled': busy ? '' : null,
 					'title': _('Measures your base ping, then sets the limit'),
-					'click': function() { act(tr ? 'try' : 'profile', prof, 0); } },
+					'click': function() { act('try', prof, 0); } },
 					[ E('b', {}, label), E('span', {}, _('base ping + %d ms').format(add)) ]);
 			}
 			dom.content(box, [
 				card(cur === 'ping', _('Ping'), thr > 0 ? _('Block servers over %d ms').format(thr) : _('Block servers over a ping limit'),
 					// Back to its own limit, or Casual when it has none.
-					function() { if (thr > 0) act('mode', 'ping', 0); else act('profile', 'casual', 0); },
+					function() { act('try', thr > 0 ? 'ping' : 'casual', 0); },
 					[ preset(80, 'casual', _('Casual')), preset(40, 'competitive', _('Competitive')),
 						num('threshold', 1, 5000, 'ms', _('Ping limit'), 'threshold'),
 						pre === 40 ? E('div', { 'class': 'qos-ex-warn-text qx-pre-note' },
 							_('Tight: games with few servers this close may find no match. If matchmaking fails, pick Casual.')) : '',
 						pre && !(base > 0) ? E('div', { 'class': 'qos-ex-muted qx-pre-note' },
 							_('Base ping not measured: pick again to measure it.')) : '',
-						tr ? tryBox() : '' ],
-					function() { act('try', thr > 0 ? 'ping' : 'casual', 0); }),
+						tr ? tryBox() : '' ]),
 				card(cur === 'distance', _('Distance'), _('Block servers outside %d km').format(km) +
 						(ctc > 0 ? ' · ' + _('Ping Catch ≤ %d ms').format(ctc) : ''),
-					function() { act('mode', 'distance', 0); },
+					function() { act('try', 'distance', 0); },
 					[ num('home_radius_km', 50, 20000, 'km', _('Radius'), 'radius'), num('ping_catch', 0, 250, 'ms', _('Ping Catch'), 'catch'),
 						o.map ? '' : self.go([ 'pingfilter', 'map' ], _('Set on Map')),
-						tr ? tryBox() : '' ],
-					function() { act('try', 'distance', 0); }),
+						tr ? tryBox() : '' ]),
 				card(cur === 'watch', _('Watch only'), _('Find and grade servers, no ping limit'),
 					function() { act('profile', 'observe', 0); }, null)
 			]);

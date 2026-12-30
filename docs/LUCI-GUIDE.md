@@ -431,14 +431,14 @@ controls, the others what a click gives you.
 - **Watch only** — find and grade servers. Only the Always block list and a
   country list block anything.
 
-**Try first**, on the Ping and Distance cards, grades servers as that mode
-but blocks nothing: only the Always block list still blocks. The card then
+**Try first** is how a pick of Ping or Distance (or Casual, Competitive)
+starts: servers are graded as that mode but nothing is blocked (only the
+Always block list still blocks). The card then
 reads **Trying: nothing is blocked**, with how many servers the mode would
 block and the ones your devices are talking to now (**In use now**); the
 Ping Filter card starts **Trying**. **Block now** turns the mode on,
 **Stop trying** goes back to what ran before. While trying, Casual,
-Competitive and the numbers are tried too; clicking another card picks it
-for real.
+Competitive and the numbers are tried too; clicking Watch only ends the try.
 
 Mode changes apply at once, even to the server you are playing on. While a
 match is on, the Dashboard warns: **A game is on: this may block the server
