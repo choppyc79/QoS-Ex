@@ -1875,10 +1875,10 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* A card with room (few modules on, or a wide screen) lays its figures out in columns, not stretched edge to edge. */
 .pro-mini { container-type: inline-size; }
 @container (min-width: 520px) {
-	.pro-mini-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 360px)); column-gap: 32px; align-content: start; }
+	.pro-mini-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 32px; align-content: start; }
 	.pro-mini-b > :not(.pro-mini-r) { grid-column: 1 / -1; }
 	.pro-mini-b .pro-cls-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 32px; }
-	.pro-mini-b .pro-mini-2 { grid-template-columns: repeat(2, minmax(0, 320px)); gap: 32px; }
+	.pro-mini-b .pro-mini-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 }
 .pro-mini-r { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
 
@@ -2155,3 +2155,18 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-chip[hidden] { display: none; }
 .pro-chip-id { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pro-chip-move { flex: 0 0 auto; max-width: 8.5em; }
+
+/* Pro Overview: the picked modules on a 12-column grid the user can rearrange. */
+.pro-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; margin: 0 0 16px; }
+.pro-grid > .qos-ex-card { grid-column: span var(--w, 12); grid-row: span var(--r, 1); min-height: var(--mh, 0px); margin: 0; min-width: 0; position: relative; }
+@media (max-width: 900px) { .pro-grid > .qos-ex-card { grid-column: span 12; grid-row: auto; min-height: 0; } }
+.qx-lay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.qx-lay-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qx-lay-tools[hidden] { display: none; }
+.pro-grid.qx-lay-edit > .qos-ex-card { outline: 2px dashed var(--qx-acc, #2aa7c9); outline-offset: 2px; }
+.pro-grid.qx-lay-edit > .qos-ex-card > :not(.qx-lay-grip):not(.qx-lay-size) { pointer-events: none; user-select: none; }
+.pro-grid.qx-lay-edit > .qos-ex-card.qx-lay-moving { opacity: .55; }
+.qx-lay-grip { position: sticky; top: 0; z-index: 3; margin: -4px -4px 8px; padding: 6px 10px; cursor: grab; touch-action: none; user-select: none; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; background: var(--qx-acc, #2aa7c9); color: #fff; border-radius: 8px; }
+.qx-lay-grip:active { cursor: grabbing; }
+.qx-lay-size { position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; z-index: 3; cursor: nwse-resize; touch-action: none; border-right: 4px solid var(--qx-acc, #2aa7c9); border-bottom: 4px solid var(--qx-acc, #2aa7c9); border-radius: 0 0 8px 0; }
+@media (max-width: 900px) { .qx-lay-bar .qx-lay-go { display: none; } .qx-lay-tools { display: none; } }
