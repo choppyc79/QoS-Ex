@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.32 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.33 · Ping Filter 2.2.0.9 · shaper 3.3.2.12**
+
+## Ping Filter 2.2.0.9 · LuCI app 1.5.5.33
+
+- Added: the Ping Filter counts the packets it stops. Every block (a verdict, the Always block list, a country, a Ping Catch /24) feeds one counter, and each blocked server keeps its own packet count in a small counting set, so the count survives the once-a-minute re-put of the block. The hold has a counter of its own. While a mode is tried (Try first), the packets of the servers it would block pass and are counted as "would be stopped". The Dashboard's Allowed tile adds "N packets stopped" (or "would be stopped"), and a Servers row shows the packets beside its state. Counts start when the filter's table is built (start, restart or a full rebuild). New JSON fields: `drops` (`blocked`, `held`, `would`) and per-server `drop_pk`. Idea from Lobbyfence's per-zone counters. Not router-tested, nor the upgrade over a running table.
 
 ## LuCI app 1.5.5.32
 
