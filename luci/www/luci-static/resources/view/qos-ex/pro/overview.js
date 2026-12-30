@@ -254,6 +254,7 @@ return view.extend({
 		view.boxes = {
 			alert: E('div'),
 			setup: E('div'),
+			head:  E('div', { 'class': 'pro-headline' }),
 			now:   E('div', { 'class': 'cbi-section qos-ex-card qx-now pro-now' }),
 			bloat: E('div', { 'class': 'cbi-section qos-ex-card pro-bloat' }),
 			cls:   E('div', { 'class': 'cbi-section qos-ex-card pro-cls' }),
@@ -428,7 +429,7 @@ return view.extend({
 		if (on('queue')) rest.push(b.cls);
 		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ].filter(on).map(function(m) { return b[m]; });
 		if (minis.length) rest.push(E('div', { 'class': 'pro-minis' }, minis));
-		return E([], [ head, b.alert, b.setup,
+		return E([], [ head, b.head, b.alert, b.setup,
 			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
 			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
 	},
@@ -644,6 +645,14 @@ return view.extend({
 		view.liveIp = lv ? lv.ip : null;
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
 		b.now.classList.toggle('playing', !!lv);
+		// The one-line answer: where the game is, in plain words.
+		var hl = lv && lv.ping > 0 ? _('Your game is %d ms away').format(lv.ping)
+			: !pfOn ? _('Ping Filter is off') : act === 'matchmaking' ? _('Finding a match\u2026') : _('Ready for your next match');
+		var hs = lv ? [ lv.city, lv.country ].filter(Boolean).join(', ') : view.idle ? _('Idle ping %d ms').format(Math.round(view.idle.idle)) : '';
+		b.head.classList.toggle('playing', !!lv);
+		fill(b.head, JSON.stringify([ hl, hs ]), function() {
+			return [ E('div', { 'class': 'pro-headline-t' }, hl), hs ? E('div', { 'class': 'qx-sub' }, hs) : '' ];
+		});
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
 			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, view.idle ? view.idle.idle : null ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',

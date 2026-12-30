@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.25 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.26 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.26
+
+- Changed: the Overview opens with a one-line answer above the cards, such as "Your game is 34 ms away" with the server's location, or "Ready for your next match". It uses the figures the page already reads. The compact Radar and every module stay as they were; the full map stays on Ping Filter > Map.
 
 ## LuCI app 1.5.5.25
 
