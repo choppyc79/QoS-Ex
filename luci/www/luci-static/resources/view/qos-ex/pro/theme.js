@@ -15,8 +15,8 @@ function glance(items) {
 	}));
 }
 
-// Theme (Network > QoS-Ex > System > Theme): QoS-Ex has one look, Pro. Here the
-// colour set and the Overview modules are picked; each pick is saved at once
+// Theme (Network > QoS-Ex > System > Theme): one look, in two themes. Here the
+// theme and the Overview modules are picked; each pick is saved at once
 // (no Save & Apply, the shaper is not touched) and the page restyles without a
 // reload. The stylesheet reads the colour from data-qx-colour on <html>.
 
@@ -37,12 +37,12 @@ var MODS = {
 	updates: [ _('Updates'), _('Whether a newer QoS-Ex is out.') ]
 };
 
-// The Pro colour sets: name, what it looks like, and the swatch (page, panel, accent).
+// The themes: name, what it looks like, and the swatch (page, panel, accent).
+// Same layout and styling in each; only the colours differ. The third is a
+// place-holder for a theme still to come.
 var COLOURS = {
-	original: [ _('Original'), _('The QoS-Ex greys with the teal accent.'), '#1b1b1b', '#262626', '#2ee6c5' ],
-	navy:     [ _('Navy'), _('Deep blue panels with the teal accent.'), '#090c11', '#0f151d', '#19d3c5' ],
-	ember:    [ _('Ember'), _('Charcoal and black with an orange accent.'), '#09090a', '#151517', '#ff6a1a' ],
-	violet:   [ _('Violet'), _('Dark purple panels with a violet accent.'), '#0b0914', '#14111f', '#a78bfa' ]
+	original: [ _('QoS-Ex'), _('Dark greys with the teal accent.'), '#1b1b1b', '#262626', '#2ee6c5' ],
+	luci:     [ _('LuCI'), _('The same look in the LuCI theme\'s own colours, light or dark as LuCI is.'), '#f5f5f5', '#ffffff', '#1976d2' ]
 };
 
 return view.extend({
@@ -55,14 +55,14 @@ return view.extend({
 		view.busy = false;
 		view.mods = E('div', { 'class': 'pro-mods' });
 		view.modNote = E('div', { 'class': 'qx-sub' });
-		view.cols = E('div', { 'class': 'qx-th-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))', 'role': 'radiogroup', 'aria-label': _('Colour') });
+		view.cols = E('div', { 'class': 'qx-th-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))', 'role': 'radiogroup', 'aria-label': _('Theme') });
 		var head = h.pageHead(_('Theme'), null, {});
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head,
-			glance([ [ _('In use'), 'QoS-Ex Pro' ] ]),
+			glance([ [ _('In use'), COLOURS[h.colourName()][0] ] ]),
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
-				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Colour'),
+				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Theme'),
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' },
-						_('The colours of the Pro look. Saved for every browser.')) ]),
+						_('Same layout and styling, different colours. Saved for every browser.')) ]),
 				view.cols ]),
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, [ _('Overview modules'),
@@ -82,14 +82,17 @@ return view.extend({
 			else
 				btn = E('button', { 'class': 'cbi-button cbi-button-action qx-th-btn', 'type': 'button',
 					'disabled': view.busy ? '' : null,
-					'click': function() { view.pickCol(id); } }, _('Use this colour'));
+					'click': function() { view.pickCol(id); } }, _('Use this theme'));
 			var sw = E('div', { 'class': 'qx-th-sk', 'aria-hidden': 'true',
-				'style': 'background:' + c[2] + ';border:1px solid ' + c[4] + '55;border-radius:2px' }, [
+				'style': 'background:' + c[2] + ';border:1px solid ' + c[4] + '55;border-radius:6px' }, [
 				E('i', { 'style': 'display:block;height:14px;margin-bottom:8px;background:' + c[3] }),
 				E('i', { 'style': 'display:block;height:6px;width:60%;background:' + c[4] }) ]);
 			return E('div', { 'class': 'qx-th' + (on ? ' on' : ''), 'role': 'radio', 'aria-checked': on ? 'true' : 'false' }, [
 				sw, E('div', { 'class': 'qx-th-name' }, c[0]), E('div', { 'class': 'qx-sub' }, c[1]), btn ]);
-		}));
+		}).concat([ E('div', { 'class': 'qx-th soon', 'aria-disabled': 'true' }, [
+			E('div', { 'class': 'qx-th-sk', 'aria-hidden': 'true', 'style': 'border:1px dashed var(--qx-line);border-radius:6px' }),
+			E('div', { 'class': 'qx-th-name' }, _('More to come')), E('div', { 'class': 'qx-sub' }, _('Another theme is on its way.')),
+			E('button', { 'class': 'cbi-button qx-th-btn', 'disabled': '', 'type': 'button' }, _('Coming soon')) ]) ]));
 	},
 
 	pickCol: function(id) {
@@ -101,9 +104,9 @@ return view.extend({
 			h.qxColour(id);
 			return h.uciReload();
 		}).then(function() {
-			h.notifyOk(_('Colour saved'));
+			h.notifyOk(_('Theme saved'));
 		}, function() {
-			h.notifyErr(_('Could not save the colour'));
+			h.notifyErr(_('Could not save the theme'));
 		}).then(function() {
 			view.busy = false; view.paintCols();
 		});
