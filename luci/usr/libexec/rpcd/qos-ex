@@ -586,6 +586,7 @@ case "$1" in
 	"update_branch": { "branch": "" },
 	"ui_colour":    { "colour": "" },
 	"ui_modules":   { "modules": "" },
+	"ui_layout":    { "layout": "" },
 	"update_run":   {},
 	"update_log":   {},
 	"uninstall_run": {},
@@ -901,6 +902,25 @@ EOL
 				[ "$_n" -ge 3 ] && [ "$_w" -le 8 ] || json_err "pick at least 3 modules, and not more than fit one screen (radar counts 3)"
 				uci -q set "$UCI_PKG".settings.pro_modules="${_seen# }" && uci -q commit "$UCI_PKG" \
 					|| json_err "could not save the setting"
+				printf '{"ok":true}\n'
+				;;
+			# Where the Pro Overview puts its modules: space-separated name:w:r:mh (w 3-12
+			# columns, r 1-3 rows, mh 0-600 px), each name once, in page order; empty clears it.
+			ui_layout)
+				read_params
+				json_get_var lay layout 2>/dev/null
+				_seen=" "
+				for _t in $lay; do
+					_m=${_t%%:*}; _r=${_t#*:}
+					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|updates) ;; *) json_err "unknown module" ;; esac
+					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
+					_seen="$_seen$_m "
+					_w=${_r%%:*}; _r=${_r#*:}; _rw=${_r%%:*}; _mh=${_r#*:}
+					case "$_w$_rw$_mh" in ""|*[!0-9]*) json_err "bad layout" ;; esac
+					[ "$_w" -ge 3 ] && [ "$_w" -le 12 ] && [ "$_rw" -ge 1 ] && [ "$_rw" -le 3 ] && [ "$_mh" -le 600 ] || json_err "bad layout size"
+				done
+				if [ -n "$lay" ]; then uci -q set "$UCI_PKG".settings.pro_layout="$lay"; else uci -q delete "$UCI_PKG".settings.pro_layout; fi
+				uci -q commit "$UCI_PKG" || json_err "could not save the setting"
 				printf '{"ok":true}\n'
 				;;
 			# One-click upgrade: fetch the current QoS-Ex-install.sh and run it detached

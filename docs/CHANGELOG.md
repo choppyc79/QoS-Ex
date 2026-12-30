@@ -5,7 +5,12 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.30 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.31 · Ping Filter 2.2.0.8 · shaper 3.3.2.12**
+
+## LuCI app 1.5.5.31
+
+- Added: every Overview card (Now playing, Bufferbloat, Shaper, the traffic tiles and the picked modules) can be moved and resized. On a wide screen, hover a card: drag the grip at its top to move it, drag its corner to make it wider, narrower or taller. Letting go saves the layout at once (`settings.pro_layout`); there is no button. The cards sit on a 12-column grid (3 to 12 wide) and stack on a phone. System > Theme has **Reset card layout**. Which modules are on is still set there and still limited by the same budget; only their place and size are yours. New rpcd method `ui_layout`.
+- Changed: the small modules' figures spread across the whole card when it is wide, instead of stopping at a set width.
 
 ## LuCI app 1.5.5.30
 

@@ -1875,10 +1875,10 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* A card with room (few modules on, or a wide screen) lays its figures out in columns, not stretched edge to edge. */
 .pro-mini { container-type: inline-size; }
 @container (min-width: 520px) {
-	.pro-mini-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 360px)); column-gap: 32px; align-content: start; }
+	.pro-mini-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 32px; align-content: start; }
 	.pro-mini-b > :not(.pro-mini-r) { grid-column: 1 / -1; }
 	.pro-mini-b .pro-cls-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 32px; }
-	.pro-mini-b .pro-mini-2 { grid-template-columns: repeat(2, minmax(0, 320px)); gap: 32px; }
+	.pro-mini-b .pro-mini-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 }
 .pro-mini-r { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
 
@@ -2094,8 +2094,6 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-radar-svg { background: none; }
 .pro-lane, .pro-chip, .pro-mod { border-radius: 8px; }
 /* Overview with a module left out. */
-.pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-@media (max-width: 1000px) { .pro-hero.pro-hero-nb { grid-template-columns: minmax(0, 1fr); } }
 .pro-col:only-child { margin: 0; }
 /* The module picker on System > Theme. */
 .pro-mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
@@ -2155,3 +2153,18 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-chip[hidden] { display: none; }
 .pro-chip-id { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pro-chip-move { flex: 0 0 auto; max-width: 8.5em; }
+
+/* Pro Overview: every card on a 12-column grid the user can rearrange (hover for the grip and corner). */
+.pro-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; margin: 0 0 16px; }
+.pro-grid > * { grid-column: span var(--w, 12); grid-row: span var(--r, 1); min-height: var(--mh, 0px); margin: 0; min-width: 0; position: relative; }
+@media (max-width: 900px) { .pro-grid > * { grid-column: span 12; grid-row: auto; min-height: 0; } }
+.qx-lay-grip, .qx-lay-size { display: none; }
+@media (min-width: 901px) and (hover: hover) {
+	.qx-lay-grip { display: block; position: absolute; top: 3px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 0 12px; line-height: 14px; font-size: 11px; letter-spacing: 2px; cursor: grab; touch-action: none; user-select: none; opacity: 0; transition: opacity .15s; background: var(--qx-acc, #2aa7c9); color: #fff; border-radius: 8px; }
+	.qx-lay-size { display: block; position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; z-index: 3; cursor: nwse-resize; touch-action: none; opacity: 0; transition: opacity .15s; border-right: 3px solid var(--qx-acc, #2aa7c9); border-bottom: 3px solid var(--qx-acc, #2aa7c9); border-radius: 0 0 8px 0; }
+	.pro-grid > *:hover > .qx-lay-grip, .pro-grid > *:hover > .qx-lay-size, .pro-grid.qx-lay-busy .qx-lay-moving > .qx-lay-grip { opacity: 1; }
+	.qx-lay-grip:active { cursor: grabbing; }
+}
+.pro-grid.qx-lay-busy { user-select: none; }
+.pro-grid.qx-lay-busy > * > :not(.qx-lay-grip):not(.qx-lay-size) { pointer-events: none; }
+.pro-grid.qx-lay-busy > .qx-lay-moving { opacity: .55; outline: 2px dashed var(--qx-acc, #2aa7c9); outline-offset: 2px; }
