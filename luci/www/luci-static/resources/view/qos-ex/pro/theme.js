@@ -20,9 +20,10 @@ function glance(items) {
 // (no Save & Apply, the shaper is not touched) and the page restyles without a
 // reload. The stylesheet reads the colour from data-qx-colour on <html>.
 
-// The Overview modules (Pro): Now playing and the controls always show; these
-// are the cards the user can leave out. h.MOD_MIN to h.MOD_BUDGET (by weight) stay on.
+// The Overview cards (Pro): each can be switched off; h.MOD_MIN to h.MOD_BUDGET (by weight) stay on.
 var MODS = {
+	now:     [ _('Ping'), _('Your ping now, the game and server in play.') ],
+	ctl:     [ _('Shaper'), _('The shaper and Ping Filter switches, restart and reload.') ],
 	bloat:   [ _('Bufferbloat'), _('How much your ping rises when the line is busy.') ],
 	traffic: [ _('Traffic stats'), _('Download, upload and gaming traffic, live.') ],
 	radar:   [ _('Radar'), _('The game servers around your home, with a sweep.') ],
@@ -120,14 +121,14 @@ return view.extend({
 		dom.content(view.mods, h.MODULES.map(function(m) {
 			var is = on.indexOf(m) >= 0;
 			// At the minimum a module cannot be switched off; at the maximum none can be added.
-			var lock = view.busy || (is ? n <= h.MOD_MIN : h.modWeight(on) + (m === 'radar' ? 3 : 1) > h.MOD_BUDGET);
+			var lock = view.busy || (is ? n <= h.MOD_MIN : !h.canAdd(on, m));
 			return E('label', { 'class': 'pro-mod' + (is ? ' on' : '') + (lock && !view.busy ? ' lock' : '') }, [
 				E('input', { 'type': 'checkbox', 'checked': is ? '' : null, 'disabled': lock ? '' : null,
 					'change': function(ev) { view.pickMods(m, ev.target.checked); } }),
-				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
+				E('span', { 'class': 'pro-mod-n' }, MODS[m][0] + ' \u00b7 ' + [ '', _('small'), _('mid'), _('large') ][h.modPoints(m)]),
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
-		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three, so the page stays about one screen; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
+		dom.content(view.modNote, _('%d on (most %d), %d of %d points. Keep at least %d. Small cards are 1 point, mid 2, large 3, so the page stays about the size you chose; switch one off to add another.').format(n, h.MOD_MAX, h.modWeight(on), h.MOD_BUDGET, h.MOD_MIN));
 	},
 
 	resetLayout: function() {
@@ -145,7 +146,7 @@ return view.extend({
 		var view = this;
 		if (view.busy) return;
 		var cur = h.proModules(), next = h.MODULES.filter(function(x) { return x === m ? want : cur.indexOf(x) >= 0; });
-		if (next.length < h.MOD_MIN || h.modWeight(next) > h.MOD_BUDGET) return view.paintMods();
+		if (next.length < h.MOD_MIN || (want && !h.canAdd(next.filter(function(x) { return x !== m; }), m))) return view.paintMods();
 		view.busy = true; view.paintMods();
 		return h.callUiModules(next.join(' ')).then(function(r) {
 			if (!(r && r.ok)) throw new Error('refused');

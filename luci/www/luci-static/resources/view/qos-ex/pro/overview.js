@@ -419,19 +419,18 @@ return view.extend({
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
 
 		// The modules the user picked (System > Theme): Now playing and the
-		// controls are always there; the rest follow settings.pro_modules.
+		// every card follows settings.pro_mods.
 		var b = view.boxes, mods = h.proModules(), on = function(m) { return mods.indexOf(m) >= 0; };
 		b.ctl = ctl; b.traffic = tiles;
 		view.lay = h.proLayout(mods);
 		view.grid = E('div', { 'class': 'pro-grid' });
 		view.layPaint(view.lay);
-		view.layHandles();
-		return E([], [ head, b.head, b.alert, b.setup, view.grid ]);
+		return E([], [ head, b.head, b.alert, b.setup, view.layWrap() ]);
 	},
 
 	// ---- Layout: every card (Now playing, Bufferbloat, Shaper, Traffic tiles and the picked
-	// modules) sits on a 12-column grid. On a wide screen, hover a card: a grip at the top
-	// drags it to another place and a handle in the corner sizes it (wider / narrower in
+	// modules) sits on a 12-column grid. On a wide screen, click a card: a grip at its top
+	// drags it to another place and a handle in its corner sizes it (wider / narrower in
 	// columns, taller from its content). Letting go saves the layout.
 	layBox: function(m) { return this.boxes[m === 'queue' ? 'cls' : m]; },
 	layPaint: function(lay) {
@@ -446,16 +445,51 @@ return view.extend({
 			view.grid.appendChild(el);
 		});
 	},
-	layHandles: function() {
-		var view = this;
-		[].slice.call(view.grid.children).forEach(function(el) {
-			var grip = E('div', { 'class': 'qx-lay-grip', 'title': _('Drag to move') }, '\u2807\u2807\u2807'),
-				size = E('div', { 'class': 'qx-lay-size', 'title': _('Drag to resize') });
-			grip.addEventListener('pointerdown', function(ev) { view.layDrag(ev, el); });
-			size.addEventListener('pointerdown', function(ev) { view.laySize(ev, el); });
-			el.appendChild(grip);
-			el.appendChild(size);
+	// One shared grip, corner handle and outline, outside the cards (a card's content is
+	// rebuilt as it updates, so nothing is kept inside one). Click a card to select it
+	// (links and buttons in it still work); click elsewhere or press Esc to let go.
+	layWrap: function() {
+		var view = this, wrap = E('div', { 'class': 'pro-gridwrap' });
+		view.layOut = E('div', { 'class': 'qx-lay-sel', 'hidden': '' });
+		view.layGrip = E('div', { 'class': 'qx-lay-grip', 'hidden': '', 'title': _('Drag to move') }, '\u2807\u2807\u2807');
+		view.laySz = E('div', { 'class': 'qx-lay-size', 'hidden': '', 'title': _('Drag to resize') });
+		view.layGrip.addEventListener('pointerdown', function(ev) { if (view.laySel) view.layDrag(ev, view.laySel); });
+		view.laySz.addEventListener('pointerdown', function(ev) { if (view.laySel) view.laySize(ev, view.laySel); });
+		view.grid.addEventListener('click', function(ev) {
+			var t = ev.target;
+			while (t && t.parentNode !== view.grid) t = t.parentNode;
+			if (t && window.innerWidth > 900) view.laySelect(t);
 		});
+		document.addEventListener('click', function(ev) {
+			if (view.laySel && !wrap.contains(ev.target) && !(ev.target.closest && ev.target.closest('.qx-lay-grip, .qx-lay-size'))) view.laySelect(null);
+		});
+		document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') view.laySelect(null); });
+		window.addEventListener('resize', function() { view.layPlace(); });
+		if (window.ResizeObserver) view.layRO = new ResizeObserver(function() { view.layPlace(); });
+		wrap.appendChild(view.grid);
+		[ view.layOut, view.layGrip, view.laySz ].forEach(function(n) { wrap.appendChild(n); });
+		view.layWrapEl = wrap;
+		return wrap;
+	},
+	laySelect: function(el) {
+		var view = this;
+		if (view.laySel && view.layRO) view.layRO.unobserve(view.laySel);
+		view.laySel = el;
+		if (el && view.layRO) view.layRO.observe(el);
+		view.layPlace();
+	},
+	layPlace: function() {
+		var view = this, el = view.laySel, on = !!el && window.innerWidth > 900;
+		[ view.layOut, view.layGrip, view.laySz ].forEach(function(n) { n.hidden = !on; });
+		if (!on) return;
+		var w = view.layWrapEl.getBoundingClientRect(), r = el.getBoundingClientRect();
+		var set = function(n, x, y, ww, hh) {
+			n.style.left = (x - w.left) + 'px'; n.style.top = (y - w.top) + 'px';
+			if (ww != null) { n.style.width = ww + 'px'; n.style.height = hh + 'px'; }
+		};
+		set(view.layOut, r.left, r.top, r.width, r.height);
+		set(view.layGrip, r.left + r.width / 2 - view.layGrip.offsetWidth / 2, r.top - view.layGrip.offsetHeight / 2);
+		set(view.laySz, r.right - 14, r.bottom - 14);
 	},
 	layRead: function() {
 		return [].slice.call(this.grid.children).map(function(el) {
@@ -490,8 +524,10 @@ return view.extend({
 			var r = t.getBoundingClientRect();
 			var after = (e.clientY - r.top) / r.height > 0.5 && (e.clientX - r.left) / r.width > 0.5;
 			g.insertBefore(el, after ? t.nextSibling : t);
+			view.layPlace();
 		}, function() {
 			el.classList.remove('qx-lay-moving');
+			view.layPlace();
 			view.laySave(before);
 		});
 	},
@@ -510,6 +546,7 @@ return view.extend({
 			var mh = Math.round((h0 + e.clientY - y0) / 20) * 20;
 			el.style.setProperty('--w', w);
 			el.style.setProperty('--mh', (mh <= nat + 10 ? 0 : Math.min(h.LAY_MH, mh)) + 'px');
+			view.layPlace();
 		}, function() { view.laySave(before); });
 	},
 	layString: function() { return h.layString(this.layRead()); },
