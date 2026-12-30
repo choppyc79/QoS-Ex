@@ -1609,24 +1609,28 @@ return baseclass.extend({
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
 	},
-	// The Pro Overview's modules, in the order they sit on the page. The
-	// user picks at least MOD_MIN of them (settings.pro_modules); unset = the
-	// first six (MOD_DEFAULT). Each has a weight (the Radar is three, the rest
-	// one) and the picked weights stay within MOD_BUDGET, which is what the
-	// original six come to, so the page never grows past what it was (about
-	// one screen). Keep the names and weights in step with the shim's ui_modules.
-	MODULES: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue',
+	// The Pro Overview's cards (modules), as System > Theme lists them. Every card can be
+	// switched off, at least MOD_MIN stay on, and the picked weights (the Radar is three,
+	// the rest one) stay within MOD_BUDGET: the default set weighs 10, so there is room for
+	// four more small cards. The choice is settings.pro_mods; a router that saved the older
+	// settings.pro_modules (before Now playing and Shaper could be switched off) keeps it,
+	// with those two on. Keep the names and weights in step with the shim's ui_modules.
+	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
 		'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ],
-	MOD_DEFAULT: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
-	MOD_MIN: 3, MOD_BUDGET: 8,
+	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
+	MOD_MIN: 3, MOD_BUDGET: 14,
 	modWeight: function(l) { return l.reduce(function(n, m) { return n + (m === 'radar' ? 3 : 1); }, 0); },
 	proModules: function() {
-		var v = '', self = this;
-		try { v = String(uci.get('qos-ex', 'settings', 'pro_modules') || ''); } catch (e) { v = ''; }
-		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
+		var v = '', old = false, self = this;
+		var get = function(k) { try { return String(uci.get('qos-ex', 'settings', k) || ''); } catch (e) { return ''; } };
+		v = get('pro_mods');
+		if (!v) { v = get('pro_modules'); old = !!v; }
+		var l = v.split(/\s+/).filter(function(m, i, a) { return self.MODULES.indexOf(m) >= 0 && a.indexOf(m) === i; });
+		if (old) [ 'now', 'ctl' ].forEach(function(m) { if (l.indexOf(m) < 0) l.push(m); });
+		l = this.MODULES.filter(function(m) { return l.indexOf(m) >= 0; });
 		return (l.length >= this.MOD_MIN && this.modWeight(l) <= this.MOD_BUDGET) ? l : this.MOD_DEFAULT.slice();
 	},
-	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each, now and ctl (Shaper) always there,
+	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each
 	// in page order): w = columns of 12 (3 to 12), r = rows spanned (1 to 3), mh = least
 	// height in px (0 = fit the content). The picks above still cap how many modules there are;
 	// this only moves and sizes them. Keep the limits in step with the shim's ui_layout.
@@ -1636,9 +1640,9 @@ return baseclass.extend({
 		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ].filter(on);
 		var mw = minis.length >= 3 ? 4 : minis.length === 2 ? 6 : 12;
 		var side = [ 'flows', 'servers' ].filter(on), bl = on('bloat');
-		out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
+		if (on('now')) out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
 		if (bl) out.push({ m: 'bloat', w: 3, r: 1, mh: 0 });
-		out.push({ m: 'ctl', w: 4, r: 1, mh: 0 });
+		if (on('ctl')) out.push({ m: 'ctl', w: 4, r: 1, mh: 0 });
 		if (on('traffic')) out.push({ m: 'traffic', w: 12, r: 1, mh: 0 });
 		if (rad) out.push({ m: 'radar', w: side.length ? 5 : 12, r: side.length ? 2 : 1, mh: 0 });
 		side.forEach(function(m) { out.push({ m: m, w: rad ? 7 : 12, r: 1, mh: 0 }); });
@@ -1652,7 +1656,7 @@ return baseclass.extend({
 		var n = function(x, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(+x) || lo)); };
 		v.split(/\s+/).forEach(function(t) {
 			var a = t.split(':'), m = a[0] === 'cls' ? 'queue' : a[0];
-			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, updates: 1 }) || seen[m] || (m !== 'now' && m !== 'ctl' && mods.indexOf(m) < 0)) return;
+			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, updates: 1 }) || seen[m] || mods.indexOf(m) < 0) return;
 			seen[m] = 1;
 			out.push({ m: m, w: n(a[1], self.LAY_W[0], self.LAY_W[1]), r: n(a[2], self.LAY_R[0], self.LAY_R[1]),
 				mh: Math.max(0, Math.min(self.LAY_MH, Math.round(+a[3]) || 0)) });

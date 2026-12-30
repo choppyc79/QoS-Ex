@@ -20,9 +20,10 @@ function glance(items) {
 // (no Save & Apply, the shaper is not touched) and the page restyles without a
 // reload. The stylesheet reads the colour from data-qx-colour on <html>.
 
-// The Overview modules (Pro): Now playing and the controls always show; these
-// are the cards the user can leave out. h.MOD_MIN to h.MOD_BUDGET (by weight) stay on.
+// The Overview cards (Pro): each can be switched off; h.MOD_MIN to h.MOD_BUDGET (by weight) stay on.
 var MODS = {
+	now:     [ _('Ping'), _('Your ping now, the game and server in play.') ],
+	ctl:     [ _('Shaper'), _('The shaper and Ping Filter switches, restart and reload.') ],
 	bloat:   [ _('Bufferbloat'), _('How much your ping rises when the line is busy.') ],
 	traffic: [ _('Traffic stats'), _('Download, upload and gaming traffic, live.') ],
 	radar:   [ _('Radar'), _('The game servers around your home, with a sweep.') ],
@@ -127,7 +128,7 @@ return view.extend({
 				E('span', { 'class': 'pro-mod-n' }, MODS[m][0]),
 				E('span', { 'class': 'qx-sub' }, MODS[m][1]) ]);
 		}));
-		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three, so the page stays about one screen; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
+		dom.content(view.modNote, _('%d of %d on. Keep at least %d. The Radar counts as three and there is room for 14 in all, so the page does not grow without end; switch one off to add another.').format(n, h.MODULES.length, h.MOD_MIN));
 	},
 
 	resetLayout: function() {
