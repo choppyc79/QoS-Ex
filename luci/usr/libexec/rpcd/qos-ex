@@ -525,6 +525,27 @@ emit_tc() {
 	printf '{"wan":"%s","ifb":"%s","egress":%s,"ingress":%s}' "$_w" "$_i" "$(tcdev "$_w")" "$_in"
 }
 
+# The manifest's signature (SHA256SUMS.sig, made with tools/signmanifest.sh),
+# checked with OpenWrt's usign against the key in UPD_PUBKEY. Only a router
+# that has the key file checks: without it nothing changes. With it, the
+# manifest must carry a signature that verifies (a missing or wrong one stops
+# the update); usign missing is logged and not fatal. $1 = download folder
+# with SHA256SUMS in it, $2 = the auth header that fetched it. Sets _uv to
+# the reason on failure.
+UPD_PUBKEY="/etc/qos-ex/usign.pub"
+upd_verify() {
+	[ -r "$UPD_PUBKEY" ] || return 0
+	if ! command -v usign >/dev/null 2>&1; then
+		upd_log "WARN" "manifest signature not checked: usign is not installed"
+		return 0
+	fi
+	gh_get SHA256SUMS.sig "$2" > "$1/SHA256SUMS.sig" 2>/dev/null && [ -s "$1/SHA256SUMS.sig" ] ||
+		{ _uv="the manifest has no signature (SHA256SUMS.sig: ${GH_ERR:-empty})"; return 1; }
+	usign -V -q -m "$1/SHA256SUMS" -p "$UPD_PUBKEY" -x "$1/SHA256SUMS.sig" >/dev/null 2>&1 ||
+		{ _uv="the manifest's signature does not verify against $UPD_PUBKEY"; return 1; }
+	return 0
+}
+
 # upd-fetch DIR: Update now's downloads, run by its job (update_run) with a
 # copy of this shim; stdout is the update log. Exit 1 after a line saying why.
 upd_fetch_fail() {
@@ -542,13 +563,14 @@ if [ "$1" = upd-fetch ]; then
 		case "$_au" in Authorization*) _src=token ;; *) _src=public ;; esac
 		if gh_get QoS-Ex-install.sh "$_au" > "$_d/QoS-Ex-install.sh"; then
 			_l=""; read -r _l < "$_d/QoS-Ex-install.sh"
-			case "$_l" in '#!'*) _ok=1; gh_get SHA256SUMS "$_au" > "$_d/SHA256SUMS"; break ;; esac
+			case "$_l" in '#!'*) _ok=1; _gau=$_au; gh_get SHA256SUMS "$_au" > "$_d/SHA256SUMS"; break ;; esac
 			GH_ERR="not a script"
 		fi
 		_why="${_why:+$_why; }$_src: ${GH_ERR:-no reply}"
 	done
 	[ "$_ok" = 1 ] || { upd_fetch_fail "could not download QoS-Ex-install.sh from GitHub ($_why)"; }
 	sh -n "$_d/QoS-Ex-install.sh" 2>/dev/null || { upd_fetch_fail "QoS-Ex-install.sh failed its syntax check"; }
+	upd_verify "$_d" "$_gau" || upd_fetch_fail "$_uv"
 	# The installer has to be the one the manifest names; it
 	# checks the three scripts against the same manifest itself.
 	# The manifest is published last, so a mismatch means an

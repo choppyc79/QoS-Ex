@@ -92,6 +92,23 @@ The LuCI app's source is one file per view under `luci/`; see
 
 ---
 
+## Signing the update manifest
+
+`SHA256SUMS` says which files an update may install, but it comes from the
+same GitHub branch as the files. A signature (`SHA256SUMS.sig`, made with the
+feed's usign key) lets a router tell the real manifest from a swapped one.
+
+- Release: `sh tools/mkluci.sh && sh tools/mkmanifest.sh`, then
+  `sh tools/signmanifest.sh sign <secret key file>`, and commit
+  `SHA256SUMS.sig` with `SHA256SUMS`. Any later change to `SHA256SUMS` needs
+  signing again, or routers that check will refuse the update.
+- Router: it checks only when `/etc/qos-ex/usign.pub` exists (the contents of
+  `keys/qos-ex-usign.pub`) and `usign` is installed. Without the key file
+  nothing changes. With it, an update whose manifest has no signature, or a
+  wrong one, stops before anything is installed.
+- Nothing installs the key file yet. Put it on a router by hand only when
+  every manifest on its branch is signed.
+
 ## Tested with
 
 The Image Builders of OpenWrt **24.10.8** and **25.12.5** (x86/64), with
