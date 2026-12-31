@@ -28,6 +28,9 @@ env:
 jobs:
   sign:
     runs-on: ubuntu-24.04
+    # USIGN_KEY is an environment secret of github-pages (feeds.yml's publish
+    # job reads it there), not a repository one.
+    environment: github-pages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
