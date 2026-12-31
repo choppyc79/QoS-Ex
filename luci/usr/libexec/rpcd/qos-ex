@@ -895,7 +895,7 @@ EOL
 				json_get_var mods modules 2>/dev/null
 				_n=0; _seen=" "
 				for _m in $mods; do
-					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|updates) ;; *) json_err "unknown module" ;; esac
+					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|pfpk|updates) ;; *) json_err "unknown module" ;; esac
 					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
 					_seen="$_seen$_m "; _n=$((_n + 1))
 				done
@@ -912,7 +912,7 @@ EOL
 				_seen=" "
 				for _t in $lay; do
 					_m=${_t%%:*}; _r=${_t#*:}
-					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|updates) ;; *) json_err "unknown module" ;; esac
+					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|pfpk|updates) ;; *) json_err "unknown module" ;; esac
 					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
 					_seen="$_seen$_m "
 					_w=${_r%%:*}; _r=${_r#*:}; _rw=${_r%%:*}; _mh=${_r#*:}

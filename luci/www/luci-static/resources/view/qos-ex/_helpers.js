@@ -1618,7 +1618,7 @@ return baseclass.extend({
 	// A saved choice over the budget is kept as it is (nothing more can be added until it is
 	// under). Keep the names in step with the shim's ui_modules.
 	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
-		'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ],
+		'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ],
 	MOD_SIZE: { now: 2, ctl: 2, traffic: 2, flows: 2, queue: 2, radar: 3, servers: 3 },
 	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'queue' ],
 	MOD_MIN: 3, MOD_MAX: 8, MOD_BUDGET: 12,
@@ -1642,7 +1642,7 @@ return baseclass.extend({
 	LAY_W: [ 3, 12 ], LAY_R: [ 1, 3 ], LAY_MH: 600,
 	layDefault: function(mods) {
 		var on = function(m) { return mods.indexOf(m) >= 0; }, rad = on('radar'), out = [];
-		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'updates' ].filter(on);
+		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ].filter(on);
 		var mw = minis.length >= 3 ? 4 : minis.length === 2 ? 6 : 12;
 		var side = [ 'flows', 'servers' ].filter(on), bl = on('bloat');
 		if (on('now')) out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
@@ -1661,7 +1661,7 @@ return baseclass.extend({
 		var n = function(x, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(+x) || lo)); };
 		v.split(/\s+/).forEach(function(t) {
 			var a = t.split(':'), m = a[0] === 'cls' ? 'queue' : a[0];
-			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, updates: 1 }) || seen[m] || mods.indexOf(m) < 0) return;
+			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, pfpk: 1, updates: 1 }) || seen[m] || mods.indexOf(m) < 0) return;
 			seen[m] = 1;
 			out.push({ m: m, w: n(a[1], self.LAY_W[0], self.LAY_W[1]), r: n(a[2], self.LAY_R[0], self.LAY_R[1]),
 				mh: Math.max(0, Math.min(self.LAY_MH, Math.round(+a[3]) || 0)) });

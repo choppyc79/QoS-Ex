@@ -35,6 +35,7 @@ var MODS = {
 	speed:   [ _('Last speed test'), _('The measured line, how old the test is, and the shaped rates.') ],
 	health:  [ _('Health'), _('A tick or the first thing wrong with the install.') ],
 	pfact:   [ _('Ping Filter'), _('The mode, the servers allowed and held, and the devices watched.') ],
+	pfpk:    [ _('Ping Filter packets'), _('Game packets accepted and dropped, all servers together.') ],
 	updates: [ _('Updates'), _('Whether a newer QoS-Ex is out.') ]
 };
 
