@@ -143,8 +143,8 @@ gh_get() {
 	*) _u="https://raw.githubusercontent.com/choppyc79/QoS-Ex/$(upd_ref)/$1" ;;
 	esac
 	# curl first, its headers from a mktemp file (curl -H @file): the token
-	# stays out of the process list. wget takes headers only as arguments,
-	# so it is the fallback (no curl, or curl failed).
+	# stays out of the process list. wget is the fallback for the
+	# anonymous fetch only (no curl, or curl failed).
 	_a="Accept: application/vnd.github.raw"; _gr=1
 	_ge=$(mktemp /var/run/qos-ex-gh.err.XXXXXX) || return 1
 	_gh=$(mktemp /var/run/qos-ex-gh.hdr.XXXXXX) || { rm -f "$_ge"; return 1; }
@@ -152,10 +152,18 @@ gh_get() {
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL --connect-timeout 8 --max-time 60 -H "@$_gh" "$_u" 2>"$_ge"; _gr=$?
 	fi
-	if [ "$_gr" != 0 ] && command -v wget >/dev/null 2>&1; then
+	# wget takes headers only as arguments, which would put the token in the
+	# process list: it is never used with one. A saved token without curl
+	# is reported (the callers then try anonymously).
+	_tk=0; case "$2" in Authorization*) _tk=1 ;; esac
+	if [ "$_gr" != 0 ] && [ "$_tk" = 0 ] && command -v wget >/dev/null 2>&1; then
 		wget -T 15 -O - --header="$2" --header="$_a" "$_u" 2>"$_ge"; _gr=$?
 	fi
-	GH_ERR=""; [ "$_gr" = 0 ] || GH_ERR=$(tail -n 1 "$_ge" 2>/dev/null | tr -d '\r"\\')
+	GH_ERR=""
+	if [ "$_gr" = 0 ]; then :
+	elif [ "$_tk" = 1 ] && ! command -v curl >/dev/null 2>&1; then
+		GH_ERR="the saved token is not sent: curl is not installed (apk add curl or opkg install curl)"
+	else GH_ERR=$(tail -n 1 "$_ge" 2>/dev/null | tr -d '\r"\\'); fi
 	rm -f "$_ge" "$_gh" 2>/dev/null
 	return "$_gr"
 }

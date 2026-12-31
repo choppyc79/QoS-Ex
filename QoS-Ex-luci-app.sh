@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.38"
+VERSION="1.5.5.39"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="5332b0253ff9daf09a8ca17aa4f5946d59bf5cc6d5461f3632eb8dea9905d1b0"
+LUCI_TAR_SHA="54c3ae76b8f4fbb0b4ddbb08aea5214e4ef90def858d9f93d80ae3732e7d69d5"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -132,7 +132,12 @@ flush_luci() {
 	# and, occasionally, too short. Only meaningful after install -- on
 	# uninstall the shim is gone and the object is never coming back.
 	if [ "${1:-install}" = "install" ]; then
-		ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || _fl=1
+		# A reload can leave the object unregistered (seen after an apk
+		# upgrade, as pkg_setup in lib/install.sh does): restart rpcd then.
+		ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || {
+			/etc/init.d/rpcd restart >/dev/null 2>&1
+			ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || _fl=1
+		}
 	fi
 	# Log every LuCI session out (1.1.0.2) so the next click lands on the
 	# login page and the fresh load pulls the new menu, ACL and views -- no
