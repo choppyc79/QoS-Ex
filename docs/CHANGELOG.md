@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.37 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+Current: **LuCI app 1.5.5.38 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
 ## Shaper 3.3.2.13
 
@@ -14,6 +14,10 @@ Current: **LuCI app 1.5.5.37 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 ## Ping Filter 2.2.0.10
 
 - Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
+
+## LuCI app 1.5.5.38
+
+- Changed: LuCI is the default theme, and the default Overview is Ping and Shaper on top, Radar beside Gaming flow over Ping Filter, then Traffic by class (12 points; Ping Filter packets is off). Only routers with no saved choice change: a saved theme (`settings.colour`), module list (`pro_mods`) or layout (`pro_layout`) is kept. A router that never saved a theme moves from QoS-Ex to LuCI colours; pick QoS-Ex under System > Theme to keep the old look.
 
 ## LuCI app 1.5.5.37
 
