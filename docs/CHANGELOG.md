@@ -7,6 +7,14 @@ is bumped.
 
 Current: **LuCI app 1.5.5.42 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
+## LuCI app 1.5.5.42
+
+- Changed: Status (Pro) now opens with the five tiles, then Health. The tiles are larger, Service has a status dot, and Path no longer wraps (WAN on top, download device beneath). Health checks are softer chips, warnings sit in an amber note, and the label/value cards have muted labels and roomier rows. With CAKE (no class rates) the Traffic Shaping and Packet Classification cards sit side by side. Nothing was removed.
+
+## LuCI app 1.5.5.41
+
+- Changed: the QoS-Ex tile on LuCI's Status > Overview now looks like the app's Overview modules (soft rounded boxes, readable labels on dark LuCI themes) and no longer has the "Overview →" link.
+
 ## Update signing
 
 - Added: `SHA256SUMS.sig` is made on dev by the `sign` workflow after each merge. The installer checks it when the router has `/etc/qos-ex/usign.pub`, and installs that key only from a branch whose manifest verifies (needs `usign` on the router). Lint holds a pull request into main until the signature verifies.
@@ -19,11 +27,7 @@ Current: **LuCI app 1.5.5.42 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
 - Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
 
-## LuCI app 1.5.5.42
-
-- Changed: Status (Pro) now opens with the five tiles, then Health. The tiles are larger, Service has a status dot, and Path no longer wraps (WAN on top, download device beneath). Health checks are softer chips, warnings sit in an amber note, and the label/value cards have muted labels and roomier rows. With CAKE (no class rates) the Traffic Shaping and Packet Classification cards sit side by side. Nothing was removed.
-
-## LuCI app 1.5.5.40
+## LuCI app 1.5.5.41
 
 - Added: Update now can check the manifest's signature. When the router has the public key at `/etc/qos-ex/usign.pub`, the update needs `SHA256SUMS.sig` (made by `tools/signmanifest.sh`) to verify with `usign` before the installer is trusted; a missing or wrong signature stops it with the reason in the update log. A router without that file behaves as before. Nothing installs the key yet.
 

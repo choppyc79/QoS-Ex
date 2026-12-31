@@ -2269,6 +2269,22 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 @media (max-width: 900px) { .qx-lay-grip, .qx-lay-size, .qx-lay-sel { display: none; } }
 .pro-grid.qx-lay-busy ~ .qx-lay-grip, .pro-grid.qx-lay-busy ~ .qx-lay-size { pointer-events: none; }
 
+/* The tile on LuCI's Status page (view/status/include/35_qos-ex.js): the
+ * Overview modules' look in the page's own colours. Flat panel, a faint
+ * accent tint into the corner, no white sheen (that one is for light app
+ * pages and turned the top of the boxes pale on a dark LuCI theme). The
+ * labels are the page text at 72%, so they read on any theme. */
+.qx-st-tiles { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+.qx-st-tile {
+	flex: 1 1 140px; min-width: 130px; padding: 12px 14px;
+	background: linear-gradient(135deg, var(--qx-st-p) 60%, color-mix(in srgb, var(--qx-acc) 10%, var(--qx-st-p)));
+	border: 1px solid var(--border-color-medium, color-mix(in srgb, currentColor 18%, transparent));
+	border-radius: 10px;
+	--qx-st-p: color-mix(in srgb, currentColor 4%, var(--background-color-high, transparent));
+}
+.qx-st-l { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, currentColor 72%, transparent); }
+.qx-st-v { margin-top: 4px; font: 700 17px/1.25 var(--qx-mono, ui-monospace, Consolas, monospace); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.qx-st-sub { font-size: 13px; color: color-mix(in srgb, currentColor 72%, transparent); }
 /* Pro Status: tiles first, soft health chips, calmer label/value cards. */
 .qx-st-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr); gap: 12px; margin: 0 0 14px; }
 .qx-st-tiles .qos-ex-tile { min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
