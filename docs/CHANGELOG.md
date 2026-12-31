@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.44 · Ping Filter 2.2.0.10 · shaper 3.3.2.14**
+Current: **LuCI app 1.5.5.44 · Ping Filter 2.2.0.10 · shaper 3.3.2.15**
+
+## Shaper 3.3.2.15
+
+- Fixed: HFSC/HTB ACK thinning passed fewer ACKs than documented. A packet that survived the xfast or fast drop chain fell on to the next tier, so the drop chances multiplied (a flow over the fast rate passed about 1.25% of ACKs, not 5%; over xfast about 0.006%, not 0.5%). The two upper tiers now use `goto`, so a flow over a tier gets that tier's pass rate (0.5%, 5%, 25%). Not router-tested.
 
 ## LuCI app 1.5.5.44
 

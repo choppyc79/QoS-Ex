@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.14"
+VERSION="3.3.2.15"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -1860,7 +1860,9 @@ nft_dscp_setters() {
 #   fast   ACKRATE*10   pass 5%    (drop95)
 #   slow   ACKRATE      pass 25%   (drop75)
 # The chain name is the DROP rate (`numgen ... ge N return; drop`). MED_ACK
-# is computed for status only. Pure ACKs only: `tcp flags & (fin|syn|rst|psh|
+# is computed for status only. xfast and fast use `goto`: a packet a drop
+# chain passes leaves the tiers, so the pass rates above are the real ones
+# (with `jump` it fell on to the next tier and the chances multiplied). Pure ACKs only: `tcp flags & (fin|syn|rst|psh|
 # ack) == ack` (a bare `tcp flags ack` also catches FIN|ACK, RST|ACK and data
 # with PSH), and no payload: the IP length is exactly the headers (tcp doff
 # x 4, plus 20 for IPv4), so a small data segment is never thinned.
@@ -1904,8 +1906,8 @@ nft_ack_chain_inv() {
 		return
 	}
 	chain ack_over {
-		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
-		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } jump drop95
+		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } goto drop995
+		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } goto drop95
 		jump drop75
 	}
 EOF
@@ -1913,8 +1915,8 @@ EOF
 	fi
 	cat <<EOF
 	chain ack_rules {
-		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
-		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } jump drop95
+		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } goto drop995
+		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } goto drop95
 		add @slow4ack { ct id . ct direction limit rate over ${SLOW_ACK}/second } jump drop75
 		return
 	}
