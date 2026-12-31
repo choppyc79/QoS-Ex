@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.40 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+Current: **LuCI app 1.5.5.41 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+
+## LuCI app 1.5.5.41
+
+- Changed: the QoS-Ex tile on LuCI's Status > Overview now looks like the app's Overview modules (soft rounded boxes, readable labels on dark LuCI themes) and no longer has the "Overview →" link.
 
 ## Update signing
 
@@ -19,7 +23,7 @@ Current: **LuCI app 1.5.5.40 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
 - Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
 
-## LuCI app 1.5.5.40
+## LuCI app 1.5.5.41
 
 - Added: Update now can check the manifest's signature. When the router has the public key at `/etc/qos-ex/usign.pub`, the update needs `SHA256SUMS.sig` (made by `tools/signmanifest.sh`) to verify with `usign` before the installer is trusted; a missing or wrong signature stops it with the reason in the update log. A router without that file behaves as before. Nothing installs the key yet.
 
