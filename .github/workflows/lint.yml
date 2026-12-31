@@ -73,3 +73,8 @@ jobs:
           set -eu
           sh tools/mkmanifest.sh
           git diff --exit-code SHA256SUMS || { echo "::error file=SHA256SUMS::does not match the files - run: sh tools/mkmanifest.sh"; exit 1; }
+      # main takes only a signed manifest: the dev -> main pull request is
+      # held until the sign workflow has signed dev's latest.
+      - name: manifest signature (into main)
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+        run: sh tools/signmanifest.sh verify

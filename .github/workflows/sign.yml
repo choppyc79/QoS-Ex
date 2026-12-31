@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Signs the release manifest on dev: after a push that changed SHA256SUMS
+# (a merge), SHA256SUMS.sig is made with the feed's usign key (secret
+# USIGN_KEY) and committed to dev as github-actions[bot]. Until it lands (a
+# few minutes) a router that holds the key refuses to update, then retries.
+# main is protected (pull request + lint): its manifest and signature come
+# in with the dev -> main merge, and lint checks the signature there.
+# Never runs for pull requests, so their code never sees the key.
+name: sign
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign
+  cancel-in-progress: false
+
+env:
+  SDK_APK: "25.12.5"
+  SDK_APK_SHA: "0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c"
+
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: dev
+      - id: chk
+        run: |
+          if sh tools/signmanifest.sh verify; then echo "need=0" >> "$GITHUB_OUTPUT"; else echo "need=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.chk.outputs.need == '1'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: ~/sdk-dl
+          key: openwrt-sdk-${{ env.SDK_APK }}
+      - if: steps.chk.outputs.need == '1'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q zstd
+          sh packaging/getsdk.sh "$SDK_APK" ~/sdk-dl ~/sdk "$SDK_APK_SHA"
+      - if: steps.chk.outputs.need == '1'
+        env:
+          USIGN_KEY: ${{ secrets.USIGN_KEY }}
+        run: |
+          set -eu
+          [ -n "$USIGN_KEY" ] || { echo "::error::secret USIGN_KEY is not set"; exit 1; }
+          k=$(mktemp -d); trap 'rm -rf "$k"' EXIT
+          ( umask 077; printf '%s\n' "$USIGN_KEY" > "$k/usign.sec" )
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3; do
+            git fetch -q origin dev && git reset -q --hard origin/dev
+            if sh tools/signmanifest.sh verify; then echo "already signed"; exit 0; fi
+            # Only a manifest that matches the files is signed.
+            sh tools/mkmanifest.sh >/dev/null
+            git diff --exit-code SHA256SUMS || { echo "::error::SHA256SUMS does not match the files: not signed"; exit 1; }
+            PATH="$HOME/sdk/staging_dir/host/bin:$PATH" sh tools/signmanifest.sh sign "$k/usign.sec"
+            # usign and the openssl check lint uses must agree.
+            PATH="$HOME/sdk/staging_dir/host/bin:$PATH" sh tools/signmanifest.sh verify
+            env PATH=/usr/bin:/bin sh tools/signmanifest.sh verify
+            git add SHA256SUMS.sig
+            git commit -q -m "Sign SHA256SUMS"
+            git push -q origin HEAD:dev && { echo "signed"; exit 0; }
+            sleep 5
+          done
+          echo "::error::could not push the signature to dev"; exit 1

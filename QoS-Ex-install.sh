@@ -55,6 +55,27 @@ YOxwXpVzhZoJ1GGIXT4PUwqXL/R1h5UpwaL8GwkDG4I73+jjq110Jri72A==
 OPKG_KEY='untrusted comment: QoS-Ex feed key
 RWRWe0CgZGABnbNqNt1Q4MB3Wqh/n1rVcLlitDQQXdo+cM1w6zUckn6P'
 
+# The manifest's signature (SHA256SUMS.sig, usign). A router that has the key
+# (/etc/qos-ex/usign.pub) holds the manifest to it: no good signature, no
+# install. One without it gets the key (the feed's, above) only when this
+# branch's manifest verifies with it, so a branch that is not signed yet
+# never takes a router's updates away. Needs usign (opkg routers have it).
+SIG_KEY="/etc/qos-ex/usign.pub"
+_sig_check() {
+	if ! command -v usign >/dev/null 2>&1; then
+		[ -r "$SIG_KEY" ] && _warn "manifest signature not checked: usign is not installed"
+		return 0
+	fi
+	_sk="$SIG_KEY"; [ -r "$_sk" ] || { _sk="$TMP/usign.pub"; printf '%s\n' "$OPKG_KEY" > "$_sk"; }
+	if _get SHA256SUMS.sig "$TMP/SHA256SUMS.sig" && usign -V -q -m "$TMP/SHA256SUMS" -p "$_sk" -x "$TMP/SHA256SUMS.sig" >/dev/null 2>&1; then
+		[ "$_sk" = "$SIG_KEY" ] && return 0
+		mkdir -p "${SIG_KEY%/*}" && cp "$_sk" "$SIG_KEY" && _ok "manifest signature verified, key kept for later updates"
+		return 0
+	fi
+	[ "$_sk" = "$SIG_KEY" ] || return 0
+	die "the manifest on '$REF' has no good signature (${GET_ERR:-does not verify against $SIG_KEY}) - nothing changed. A merge is probably being signed: try again in a few minutes"
+}
+
 # $1 level (INFO / "ERR "), $2 text: the shaper's log line format.
 _log() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] update: $2" 2>/dev/null >> "$LOG"
@@ -425,6 +446,8 @@ main() {
 	if [ -z "$_want" ] || [ "$_want" != "$(sha256sum "$TMP/QoS-Ex-install.sh" | cut -d' ' -f1)" ]; then
 		die "QoS-Ex-install.sh does not match the release manifest - an update is probably being published. Nothing changed; try again in a few minutes"
 	fi
+
+	_sig_check
 
 	# Run as a file, this is the installer of the last update: hand over to
 	# the one just fetched, once (QOS_EX_REEXEC), the token in the environment.

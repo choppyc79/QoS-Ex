@@ -7,6 +7,10 @@ is bumped.
 
 Current: **LuCI app 1.5.5.40 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
+## Update signing
+
+- Added: `SHA256SUMS.sig` is made on dev by the `sign` workflow after each merge. The installer checks it when the router has `/etc/qos-ex/usign.pub`, and installs that key only from a branch whose manifest verifies (needs `usign` on the router). Lint holds a pull request into main until the signature verifies.
+
 ## Shaper 3.3.2.13
 
 - Changed: a brand-new install starts like Reset to defaults: WAN, speeds, queue, nft mode, link layer, overhead and Ping Filter lite are blank until Auto Setup applies (or Manual setup takes the defaults). Existing configs are untouched.
