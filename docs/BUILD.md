@@ -98,16 +98,33 @@ The LuCI app's source is one file per view under `luci/`; see
 same GitHub branch as the files. A signature (`SHA256SUMS.sig`, made with the
 feed's usign key) lets a router tell the real manifest from a swapped one.
 
-- Release: `sh tools/mkluci.sh && sh tools/mkmanifest.sh`, then
-  `sh tools/signmanifest.sh sign <secret key file>`, and commit
-  `SHA256SUMS.sig` with `SHA256SUMS`. Any later change to `SHA256SUMS` needs
-  signing again, or routers that check will refuse the update.
-- Router: it checks only when `/etc/qos-ex/usign.pub` exists (the contents of
-  `keys/qos-ex-usign.pub`) and `usign` is installed. Without the key file
-  nothing changes. With it, an update whose manifest has no signature, or a
-  wrong one, stops before anything is installed.
-- Nothing installs the key file yet. Put it on a router by hand only when
-  every manifest on its branch is signed.
+- Signing is automatic: the `sign` workflow runs on every push to dev, and if
+  `SHA256SUMS.sig` does not verify the manifest it signs it with the secret
+  `USIGN_KEY` (the feed's usign key) and commits the signature to dev as
+  `github-actions[bot]`. Do not sign by hand; to do it locally anyway,
+  `sh tools/signmanifest.sh sign <secret key file>`. The secret key never goes
+  in the repo.
+- main is protected, so the signature reaches it with the dev -> main merge;
+  lint refuses that pull request until `SHA256SUMS.sig` verifies, so wait for
+  the `sign` run after the last merge to dev. A change made only on main needs
+  signing by hand.
+- Router: it checks only when `/etc/qos-ex/usign.pub` exists and `usign` is
+  installed. Update now and the installer both then need a signature that
+  verifies, or nothing is installed. After a merge to dev the signature lands
+  a few minutes later; an update in that gap stops and works on a retry.
+- The installer puts the key on a router only when the manifest of its branch
+  verifies with the feed key it carries, and `usign` is installed (opkg
+  routers have it; apk routers may not). A branch that is not signed never
+  gets the key onto a router, so nothing can lock one out. A router on a
+  signed branch that is switched to an unsigned one stops updating until
+  `/etc/qos-ex/usign.pub` is deleted.
+- This protects against a changed manifest or script on the way from GitHub
+  and against files swapped without the key. It does not protect against
+  anyone who can push to dev, or who can read the `USIGN_KEY` secret: the
+  `sign` workflow signs whatever dev holds. Only a key kept off GitHub, with
+  signing done by hand, would, and it is also the feed's key.
+- Changing the key means a new installer on every router first: routers that
+  hold the old key refuse a manifest signed with another.
 
 ## Tested with
 
