@@ -59,8 +59,8 @@ return view.extend({
 		// One log card: title with a line-count picker, the text, and the
 		// scroll position kept across refreshes unless it sat at the bottom.
 		function logCard(src, title, sub) {
-			var pre = E('pre', { 'class': 'qos-ex-pre', 'id': 'qos-ex-log-' + src,
-				'style': 'max-height:420px;overflow:auto;margin:0' }, '');
+			var pre = E('pre', { 'class': 'qos-ex-pre pro-logpre', 'id': 'qos-ex-log-' + src,
+				'style': 'overflow:auto;margin:0' }, '');
 			view.el['qos-ex-log-' + src] = pre;
 			var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto',
 				'change': function(ev) {

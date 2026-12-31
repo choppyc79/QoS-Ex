@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.41 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+Current: **LuCI app 1.5.5.42 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+
+## LuCI app 1.5.5.42
+
+- Changed: on the Logs page the three logs are shorter, sized to share one screen (each still scrolls inside its card).
 
 ## LuCI app 1.5.5.41
 
