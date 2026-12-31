@@ -11,7 +11,7 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.37"
+VERSION="1.5.5.38"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
