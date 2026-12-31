@@ -2285,6 +2285,9 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .qx-st-l { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, currentColor 72%, transparent); }
 .qx-st-v { margin-top: 4px; font: 700 17px/1.25 var(--qx-mono, ui-monospace, Consolas, monospace); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .qx-st-sub { font-size: 13px; color: color-mix(in srgb, currentColor 72%, transparent); }
+/* Pro Logs: the three logs share one screen; each scrolls inside its card. */
+.pro-console pre.pro-logpre { height: 200px; max-height: 200px; }
+@media (min-width: 900px) { .pro-console pre.pro-logpre { height: calc((100vh - 540px) / 3); min-height: 90px; max-height: none; } .pro-console .qos-ex-card { margin-bottom: 8px; } }
 /* Pro Status: tiles first, soft health chips, calmer label/value cards. */
 .qx-st-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr); gap: 12px; margin: 0 0 14px; }
 .qx-st-tiles .qos-ex-tile { min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
