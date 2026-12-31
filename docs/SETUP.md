@@ -516,6 +516,7 @@ The Ping Filter's `pingfilter` section is in
 |---|---|---|
 | `game_pct` | `15` | Gaming class rate, % of each direction (5–50) |
 | `game_floor` | `400` | kbit added to that rate (0–10000) |
+| `game_max` | `50` | Mbit ceiling on the Gaming class rate (0–100000; 0 = none). Only a shaped rate over about 330 Mbit reaches it. On HTB it is a hard limit |
 | `game_burst` | `10` | HFSC: short burst allowance, as a multiple of the gaming rate (1–20) |
 | `voice_rt` | `yes` | HFSC only: Voice also gets a small real-time rate (5%, at least 200 kbit), with a short burst at twice that |
 | `game_qdisc` | `sfq` | Queue inside the Gaming class: `pfifo`, `bfifo`, `sfq` or `fq_codel`. With sfq each flow gets its turn, so a second stream from a gaming device cannot crowd out the game |
@@ -532,7 +533,7 @@ pfifo or bfifo gaming queue is sized from the gaming rate; `def_fq_*` /
 
 **Gaming class (HFSC and HTB).** Gaming (1:10) is inside the shaped rate, as
 in SimpleHFSCgamerscript: `game_pct` % of the rate plus `game_floor`, never
-more than 85% of it. HFSC gives it a real-time curve, which is served first;
+more than 85% of it or `game_max`. HFSC gives it a real-time curve, which is served first;
 HTB gives it rate = ceil at the highest priority, and the other five classes
 share what is left; Voice (1:11) may borrow up to a quarter of the shaped rate,
 the others up to all of it. With the Adaptive rules a gaming flow keeps EF while it
