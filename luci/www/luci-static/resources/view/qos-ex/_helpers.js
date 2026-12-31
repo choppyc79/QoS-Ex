@@ -1620,7 +1620,7 @@ return baseclass.extend({
 	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
 		'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ],
 	MOD_SIZE: { now: 2, ctl: 2, traffic: 2, flows: 2, queue: 2, radar: 3, servers: 3 },
-	MOD_DEFAULT: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'queue' ],
+	MOD_DEFAULT: [ 'now', 'ctl', 'radar', 'flows', 'pfact', 'queue' ],
 	MOD_MIN: 3, MOD_MAX: 8, MOD_BUDGET: 12,
 	canAdd: function(l, m) { return l.length < this.MOD_MAX && this.modWeight(l) + this.modPoints(m) <= this.MOD_BUDGET; },
 	modPoints: function(m) { return this.MOD_SIZE[m] || 1; },
@@ -1645,6 +1645,7 @@ return baseclass.extend({
 		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ].filter(on);
 		var mw = minis.length >= 3 ? 4 : minis.length === 2 ? 6 : 12;
 		var side = [ 'flows', 'servers' ].filter(on), bl = on('bloat');
+		if (rad && on('pfact')) { side.push('pfact'); minis = minis.filter(function(m) { return m !== 'pfact'; }); }
 		if (on('now')) out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
 		if (bl) out.push({ m: 'bloat', w: 3, r: 1, mh: 0 });
 		if (on('ctl')) out.push({ m: 'ctl', w: 4, r: 1, mh: 0 });
@@ -1682,8 +1683,8 @@ return baseclass.extend({
 		this.qxColour();
 	},
 	// The theme (System > Theme; stored as settings.colour): settings.colour,
-	// as data-qx-colour on <html>: original = QoS-Ex colours (the default, sets
-	// none), luci = the LuCI theme's own colours.
+	// as data-qx-colour on <html>: original = QoS-Ex colours (sets none), luci = the
+	// LuCI theme's own colours, and the default while none is saved.
 	// Read from the config, else the last one seen in this browser.
 	COLOURS: [ 'original', 'luci' ],
 	colourName: function(pick) {
@@ -1693,7 +1694,7 @@ return baseclass.extend({
 			if (s && typeof s === 'object') c = s.colour;
 			else { try { c = window.localStorage.getItem('qosex:colour'); } catch (e) { c = null; } }
 		}
-		return this.COLOURS.indexOf(c) < 0 ? this.COLOURS[0] : c;
+		return this.COLOURS.indexOf(c) < 0 ? 'luci' : c;
 	},
 	qxColour: function(name) {
 		var root = document.documentElement, c = this.colourName(name);
