@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.3.9.3**. For installing and first
+changes. It is written for LuCI app **1.5.5.39**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -15,9 +15,9 @@ setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 | [Auto Setup](#auto-setup) | | Set QoS-Ex up. Shown only until it is set up |
 | [Overview](#overview) | | See whether shaping and the Ping Filter are working, and turn them on or off |
 | [Ping Filter](#ping-filter) | Dashboard · Map · Servers · Settings | Watch and filter the game servers your devices connect to |
-| [Live](#live) | Stats · Flows | See what the shaper is doing right now |
+| [Live](#live) | Stats · Flows · Lag Monitor | See what the shaper is doing right now |
 | [Setup](#setup) | Line · Devices & Ports · Queue · Rules | Change how your line is shaped |
-| [System](#system) | Status · Logs · Maintenance · Theme | Check health, read logs, update, back up and reset, change the colours |
+| [System](#system) | Status · Logs · Maintenance · Theme | Check health, read logs, update, back up and reset, change the theme and the Overview cards |
 
 Changes take effect in one of two ways:
 
@@ -300,7 +300,9 @@ not part of QoS-Ex, so it is never applied with the other rows.
 ## Overview
 
 The page to keep open: whether everything is working, what you are playing,
-and a switch each for the shaper and the Ping Filter.
+and a switch each for the shaper and the Ping Filter. It is a set of cards
+that you choose and arrange yourself (see **Choosing and moving the cards**
+below).
 
 Some cards show only when they are needed:
 
@@ -317,54 +319,73 @@ Some cards show only when they are needed:
   Each item links to where it is fixed (**System → Status** or
   **Maintenance**).
 
-The other cards are always there:
+The other cards are the **modules** below. Which ones show, and where, is
+yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 
-- **Now playing** — the game server you are on: where it is, its ping
-  (by ping or handshake, or an estimate), its grade, whether the Ping
-  Filter allows it, and its ping, jitter, packet rate and grade on one line.
-  The graphs are on the Ping Filter Dashboard.
-  It links to the Map. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the
-  Ping Filter is off.
-- **Shaper** — the switch:
-  - **On** starts shaping now and at every boot. It also turns flow
-    offloading off, because offloaded traffic would skip the shaper.
-  - **Off** stops shaping, turns the Ping Filter off too, and puts flow
-    offloading back as it was.
+| Card | Size | Shows |
+|---|---|---|
+| **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
+| **Shaper** | mid | The shaper and Ping Filter switches (below), the queue type and rule set, how long the shaper has run, and the rates it shapes at. |
+| **Bufferbloat** | small | How much your ping rises when the line is busy, as a word grade with the idle ping. |
+| **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
+| **Radar** | large | A compact map of the game servers around your home, with the radius ring, and a sweep. The full map is on **Ping Filter → Map**. |
+| **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server. Opens **Flows**. |
+| **Best servers** | large | The lowest-ping servers the Ping Filter has seen. |
+| **Gaming queue** | mid | How the line is shared between Gaming, Voice, Normal and Bulk. |
+| **Lag Monitor** | small | The game queue now, its average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause. |
+| **Top devices** | small | Each busy device's download, upload and share, and how many are active. |
+| **Last speed test** | small | Download and upload with the share shaped, idle ping, bufferbloat and when it ran. |
+| **Health** | small | Every install check with its state, uptime, line and queue type. |
+| **Ping Filter** | small | The mode, the game, the server in play, servers allowed, blocked and held, and the lowest ping. |
+| **Ping Filter packets** | small | Game packets accepted and dropped, all servers together, and the share stopped ("would be stopped" while a mode is tried). |
+| **Updates** | small | Installed and latest version of each part. |
 
-  Under the switch: the queue type and rule set, how long the shaper has been
-  running, and the rates it shapes at. **Restart** stops and starts the
-  shaper. **Reload rules** reloads the rules, and restarts the shaper only if
-  a queue setting has changed. **Settings** opens Setup. With both rates at
-  0 it reads **Ping Filter only · both rates 0** and **nothing shaped**, and
-  **Shape the line…** opens Auto Setup again.
-- **Ping Filter** — the switch, the mode in words (`Ping ≤ 40 ms`,
-  `Distance ≤ 1000 km · Ping Catch ≤ 40 ms`, `Watch only`; `Trying: Ping ≤
-  60 ms` while a mode is tried), and what it is doing:
-  - **In match**: you are playing.
-  - **Matchmaking**: a gaming device is looking for a game (UDP to game
-    ports, never a download or a web page).
-  - **Watching**: on, with no game traffic.
-  - **Armed**: on, waiting for the shaper to run.
+**The shaper switch.**
 
-  It can be turned on once a gaming device is watched and your home is set.
-  Until then it says what is missing.
-- **Download** and **Upload** gauges — the rate now, against the rate
-  QoS-Ex shapes at.
-- **Gaming traffic** — the rate of the game itself over the last 5 minutes:
-  the EF-marked UDP from your gaming devices, for every queue type. With
-  **Wash DSCP Down** off, UDP that a device marks EF itself is counted too.
-- **Gaming flow** — each game connection now, with the Ping Filter's verdict
-  on its server. Opens **Flows**.
-- **Gaming queue** — how the Gaming class is coping, in each direction.
-  Under CAKE: the Voice tin's delay against its target, drops and ECN marks,
-  and flows. Under HFSC / HTB: class 1:10 and the queue inside it (packets
-  waiting against its limit, delay, drops, packets sent). Low delay and no
-  drops mean your game is not waiting behind other traffic.
-- **At a glance** — your gaming devices, each with a dot: green when the
-  router hears the device now, red when it has not lately. Also the Ping
-  Filter setup, and how many servers are allowed and blocked.
-- **Health & updates** — whether every health check passes, and whether an
-  update is available.
+- **On** starts shaping now and at every boot. It also turns flow
+  offloading off, because offloaded traffic would skip the shaper.
+- **Off** stops shaping, turns the Ping Filter off too, and puts flow
+  offloading back as it was.
+
+**Restart** stops and starts the shaper. **Reload rules** reloads the rules,
+and restarts the shaper only if a queue setting has changed. **Settings**
+opens Setup. With both rates at 0 it reads **Ping Filter only · both rates
+0** and **nothing shaped**, and **Shape the line…** opens Auto Setup again.
+
+**The Ping Filter switch** shows the mode in words (`Ping ≤ 40 ms`,
+`Distance ≤ 1000 km · Ping Catch ≤ 40 ms`, `Watch only`; `Trying: Ping ≤
+60 ms` while a mode is tried) and what it is doing:
+
+- **In match**: you are playing.
+- **Matchmaking**: a gaming device is looking for a game (UDP to game
+  ports, never a download or a web page).
+- **Watching**: on, with no game traffic.
+- **Armed**: on, waiting for the shaper to run.
+
+It can be turned on once a gaming device is watched and your home is set.
+Until then it says what is missing.
+
+**The gaming queue.** Under CAKE it shows the Voice tin's delay against its
+target, drops and ECN marks, and flows. Under HFSC / HTB it shows class 1:10
+and the queue inside it (packets waiting against its limit, delay, drops,
+packets sent). Low delay and no drops mean your game is not waiting behind
+other traffic. The gaming traffic figure is the rate of the game itself: the
+EF-marked UDP from your gaming devices, for every queue type. With **Wash
+DSCP Down** off, UDP that a device marks EF itself is counted too.
+
+### Choosing and moving the cards
+
+- **Which cards.** **System → Theme → Overview modules** has a switch for
+  each. At least 3 stay on, at most 8, and the points add up to at most 12,
+  so the page stays about one screen tall; switch one off to add another. A
+  router with no saved choice shows Ping and Shaper on top, Radar beside
+  Gaming flow over the Ping Filter card, then Traffic by class.
+- **Where they sit.** On a wide screen, click a card to select it. A grip at
+  its top then moves it, and a handle in its corner makes it wider, narrower
+  or taller. The page is a 12-column grid (a card is 3 to 12 wide). Letting
+  go saves the layout at once. Links and buttons in a card still work; click
+  elsewhere or press Esc to let go. On a phone the cards stack.
+- **Reset card layout** (on the Theme page) puts them back.
 
 ---
 
@@ -411,7 +432,8 @@ Under them, three tiles:
 - **Ping now** — the ping of the server you are playing on, against your
   limit (or the Ping Catch in Distance mode);
 - **Allowed** — the servers let in, out of all allowed or blocked, with how
-  many are blocked (or would be, while a mode is tried);
+  many are blocked (or would be, while a mode is tried), and how many
+  packets have been stopped (or would be);
 - **Servers seen** — the size of the server list over the last 10 minutes.
 
 **Mode cards.** Click one to switch mode. Each mode keeps its own number. The
@@ -516,7 +538,11 @@ under the map, and listed on Servers only.
 
 The radius ring is in the accent colour in distance mode. In ping mode it
 is dashed grey, for reference only. Click a pin for the server's grade,
-details and actions.
+details and actions. The popup shows each server as a card: its address,
+state and ping, then chips for its grade, jitter, live packets per second,
+packets stopped, distance and sessions, and **Always allow** / **Always
+block** buttons. It shows two servers at a time; a location with more
+scrolls.
 
 While the Ping Filter is on, the controls above the map are **New game**,
 **Re-check cache**, the **Mode**, and sliders for whichever of the **Ping
@@ -717,8 +743,9 @@ rules.
 - **Download rate (Mbps)** and **Upload rate (Mbps)** — your line speed as a
   speed test measures it. `0` leaves that direction unshaped; both `0` runs
   the Ping Filter only, with nothing shaped.
-- **Headroom** — how far under the line speed to shape: 100% (off), or 95%
-  down to 70%; 90% by default. Shaping a little under the line keeps the
+- **Headroom** — how far under the line speed to shape: a slider from 50% to
+  100% (100% is off), with a line under it showing the rate the shaper will
+  use against the line rate. Shaping a little under the line keeps the
   queue on the router, where QoS-Ex controls it, rather than in the modem or
   at your ISP. With HFSC or HTB keep it at 90% or lower: they undercount
   bursts of merged packets (GRO) by 3–5%.
@@ -733,14 +760,15 @@ rules.
 ### Devices & Ports
 
 - **Devices** — every device on your network that the router knows (name,
-  address and MAC; not the router itself, nor anything on the WAN side),
-  each set to one of:
-  - **Normal**;
+  address and MAC; not the router itself, nor anything on the WAN side), in
+  three lanes:
   - **Gaming**: the device's game traffic goes to the Gaming class;
+  - **Normal**;
   - **Low priority**: the device's traffic goes to Low.
 
-  Gaming and low-priority devices are listed first, and the filter box finds
-  a device by name, address or MAC. Devices are saved by MAC, so one choice
+  Drag a device from one lane to another, or use the menu on the device
+  (for the keyboard and touch screens). The filter box finds a device by
+  name, address or MAC. Devices are saved by MAC, so one choice
   covers every IPv4 and IPv6 address the device uses, through new DHCP
   leases too. A saved device that is offline shows as *not on the network
   now*.
@@ -977,22 +1005,19 @@ Server history is not in the file.
 
 ### Theme
 
-The look of the QoS-Ex pages. QoS-Ex has one look, Pro: a dark gaming look
-with a black base, square corners, upper-case labels, fixed-width numbers,
-LED-segment meters, and a banner that lights up while you are in a match. It
-is dark whichever theme LuCI uses. This page sets two things. Each pick is
-saved at once: no **Save & Apply**, and the shaper is not touched. The pages
-change without a reload, and the pick applies to every browser on the router.
+The look of the QoS-Ex pages and the Overview cards. Each pick is saved at
+once: no **Save & Apply**, and the shaper is not touched. The pages change
+without a reload, and the pick applies to every browser on the router.
 
-- **Colour** — the colour set of the look: **Original** (the default: the
-  QoS-Ex greys with a teal accent), **Navy**, **Ember** (charcoal and orange)
-  or **Violet**.
-- **Overview modules** — which cards the Overview shows, at least three. The
-  Radar counts as three and the rest as one each, and the picks stay within
-  eight, so the page stays about one screen tall.
-
-A router that still has the old `theme` setting from before the single look
-shows Pro in the Original colours: the old setting is ignored.
+- **Theme** — **LuCI** (the default: the QoS-Ex look in the LuCI theme's own
+  colours, light or dark as LuCI is) or **QoS-Ex** (dark greys with a teal
+  accent). Same layout and styling in both; only the colours differ. A third
+  place is held as "Coming soon". A router that had Navy, Ember or Violet
+  saved falls back to QoS-Ex.
+- **Overview modules** — which cards the Overview shows, at least 3 and at
+  most 8, by room: small cards are 1 point, mid 2, large 3, up to 12 in
+  all. See [Choosing and moving the cards](#choosing-and-moving-the-cards).
+- **Reset card layout** — puts the Overview cards back where they start.
 
 The look changes only the QoS-Ex pages. LuCI's menu, header and other pages
 keep the theme chosen in **System → System → Language and Style**.
