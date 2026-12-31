@@ -473,7 +473,7 @@ install_uci() {
 	fi
 	# Render, then move: a partial write (full /overlay) would parse as
 	# missing defaults rather than fail.
-	local _cfgtmp _w _m=""
+	local _cfgtmp
 	_cfgtmp=$(mktemp "/etc/config/.$UCI_CFG.XXXXXX" 2>/dev/null) || {
 		ui_bad "settings: could not create a temp file in /etc/config"; return 1; }
 	if emit_uci_config > "$_cfgtmp" 2>/dev/null; then
@@ -486,15 +486,11 @@ install_uci() {
 		ui_bad "settings: could not write /etc/config/$UCI_CFG"
 		return 1
 	fi
-	# A fresh config carries wan=eth0: point it at the default-route device
-	# when there is one. Only on a config this run created.
-	_w=$(_wan_live)
-	case "$_w" in
-		''|eth0|*[!A-Za-z0-9._-]*) ;;
-		*) uci -q set "$UCI_CFG.settings.wan=$_w" && uci -q commit "$UCI_CFG" \
-			&& _m=", WAN interface $_w (the default route)" ;;
-	esac
-	ui_ok "settings: /etc/config/$UCI_CFG created (defaults)$_m"
+	# As after Reset to defaults: the settings Auto Setup picks start blank
+	# (WAN, speeds, queue, ...), so its result is the setup, not a preset.
+	# Manual setup or a skip fills them (_as_fill).
+	autosetup_blank
+	ui_ok "settings: /etc/config/$UCI_CFG created (Auto Setup pending)"
 }
 
 ### procd init: the shaper setup is one-shot in start_service; procd
