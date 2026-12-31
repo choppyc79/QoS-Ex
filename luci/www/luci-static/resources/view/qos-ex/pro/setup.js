@@ -119,7 +119,7 @@ function buildShaper(view, scope, loaded) {
 	}
 
 	var oDn, oUp, oHr, oOh, oQd, oAck, oRatio, oRatioN,
-	    oPct, oFloor, oBurst, oGameQ, oPfMin, oPkt, oMaxDly, oBfMin, oDefQ;
+	    oPct, oFloor, oMax, oBurst, oGameQ, oPfMin, oPkt, oMaxDly, oBfMin, oDefQ;
 
 	// The queue type on the page, saved or not: what the stylesheet and
 	// the rate maths key on.
@@ -370,6 +370,11 @@ function buildShaper(view, scope, loaded) {
 		_('Added to the gaming rate (Adaptive may raise it).'));
 	oFloor.datatype = 'range(0,10000)'; oFloor.default = '400'; oFloor.placeholder = '400';
 	oFloor.rmempty = false;
+
+	oMax = s.taboption('gen', form.Value, 'game_max', _('Gaming rate ceiling (Mbit)'),
+		_('The gaming rate never exceeds this; 0 = no ceiling. HTB: a hard limit.'));
+	oMax.datatype = 'range(0,100000)'; oMax.default = '50'; oMax.placeholder = '50';
+	oMax.rmempty = false;
 
 	oBurst = s.taboption('gen', form.Value, 'game_burst', _('RT burst (× rate)'),
 		_('HFSC: a short burst of this × the gaming rate.'));

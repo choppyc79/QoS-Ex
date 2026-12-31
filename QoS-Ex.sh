@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.13"
+VERSION="3.3.2.14"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -519,6 +519,7 @@ load_config() {
 	config_get GAME_PCT         hfsc game_pct      "15"
 	config_get GAME_BURST       hfsc game_burst    "10"
 	config_get GAME_FLOOR       hfsc game_floor    "400"
+	config_get GAME_MAX         hfsc game_max      "50"
 	config_get VOICE_RT         hfsc voice_rt      "yes"
 
 	# Leaf (1:11..1:15) tuning: def_* are read in Manual mode only; Auto
@@ -633,7 +634,7 @@ load_config() {
 	_dec UPLOAD_KBPS DOWNLOAD_KBPS OVERHEAD MPU BW_HEADROOM BW_MAX_RATIO MSS_CLAMP MSS_GATE \
 		HFSC_PFMIN HFSC_PKTSZ HFSC_MAXDLY HFSC_BF_MIN HFSC_SFQ_PERTURB HFSC_SFQ_QUANTUM \
 		HFSC_FQ_LIMIT HFSC_FQ_FLOWS HFSC_FQ_QUANTUM HFSC_FQ_TARGET HFSC_FQ_INTERVAL \
-		GAME_PCT GAME_BURST GAME_FLOOR \
+		GAME_PCT GAME_BURST GAME_FLOOR GAME_MAX \
 		DEF_FQ_LIMIT DEF_FQ_FLOWS DEF_FQ_QUANTUM DEF_FQ_TARGET DEF_FQ_INTERVAL DEF_FQ_MEMORY_MB \
 		DEF_SFQ_LIMIT DEF_SFQ_DEPTH DEF_SFQ_DIVISOR DEF_SFQ_FLOWS DEF_SFQ_QUANTUM DEF_SFQ_PERTURB \
 		UDP_FAST_PPS UDP_FAST_BURST UDP_SMALL_AVGPKT UDP_CALL_AVGPKT UDP_CALL_KBPS SLOW_FLOW_PPS HEAVY_FLOW_PPS BULK_TIMEOUT \
@@ -664,6 +665,7 @@ load_config() {
 	_isnum "${GAME_PCT:-}"   && [ "$GAME_PCT" -ge 5 ]   && [ "$GAME_PCT" -le 50 ]   || { msg "game_pct '$GAME_PCT' out of range 5-50 - using 15"; GAME_PCT=15; }
 	_isnum "${GAME_BURST:-}" && [ "$GAME_BURST" -ge 1 ] && [ "$GAME_BURST" -le 20 ] || { msg "game_burst '$GAME_BURST' out of range 1-20 - using 10"; GAME_BURST=10; }
 	_isnum "${GAME_FLOOR:-}" && [ "$GAME_FLOOR" -le 10000 ] || { msg "game_floor '$GAME_FLOOR' out of range 0-10000 - using 400"; GAME_FLOOR=400; }
+	_isnum "${GAME_MAX:-}"   && [ "$GAME_MAX" -le 100000 ] || { msg "game_max '$GAME_MAX' out of range 0-100000 - using 50"; GAME_MAX=50; }
 
 	# Switches and enums: OpenWrt booleans and any case are accepted, then
 	# each switch must be yes or no, else it gets its default (with a note).
@@ -836,7 +838,9 @@ _auto_bw_ratio() {
 }
 
 # Gaming class (1:10) rate inside 1:1, as SimpleHFSCgamerscript: game_pct %
-# of RATE + game_floor kbit; sets _GG. Under the Adaptive EF guard a game
+# of RATE + game_floor kbit, held to game_max Mbit (0 = no ceiling: game
+# traffic does not grow with the line, and 1:10's rt is served ahead of the
+# rest); sets _GG. Under the Adaptive EF guard a game
 # flow keeps EF up to udp_fast_pps packets and udp_fast_pps x packet_size
 # bytes a second, so 1:10 is never below that rate (held to a fifth of the
 # rate). Never over 85% of the rate: the floor alone exceeds a link under
@@ -844,6 +848,7 @@ _auto_bw_ratio() {
 _game_rate() {
 	local gd=0
 	_GG=$(( $1 * ${GAME_PCT:-15} / 100 + ${GAME_FLOOR:-400} ))
+	[ "${GAME_MAX:-50}" -gt 0 ] && [ "$_GG" -gt $((${GAME_MAX:-50} * 1000)) ] && _GG=$((${GAME_MAX:-50} * 1000))
 	[ "$NFT_MODE" = adaptive ] &&
 		gd=$((${UDP_FAST_PPS:-450} * ${HFSC_PKTSZ:-576} * 8 / 1000))
 	[ "$gd" -gt $(($1 / 5)) ] && gd=$(($1 / 5))
@@ -3961,6 +3966,7 @@ status() {
 	echo "game_pct=$GAME_PCT"
 	echo "game_burst=$GAME_BURST"
 	echo "game_floor=$GAME_FLOOR"
+	echo "game_max=$GAME_MAX"
 	echo "voice_rt=$VOICE_RT"
 	echo "bulk_timeout=$BULK_TIMEOUT"
 	echo "first_500ms=$FIRST_500MS"

@@ -5,7 +5,15 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.43 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+Current: **LuCI app 1.5.5.44 · Ping Filter 2.2.0.10 · shaper 3.3.2.14**
+
+## LuCI app 1.5.5.44
+
+- Added: Setup > Gaming class has a "Gaming rate ceiling (Mbit)" field (`game_max`).
+
+## Shaper 3.3.2.14
+
+- Added: `game_max` (default 50 Mbit, 0 = off) caps the HFSC/HTB Gaming class rate. Shaped rates under about 330 Mbit are unchanged; on 1800 Mbit the class drops from about 243 Mbit to 50 Mbit and its burst from near the full line to 500 Mbit. On HTB it is a hard limit, so cloud gaming or big video calls marked as gaming are the traffic to watch.
 
 ## LuCI app 1.5.5.43
 
