@@ -5,7 +5,11 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.37 · Ping Filter 2.2.0.10 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.37 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+
+## Shaper 3.3.2.13
+
+- Changed: a brand-new install starts like Reset to defaults: WAN, speeds, queue, nft mode, link layer, overhead and Ping Filter lite are blank until Auto Setup applies (or Manual setup takes the defaults). Existing configs are untouched.
 
 ## Ping Filter 2.2.0.10
 
