@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.38 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
+Current: **LuCI app 1.5.5.39 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
 ## Shaper 3.3.2.13
 
@@ -14,6 +14,12 @@ Current: **LuCI app 1.5.5.38 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 ## Ping Filter 2.2.0.10
 
 - Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
+
+## LuCI app 1.5.5.39
+
+- Fixed: the saved GitHub token is no longer put on a `wget` command line (visible in `ps`). The token is sent with curl only; with no curl the update check says "the saved token is not sent: curl is not installed" and tries anonymously, which works for the public repo.
+- Fixed: a script install or update restarts rpcd when a reload does not bring the `qos-ex` object back, as the package install already did, instead of only asking for a restart.
+- Changed: the installer's view section heading names what it installs (it said "11 pages").
 
 ## LuCI app 1.5.5.38
 
