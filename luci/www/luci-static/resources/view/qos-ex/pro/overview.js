@@ -254,7 +254,6 @@ return view.extend({
 		view.boxes = {
 			alert: E('div'),
 			setup: E('div'),
-			head:  E('div', { 'class': 'pro-headline' }),
 			now:   E('div', { 'class': 'cbi-section qos-ex-card qx-now pro-now' }),
 			bloat: E('div', { 'class': 'cbi-section qos-ex-card pro-bloat' }),
 			cls:   E('div', { 'class': 'cbi-section qos-ex-card pro-cls' }),
@@ -266,6 +265,7 @@ return view.extend({
 			speed:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
 			health:  E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
 			pfact:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			pfpk:    E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
 			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
 		var modsOn = h.proModules();
@@ -425,7 +425,7 @@ return view.extend({
 		view.lay = h.proLayout(mods);
 		view.grid = E('div', { 'class': 'pro-grid' });
 		view.layPaint(view.lay);
-		return E([], [ head, b.head, b.alert, b.setup, view.layWrap() ]);
+		return E([], [ head, b.alert, b.setup, view.layWrap() ]);
 	},
 
 	// ---- Layout: every card (Now playing, Bufferbloat, Shaper, Traffic tiles and the picked
@@ -773,14 +773,6 @@ return view.extend({
 		view.liveIp = lv ? lv.ip : null;
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
 		b.now.classList.toggle('playing', !!lv);
-		// The one-line answer: where the game is, in plain words.
-		var hl = lv && lv.ping > 0 ? _('Your game is %d ms away').format(lv.ping)
-			: !pfOn ? _('Ping Filter is off') : act === 'matchmaking' ? _('Finding a match\u2026') : _('Ready for your next match');
-		var hs = lv ? [ lv.city, lv.country ].filter(Boolean).join(', ') : view.idle ? _('Idle ping %d ms').format(Math.round(view.idle.idle)) : '';
-		b.head.classList.toggle('playing', !!lv);
-		fill(b.head, JSON.stringify([ hl, hs ]), function() {
-			return [ E('div', { 'class': 'pro-headline-t' }, hl), hs ? E('div', { 'class': 'qx-sub' }, hs) : '' ];
-		});
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
 			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, view.idle ? view.idle.idle : null ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
@@ -1113,6 +1105,22 @@ return view.extend({
 					line(_('Servers'), _('%d allowed \u00b7 %d blocked').format(cnt.allowed, cnt.blocked) + (held ? ' \u00b7 ' + _('%d held').format(held) : '')),
 					bestMs ? line(_('Lowest ping'), bestMs + ' ms') : '',
 					line(_('Devices watched'), String(nd)) ]);
+			});
+		}
+
+		// Ping Filter packets, all servers together: game UDP let through and
+		// stopped (while a mode is tried, "would be stopped") since the filter started.
+		if (view.modOn('pfpk')) {
+			var dk = j.drops || {}, tried = (j.trying | 0) === 1, udp = dk.udp | 0;
+			var stop = tried ? dk.would | 0 : (dk.blocked | 0) + (dk.held | 0), acc = tried ? udp : Math.max(0, udp - stop);
+			fill(b.pfpk, JSON.stringify([ pfOn, tried, acc, stop ]), function() {
+				var lk7 = h.go([ 'pingfilter', 'servers' ], _('Open'));
+				if (!pfOn) return mini(_('Ping Filter packets'), lk7, [ note(_('Off. Turn the Ping Filter on to count packets.')) ]);
+				var all = tried ? acc : acc + stop;
+				return mini(_('Ping Filter packets'), lk7, [ line(_('Accepted'), acc.toLocaleString()),
+					line(tried ? _('Would be stopped') : _('Dropped'), stop.toLocaleString()),
+					line(_('Share stopped'), all ? (Math.round(stop * 1000 / all) / 10) + '%' : '\u2014'),
+					note(_('Game UDP, all servers, since the filter started.')) ]);
 			});
 		}
 

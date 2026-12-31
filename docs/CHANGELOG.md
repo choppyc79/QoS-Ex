@@ -5,7 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.36 · Ping Filter 2.2.0.9 · shaper 3.3.2.12**
+Current: **LuCI app 1.5.5.37 · Ping Filter 2.2.0.10 · shaper 3.3.2.12**
+
+## Ping Filter 2.2.0.10
+
+- Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
+
+## LuCI app 1.5.5.37
+
+- Removed: the Overview headline ("Your game is N ms away", "Ready for your next match" and the others above Ping).
+- Added: Overview module "Ping Filter packets" (System > Theme, 1 point): game packets accepted and dropped, all servers together, and the share stopped. While a mode is tried it shows "would be stopped".
 
 ## LuCI app 1.5.5.36
 

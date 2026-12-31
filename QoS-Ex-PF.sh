@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.9"
+VERSION="2.2.0.10"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -2211,13 +2211,13 @@ pf_block_dump()  { _pf_set_dump "$PF_SET_NAME"; }
 pf_block_dump6() { _pf_set_dump "$PF_SET_NAME6"; }
 
 # Packets dropped (or, while a mode is tried, passed but counted as would-be
-# drops) since the table was built: "blocked held would", from its named
+# drops) since the table was built: "blocked held would udp", from its named
 # counters; 0 0 0 when the table is not there.
 pf_drop_totals() {
 	nft list counters table $PF_FW_TABLE 2>/dev/null | awk '
 		$1 == "counter" { c = $2 }
 		$1 == "packets" { P[c] = $2 }
-		END { print P["pf_blocked"] + 0, P["pf_held"] + 0, P["pf_would"] + 0 }'
+		END { print P["pf_blocked"] + 0, P["pf_held"] + 0, P["pf_would"] + 0, P["pf_udp"] + 0 }'
 }
 # "ip<TAB>packets" for every server the filter has dropped (or would drop)
 # packets of, from the counting sets.
@@ -6687,7 +6687,7 @@ pf_servers_json() {
 	local canon_tmp="$PF_RUN_DIR/.canon.$$" drop_tot
 	mkdir -p "$PF_RUN_DIR" 2>/dev/null
 	set -f; set -- $(pf_drop_totals); set +f
-	drop_tot="\"blocked\":${1:-0},\"held\":${2:-0},\"would\":${3:-0}"
+	drop_tot="\"blocked\":${1:-0},\"held\":${2:-0},\"would\":${3:-0},\"udp\":${4:-0}"
 	pf_drop_pairs > "$PF_RUN_DIR/.drops.$$" 2>/dev/null
 	{
 		local ip
