@@ -339,7 +339,7 @@ install_css() {
 }
 
 ################################################################################
-### Views (shared helpers + 11 pages)                                        ###
+### Views (shared helpers, Lag Monitor, router/ and pro/ pages)              ###
 ################################################################################
 # Every .js under the tarball's view/qos-ex/, written under the same name.
 # __CACHEBUST__ (the qos-ex.css link in _helpers.js) and __VERSION__ are

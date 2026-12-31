@@ -19,6 +19,7 @@ Current: **LuCI app 1.5.5.39 · Ping Filter 2.2.0.10 · shaper 3.3.2.13**
 
 - Fixed: the saved GitHub token is no longer put on a `wget` command line (visible in `ps`). The token is sent with curl only; with no curl the update check says "the saved token is not sent: curl is not installed" and tries anonymously, which works for the public repo.
 - Fixed: a script install or update restarts rpcd when a reload does not bring the `qos-ex` object back, as the package install already did, instead of only asking for a restart.
+- Changed: the installer's view section heading names what it installs (it said "11 pages").
 
 ## LuCI app 1.5.5.38
 
