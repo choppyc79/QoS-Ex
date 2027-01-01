@@ -5,12 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.46 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
+Current: **LuCI app 1.5.5.47 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
 
 ## Installer
 
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.47
+
+- Fixed: an open list was cut off at the bottom edge of its card, which hid some of the choices: **Watched devices** and **Only these countries** on Ping Filter → Settings and, under the Footstrap theme, **Download shaped on**, **Diffserv mode** and **ACK filter** on Setup.
 
 ## LuCI app 1.5.5.46
 
