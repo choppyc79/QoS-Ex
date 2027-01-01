@@ -142,15 +142,18 @@ _get() {
 # in its own session (setsid): an SSH session that closes mid-install sends
 # SIGHUP to its process group, which would stop apk / opkg half way. A
 # download the feed no longer has (a deploy between the list and the file:
-# each feed keeps one build) gets one retry after the list is read again.
+# each feed keeps one build) or that was cut off gets two retries, each
+# after the list is read again.
 _ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
 _pm_try() {
-	$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
-	if [ "$_rc" != 0 ] && grep -qi '[^r0-9-]404[^0-9]\|failed to download\|network error\|unable to fetch\|wget returned 8' "$TMP/.pm"; then
-		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+	_pt=1
+	while :; do
 		$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
-	fi
-	return "$_rc"
+		[ "$_rc" != 0 ] && [ "$_pt" -lt 3 ] &&
+			grep -qi '[^r0-9-]404[^0-9]\|failed to download\|network error\|unable to fetch\|connection aborted\|wget: exited with error [48]\|wget returned [48]' "$TMP/.pm" || return "$_rc"
+		_pt=$((_pt + 1))
+		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+	done
 }
 _pm_tail() { grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2; }
 _pm_run() {
