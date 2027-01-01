@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.39**. For installing and first
+changes. It is written for LuCI app **1.5.5.45**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -150,7 +150,10 @@ Cortex-A55 + Cortex-A76, …), else its model.
 The speed test downloads and uploads from Cloudflare's speed servers for
 about 30 seconds (up to 1500 MB each way); when Cloudflare refuses, cannot be
 reached or sends almost nothing, that part runs again from the nearest LibreSpeed server,
-named in step ③. Shaping and the Ping Filter are paused while it runs. With two internet lines it goes out through the WAN
+named in step ③. When the `speedtest-go` and `jsonfilter` packages
+are installed (on by default; see [SETUP.md](SETUP.md#autosetup--auto-setup)),
+the main download and upload readings come from speedtest-go instead, and
+the built-in test runs when it gives no usable reading. Shaping and the Ping Filter are paused while it runs. With two internet lines it goes out through the WAN
 set in **Setup** (the line QoS-Ex shapes), even when the router's own
 traffic normally takes the other line. It then shows each speed against
 the WAN port's, and what held it back:
@@ -331,7 +334,7 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 | **Radar** | large | A compact map of the game servers around your home, with the radius ring, and a sweep. The full map is on **Ping Filter → Map**. |
 | **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server. Opens **Flows**. |
 | **Best servers** | large | The lowest-ping servers the Ping Filter has seen. |
-| **Gaming queue** | mid | How the line is shared between Gaming, Voice, Normal and Bulk. |
+| **Gaming queue** (titled **Traffic by class**) | mid | Each class's rate, download and upload, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
 | **Lag Monitor** | small | The game queue now, its average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause. |
 | **Top devices** | small | Each busy device's download, upload and share, and how many are active. |
 | **Last speed test** | small | Download and upload with the share shaped, idle ping, bufferbloat and when it ran. |
@@ -365,11 +368,12 @@ opens Setup. With both rates at 0 it reads **Ping Filter only · both rates
 It can be turned on once a gaming device is watched and your home is set.
 Until then it says what is missing.
 
-**The gaming queue.** Under CAKE it shows the Voice tin's delay against its
-target, drops and ECN marks, and flows. Under HFSC / HTB it shows class 1:10
-and the queue inside it (packets waiting against its limit, delay, drops,
-packets sent). Low delay and no drops mean your game is not waiting behind
-other traffic. The gaming traffic figure is the rate of the game itself: the
+**The gaming queue.** The card lists each class (each tin under CAKE) with
+its download and upload rate, and a line under them with the Gaming wait
+each way and the drops or marks in the last 5 minutes. The wait is the Voice
+tin's delay under CAKE, and an estimate from class 1:10's backlog under
+HFSC / HTB. Low wait and no drops mean your game is not waiting behind other
+traffic. The gaming traffic figure is the rate of the game itself: the
 EF-marked UDP from your gaming devices, for every queue type. With **Wash
 DSCP Down** off, UDP that a device marks EF itself is counted too.
 
@@ -541,14 +545,15 @@ is dashed grey, for reference only. Click a pin for the server's grade,
 details and actions. The popup shows each server as a card: its address,
 state and ping, then chips for its grade, jitter, live packets per second,
 packets stopped, distance and sessions, and **Always allow** / **Always
-block** buttons. It shows two servers at a time; a location with more
-scrolls.
+block** buttons (press the lit one again to unpin: that forgets the
+server, so it is judged again from scratch). It shows two servers at a time;
+a location with more scrolls.
 
 While the Ping Filter is on, the controls above the map are **New game**,
 **Re-check cache**, the **Mode**, and sliders for whichever of the **Ping
 limit**, **Radius** and **Ping Catch** the mode uses. Like the mode cards,
-they apply at once. The legend under the map shows or hides each kind of
-pin.
+they apply at once. **Map size** (S, M, L) sets how big the map is. The
+legend under the map shows or hides each kind of pin.
 
 To set your home, right-click the map; right-click the home pin to remove
 it. While the Ping Filter is off you can also zoom in until your home is
@@ -579,7 +584,8 @@ On each row:
   **catch**: one Ping Catch let in on its own ping. **would block**: one
   the mode being tried would block (nothing is blocked while trying).
 - **Allow** or **Block** pins the server either way. Press the lit one again
-  to unpin it, so it is judged by ping or distance again.
+  to unpin it. That forgets the server (its ping and play history too), so
+  it is judged by ping or distance again from scratch.
 - **×** forgets the server: everything except its location.
 - A click opens its detail, as on the Dashboard.
 
@@ -615,7 +621,8 @@ server you are playing on: a block waits until that game is over.
     - **Lite (small routers)**.
   - **Network**:
     - **Ignore UDP ports**: ports that are never game servers and that a
-      block never stops. Add your voice chat's, for example Discord
+      block never stops. The default, `3478-3481`, is mainly Xbox and PS5
+      party chat. Add your voice chat's too, for example Discord
       `50000-65535`.
     - **Look up locations**.
   - **Memory** — how many servers are kept, for how long, and how often the
@@ -696,15 +703,20 @@ Bulk class (what a big download feels). The Gaming queue is read from the
 router, so it has no round-trip time: it shows waiting inside your router,
 not delay out on the internet.
 
-- **Tiles**: Game queue, Browsing ping, Downloads ping, Gateway, and the server you are
-  playing on (from the Ping Filter, during a match). The busiest device of a
-  spike can be on any LAN-side network (a guest network too).
+- **Tiles**: Game queue, Browsing ping, Downloads ping, Gateway, **Router
+  CPU** (the busiest core's softirq share, the newest reading, or a dash
+  when there is none) and the server you are playing on (from the Ping
+  Filter, during a match). The busiest device of a spike can be on any
+  LAN-side network (a guest network too).
 - **Last 5 minutes**: the pings and the Gaming queue, with the line a
-  spike has to cross.
+  spike has to cross, and a dotted **Router CPU** line on its own scale:
+  0 to 100% of the chart's height, whatever the ms scale is.
 - **Lag spikes**: when the wait in the Gaming queue stays 30 ms over its
   lowest of the last hour. Each one shows its cause and a fix:
-  - **Router CPU**: the router could not keep up. **Run Auto Setup** picks a
-    lighter queue.
+  - **Router CPU**: the router could not keep up. The Cause column adds the
+    busiest core's softirq share, for example **Router CPU (88% softirq)**
+    (spikes logged before the figure was recorded show the cause alone).
+    **Run Auto Setup** picks a lighter queue.
   - **QoS-Ex queue**: the rates are set higher than the line gives.
     **Lower the rates** on Setup → Line.
   - **Line full**: a download filled the line. **Make … Low priority** moves
@@ -823,6 +835,10 @@ rules.
 - **Gaming class — 1:10** (HFSC / HTB):
   - **Gaming rate (%)** of each direction (15%) plus the **Gaming rate
     floor** (400 kbit), never more than 85% of the line.
+  - **Gaming rate ceiling (Mbit)** (50; 0 = no ceiling): the Gaming rate
+    never exceeds it. On a fast line this matters: only shaped rates above
+    about 330 Mbit are cut. Under HTB it is a hard limit, so cloud gaming or
+    a big video call marked as gaming is what to watch.
   - **RT burst** (HFSC): how far the class may burst briefly over its rate.
   - Under **Advanced**: the **Gaming leaf qdisc** (sfq by default: each flow
     gets its turn, so a second stream from a gaming device, such as a screen
@@ -895,7 +911,9 @@ counters are on **Live → Stats**.
 
 The page to open when something is wrong. It shows:
 
-- the service state, the versions and the interfaces;
+- five tiles: **Uptime** (with the version), **Service** (running, Ping
+  Filter only or stopped), **Shaper** (the queue type), **Shaped** (the rates
+  in force) and **Path** (the WAN device, and the download device under it);
 - **Health**, one check for each part of the setup, in the order a fault
   spreads: root queue → download queue → mirror device → DSCP restore →
   ruleset → service → interface hook. A fault in one part breaks the parts
@@ -913,7 +931,8 @@ text is `qos-ex.sh status` over SSH.
 
 ### Logs
 
-The shaper log, the Ping Filter log and the last update's log, each with a
+The shaper log, the Ping Filter log and the last update's log, sized to
+share one screen (each scrolls inside its card), each with a
 **Last 50 / 200 / 1000 lines** choice, plus any rule set load error. Errors
 are red and warnings amber. **Refresh**, at the right of System's tab row,
 reads them again. **Clear logs**, beside it, empties them and removes the
@@ -938,13 +957,20 @@ minutes after each change.
   - an update of the web app logs you out, and you log in again to load the
     new app.
 
+  When the router has the public key `/etc/qos-ex/usign.pub`, Update now
+  also checks the manifest's signature (`SHA256SUMS.sig`, with `usign`)
+  before trusting the installer: a missing or wrong signature stops the
+  update, with the reason in the update log. A router without that file
+  behaves as before.
+
   A router still on the QoS-Ex 1.x script install is moved to the package
   by its next update, with its settings.
 
   The update's output is on **System → Logs** (Update log). A failed check
   or update is written there with its reason, and the card links to it. Only
   one update runs at a time: a page opened during an update, from LuCI or
-  over SSH, shows it running.
+  over SSH, shows it running. While one runs, **Check now**, the branch
+  list and **Uninstall QoS-Ex** are greyed.
 - **Changelog →** opens the changelog on GitHub, for the branch updates
   come from.
 - **Advanced → Update branch** — `main` (releases, the default) or `dev`

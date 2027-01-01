@@ -29,7 +29,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			h.rpcSafe(h.callState()),
-			h.rpcSafe(h.callPfStatus(), {}),
+			h.rpcSafe(h.callPfStatus(1), {}),
 			uci.load('qos-ex').catch(function() { return null; })
 		]);
 	},
@@ -317,7 +317,7 @@ return view.extend({
 			btnChk.disabled = true;
 			return h.rpcSafe(force ? h.callUpdateCheckNow() : h.callUpdateCheck(), {}).then(function(r) {
 				upd = r._err ? { error: r._err } : r;
-				if (!force && !r._err) { cbAuto.checked = !r.off; cbAuto.disabled = false; }
+				if (!r._err) { if (!force) cbAuto.checked = !r.off; cbAuto.disabled = false; }
 				if (!r._err && !updating) selBr.disabled = false;
 				paintUpd();
 			}).finally(function() { btnChk.disabled = updating; });
@@ -389,6 +389,7 @@ return view.extend({
 		function busy() {
 			updating = true;
 			btnUpd.disabled = btnChk.disabled = selBr.disabled = true;
+			if (btnUninst) btnUninst.disabled = true;
 			btnUpd.classList.add('spinning');
 			updFail.style.display = 'none';
 		}
@@ -427,6 +428,7 @@ return view.extend({
 				updProg.style.display = 'none';
 				failed(_('The update did not start: %s.').format(msg) + ' ' + _('More on'));
 				btnChk.disabled = selBr.disabled = false;
+				if (btnUninst) btnUninst.disabled = false;
 				paintUpd();
 			});
 		}

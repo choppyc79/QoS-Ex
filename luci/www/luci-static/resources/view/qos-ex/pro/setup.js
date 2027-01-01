@@ -235,6 +235,9 @@ function buildShaper(view, scope, loaded) {
 		    inp = node.querySelector('input'), out = E('output', { 'class': 'pro-hr-out' }),
 		    note = E('div', { 'class': 'pro-hr-note' });
 		function num() { var n = parseInt(inp.value, 10); return (n >= 50 && n <= 100) ? n : 90; }
+		// A stored value out of range (the backend shapes it at 90) is shown as 90,
+		// not left invalid in the hidden input, where it would block Save unseen.
+		if (inp.value !== '' && num() === 90 && parseInt(inp.value, 10) !== 90) inp.value = '90';
 		function show() {
 			var n = num(), r = rates(), f = function(k) { return (k / 1000).toFixed(k >= 100000 ? 0 : 1); };
 			sl.value = n; out.textContent = n === 100 ? _('100% (off)') : n + '%';
@@ -641,6 +644,7 @@ function buildShaper(view, scope, loaded) {
 	o.default = '3000';
 	o.placeholder = '3000';
 	o.rmempty = false;
+	o.retain = true;   // the gate stays saved while the clamp is Off
 
 	return [ mLine, mQueue ];
 }
@@ -869,6 +873,7 @@ function buildRules(view, scope, loaded) {
 			if (!kind(v)) return h.setText(err, _('Expecting a MAC (aa:bb:cc:dd:ee:ff) or an IP address'));
 			if (addrMac[v]) v = addrMac[v];
 			if (!devs[v]) devs[v] = macRe.test(v) ? { name: '', ip: '', off: true } : { name: '', ip: '', addr: true };
+			if (devKeys.indexOf(v) < 0) devKeys.push(v);
 			if (none && none.parentNode) none.parentNode.removeChild(none);
 			if (!chipOf[v]) { chip(v); put(v, pick[v] || '', true); }
 			add.value = ''; q.value = ''; filter();

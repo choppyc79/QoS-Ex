@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.44"
+VERSION="1.5.5.45"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="6737fac5a228438c64d7c71dab8815de8c9020d63e1aca8c5c0add21a8234db5"
+LUCI_TAR_SHA="dee0c319765e6204aab372e593cde1c80586cade3bf387dedaf2fb04a16c2ec7"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -191,29 +191,11 @@ luci_tar_ok() {
 # Unpack the tarball to $SRC (in /tmp, removed at the end of install_all).
 # It is looked for beside this script, then in /root.
 luci_src() {
-	local here t r tried="" tar=""
+	local here t tar=""
 	here="$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 	for t in "$here/$LUCI_TAR" "/root/$LUCI_TAR"; do
 		luci_tar_ok "$t" && { tar="$t"; break; }
 	done
-	if [ -z "$tar" ]; then
-		# Not there, or not this release's: this script arrived without it
-		# (fetched by an install.sh from before 1.2.7.3, or copied by hand).
-		# QoS-Ex-install.sh -n downloads the whole set into /root and installs
-		# nothing (install.sh is its name before 1.2.7.4). Tried more than
-		# once: an old one fetches the current
-		# one first.
-		for t in "$here/QoS-Ex-install.sh" /root/QoS-Ex-install.sh "$here/install.sh" /root/install.sh; do
-			[ -f "$t" ] || continue
-			# Run from /root, $here and /root name the same file: once each.
-			r="$(readlink -f "$t" 2>/dev/null || echo "$t")"
-			case " $tried " in *" $r "*) continue ;; esac
-			tried="$tried $r"
-			printf '  %s..  %s not found - downloading the release files with %s -n%s\n' "$UI_D" "$LUCI_TAR" "$t" "$UI_0"
-			sh "$t" -n >/dev/null 2>&1 </dev/null
-			luci_tar_ok "/root/$LUCI_TAR" && { tar="/root/$LUCI_TAR"; break; }
-		done
-	fi
 	[ -n "$tar" ] || {
 		ui_warn "$LUCI_TAR (the app's files) is missing or is not this version's - run: sh /root/QoS-Ex-install.sh"
 		return 1
@@ -465,7 +447,9 @@ _vtok() { printf '%s_%s\n' "$(echo "$VERSION" | sed 's/[^0-9A-Za-z]/_/g')" "$SEL
 # build time, by the same writers install_all uses: the tokened views, menu,
 # ACL, shim, CSS, Status tile and Leaflet ($2 = a folder holding the pinned
 # leaflet.js / .css; downloaded and checked when they are not there). No
-# rpcd reload or logout: the package's own scripts do that on the router.
+# rpcd reload or logout: the package's own scripts reload rpcd on the router
+# (pkg_setup) but end no session; the views are tokened, so the next click
+# loads the new pages, and the menu refreshes at the next login.
 stage_all() {
 	local r="$1" _fail=0
 	case "$r" in /?*) ;; *) ui_warn "stage: give an absolute folder"; return 1 ;; esac
@@ -798,7 +782,7 @@ contents, so it only changes with a new release.
   $VIEW_DIR/pro/<page>_<token>.js    (QoS-Ex Pro pages)
 
 Pages (Network -> QoS-Ex):
-  Overview · Ping Filter · Live · Setup · System
+  Auto Setup (until it has been run) · Overview · Ping Filter · Live · Setup · System
   └─ Ping Filter: Dashboard · Map · Servers · Settings
   └─ Live: Stats · Flows · Lag Monitor
   └─ System: Status · Logs · Maintenance · Theme

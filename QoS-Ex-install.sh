@@ -341,6 +341,7 @@ _check_script() {
 # now.
 _end_sessions() {
 	if [ "${QOS_EX_KEEP_SESSIONS:-0}" = 1 ]; then : > /var/run/qos-ex-logout; return 0; fi
+	ubus -t 5 wait_for session >/dev/null 2>&1
 	ubus call session list 2>/dev/null |
 		sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]\{32\}\)".*/\1/p' |
 		while read -r _sid; do

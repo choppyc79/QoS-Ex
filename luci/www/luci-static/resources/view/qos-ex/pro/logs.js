@@ -126,7 +126,8 @@ return view.extend({
 	put: function(src, r) {
 		var pre = document.getElementById('qos-ex-log-' + src) || this.el['qos-ex-log-' + src];
 		if (!pre || !r || r._err) return;
-		var atEnd = !pre.scrollTop || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+		var atEnd = !pre._qxSeen || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+		pre._qxSeen = true;
 		(this.last = this.last || {})[src] = r;
 		var t = r.output || _('(log empty)');
 		var lv = this.lvl || 'all', isE = function(l) { return /\[ERR|\bERROR\b|\bFAILED\b/.test(l); }, isW = function(l) { return /\[WARN|\bwarn(ing)?\b/i.test(l); };

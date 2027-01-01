@@ -402,10 +402,11 @@ return view.extend({
 		// the WAN side (the WAN device from the speed test, else the shaper's).
 		h.lanHints(view.res.wan || h.parseState((loaded[1] && loaded[1].output) || '').state.wan || '')
 			.then(function(hints) { view.paintDevices(hints); });
-		view.refresh();
-		// A test running (the page was reloaded): follow it. A fresh result:
+		// A test running (the page was reloaded): follow it, and leave the
+		// suggestions to its end (follow() refreshes then). A fresh result:
 		// the steps open on it.
 		var ph = view.res.phase;
+		if (!(ph && ph !== 'done' && ph !== 'error')) view.refresh();
 		if (ph && ph !== 'done' && ph !== 'error') { view.open(); view.follow(); }
 		else if (fresh(view.res)) view.open();
 		view.paintLine();

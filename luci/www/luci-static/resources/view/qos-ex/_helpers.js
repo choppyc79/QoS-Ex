@@ -511,9 +511,9 @@ return baseclass.extend({
 	callHostHints: rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } }),
 	callNetDevices: rpc.declare({ object: 'luci-rpc', method: 'getNetworkDevices', expect: { '': {} } }),
 	callAction:    rpc.declare({ object: 'qos-ex', method: 'action',    params: [ 'verb' ] }),
-	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status'  })),
-	// peek = 1 (LuCI's Status tile): the answer without telling the daemon
-	// a page is watching.
+	// peek = 1 (LuCI's Status tile, Maintenance, Settings): the answer without
+	// telling the daemon a page is watching.
+	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status', params: [ 'peek' ] })),
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
 	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly' ] }),
@@ -773,12 +773,18 @@ return baseclass.extend({
 		var self = this;
 		self._uciBusy = (self._uciBusy || 0) + 1;
 		uci.unload('qos-ex');
-		return uci.load('qos-ex').catch(function() { return null; }).then(function(r) {
-			self._uciBusy--;
+		// A failed load is tried once more; if it fails again the config is
+		// not loaded, and uciBusy() stays true until a later reload works, so
+		// a paint does not draw the defaults in its place.
+		return uci.load('qos-ex').catch(function() { return uci.load('qos-ex'); }).then(function(r) {
+			self._uciBusy--; self._uciFail = false;
 			return r;
+		}, function() {
+			self._uciBusy--; self._uciFail = true;
+			return null;
 		});
 	},
-	uciBusy: function() { return (this._uciBusy || 0) > 0; },
+	uciBusy: function() { return (this._uciBusy || 0) > 0 || !!this._uciFail; },
 
 	// The Ping Filter mode settings from UCI, in the pf_servers reply's
 	// shape. Each mode keeps its own number there; the daemon ignores the
@@ -2336,7 +2342,7 @@ return baseclass.extend({
 			return E('div', { 'class': 'qx-try-box' }, [
 				E('div', {}, [ E('b', {}, _('Trying: nothing is blocked.')), ' ',
 					!j ? '' : would.length ? _('Would block %d servers.').format(would.length) : _('Would block no server so far.') ]),
-				use.length ? E('div', { 'class': 'qos-ex-warn-text' }, _('In use now: %s').format(names)) : '',
+				use.length ? E('div', { 'class': 'qos-ex-warn-text' }, [ _('In use now: %s').format(names) ]) : '',
 				E('div', { 'class': 'qx-try-btns' }, [
 					E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-action', 'disabled': busy ? '' : null,
 						'title': _('Blocks with this mode now, servers in use too'),
@@ -2573,7 +2579,7 @@ return baseclass.extend({
 		function pin(r, verb, label, title) {
 			var on = r.state === verb;
 			return E('button', { 'class': 'btn cbi-button pf-actbtn qx-pin' + (on ? ' sel' : ''), 'data-v': verb,
-				'title': on ? _('Unpin (grade it by ping or distance again)') : title,
+				'title': on ? _('Unpin: forgets the server, so it is judged by ping or distance again from scratch') : title,
 				'click': function(ev) {
 					ev.preventDefault();
 					var b = ev.currentTarget; b.disabled = true;

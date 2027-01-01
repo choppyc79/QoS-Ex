@@ -107,9 +107,11 @@ limit, radius or Ping Catch are tried too; picking **Watch only** ends the try.
 
 ### Always allow or block a server
 
-On **Servers**, press **Allow** or **Block** on its row (press it again to
-unpin), or use **Add a server** with an address or a range such as
-`1.2.3.0/24`. **×** forgets a server.
+On **Servers**, press **Allow** or **Block** on its row, or use **Add a
+server** with an address or a range such as `1.2.3.0/24`. **×** forgets a
+server. Pressing a lit **Allow** or **Block**
+again unpins it, and that forgets the server too: its ping and play history
+go and it is judged again from scratch.
 
 ### Only play on servers in some countries
 
@@ -120,7 +122,8 @@ unpin), or use **Add a server** with an address or a range such as
 **Settings → Advanced options → Network → Ignore UDP ports**: ports never
 treated as game servers, and a call on them does not count as a game. A
 blocked server still gets its traffic on them. The default `3478-3481`
-covers STUN and party chat. Add your voice chat's ports, e.g. Discord
+covers STUN and party chat; it is there mainly for party chat on Xbox and
+PlayStation 5. Add your voice chat's ports, e.g. Discord
 `50000-65535`, unless your game uses them.
 
 ### Switch to another game
@@ -138,6 +141,13 @@ location and server name goes; only the Always allow / block lists stay.
    are on, with its ping and grade.
 3. **Settings → Tools → Verify rules** checks the firewall rules are in
    place; **Show status** gives the full state.
+4. Once a server has had packets stopped, the Dashboard's **Allowed** tile
+   adds **N packets stopped** (**would be stopped** while a mode is tried),
+   a **Servers** row shows the packet count beside its state, and the
+   server's popup on the **Map** shows **Blocked** (**Would block**) with
+   the count. While your device is talking to a server, its popup also shows
+   the live packets per second. Counts start when the filter's table is
+   built (a start, restart or full rebuild).
 
 ---
 
@@ -295,7 +305,7 @@ qos-ex.sh pingfilter try stop         # back to what ran before
 qos-ex.sh pingfilter status     # daemon and filter state
 qos-ex.sh pingfilter verify     # the firewall rules are in place
 qos-ex.sh pingfilter devices    # the watched devices
-qos-ex.sh pingfilter servers    # server list (JSON)
+qos-ex.sh pingfilter servers    # server list (JSON); `drops` holds the packet counts (`blocked`, `held`, `would`, and `udp` for all game packets)
 qos-ex.sh pingfilter sessions   # play history (JSON)
 qos-ex.sh pingfilter version
 ```
@@ -345,7 +355,7 @@ range-checks every number.
 | `first_pkts` | `2` | With a ping limit or Ping Catch: packets of a new server's flow let through so the game's first exchange is timed; the rest wait until it is graded (0–20). Only flows your device opens are held. `0` = no hold: a new server is let through until graded. Not in the web app |
 | `whitelist` / `blacklist` | *(lists)* | **Always allow** / **Always block**: an address or a range (`1.2.3.0/24`) |
 | `allow_country` | *(list)* | Country names as the server list shows them (`United Kingdom`). When set, servers elsewhere are blocked |
-| `ignore_ports` | `3478-3481` | UDP ports (the server's port) never treated as game servers, not counted as play, and never blocked. Add your voice-chat ports (e.g. Discord 50000-65535) unless your game's servers use them |
+| `ignore_ports` | `3478-3481` | UDP ports (the server's port) never treated as game servers, not counted as play, and never blocked. The default is mainly for party chat on Xbox and PlayStation 5. Add your voice-chat ports (e.g. Discord 50000-65535) unless your game's servers use them |
 | `auto_pin` | `2` | 0–20. Once a /24 holds this many Always allow (or Always block) servers, new ones in it join the list. With Ping Catch, a server without its own ping goes with the measured servers in its /24 and area (150 km): more under the catch than confirmed over, with one of them in its /24 or this many in the area, lets it in; this many confirmed over (the game's exchange over the catch on two connects, or a country not allowed) and none under keeps it out. 0 = off |
 | `geoip_lookup` | `yes` | Look up server locations. New servers' addresses go to `get.geojs.io` together, up to 50 in one HTTPS request; any it cannot place to a city are sent one by one to the lookup services, in turn until one answers: `ipwho.is`, `get.geojs.io`, `freeipapi.com`, `ipapi.co` (all HTTPS), then `geoip_api`. `no` = no lookups: servers have no map position, and distance mode has no location to work from |
 | `geoip_api` | `http://ip-api.com/json` | The last lookup service (plain HTTP). Set it to a service of your own and only that one is asked |
