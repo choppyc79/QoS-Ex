@@ -1035,6 +1035,19 @@ return baseclass.extend({
 		return { ping: Math.min(60, Math.max(0, s.ping - 10) * 0.6),
 			jitter: Math.min(20, Math.max(0, jit - 5)), stutter: Math.min(15, gpm * 5), gpm: gpm };
 	},
+	// A ping rise under load in ms, graded as line tests grade bufferbloat:
+	// A+ under 5 ms, A 30, B 60, C 200, D 400, else F.
+	riseGrade: function(x) {
+		return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
+			band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor' };
+	},
+	// Lag Monitor's causes in words, and the day and time of a spike.
+	lagCause: { cpu: _('Router CPU'), queue: _('QoS-Ex queue'), full: _('Line full'),
+		isp: _('ISP network'), net: _('Past the ISP') },
+	lagWhen: function(ts) {
+		var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
+		return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+	},
 	scoreTxt: function(v) { return v < 0 ? '\u2014' : String(v); },
 
 	// Score bands (green 80+, amber 60+, red below) as a pill class (qos-ex.css .label.pf-score.good/ok/poor).

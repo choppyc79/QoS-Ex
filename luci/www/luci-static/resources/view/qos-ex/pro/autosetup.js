@@ -154,8 +154,8 @@ function size(mb) {
 	mb = +mb || 0;
 	return mb >= 1024 ? +(mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
 }
-// The rise under load over idle, graded as line tests grade bufferbloat:
-// A+ under 5 ms, A under 30, B 60, C 200, D 400, else F. Two readings: the
+// The rise under load over idle, graded as line tests grade bufferbloat
+// (h.riseGrade). Two readings: the
 // router's ping and small web requests to the test server (shaper 3.3.2.2:
 // a line can let ping through a queue that holds the rest). The larger
 // rise counts; the tile shows that reading's figures.
@@ -168,9 +168,8 @@ function bloat(r) {
 		if (!b || x > b.x) b = { src: p[0], x: x, idle: p[1], down: p[2], up: p[3] };
 	});
 	if (!b) return null;
-	var x = b.x;
-	b.grade = x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F';
-	b.band = x < 30 ? 'good' : x < 200 ? 'ok' : 'poor';
+	var g = h.riseGrade(b.x);
+	b.grade = g.grade; b.band = g.band;
 	return b;
 }
 // A test result as fresh as suggest takes it: under an hour old (now= is

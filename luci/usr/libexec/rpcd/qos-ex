@@ -1191,8 +1191,14 @@ EOL
 				_hf=/dev/null; case "$_hy" in 1|true) _hf="$_lm/hourly" ;; esac
 				_le=$(uci -q get qos-ex.lagmon.enabled)
 				_st=""; { read -r _st < "$_lm/status"; } 2>/dev/null
+				# The shaped rates and when shaping started, for the page's grade.
+				_sp=/var/run/qos-ex-started; _dl=""; _ul=""; _sa=0
+				if [ -f "$_sp" ]; then
+					_dl=$(sed -n 's/^DL=//p' "$_sp" 2>/dev/null); _ul=$(sed -n 's/^UL=//p' "$_sp" 2>/dev/null)
+					_sa=$(date -r "$_sp" +%s 2>/dev/null || echo 0)
+				fi
 				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_hf"; } 2>/dev/null |
-				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" '
+				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" -v dl="$_dl" -v ul="$_ul" -v sa="$_sa" '
 					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
 					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
 					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
@@ -1207,6 +1213,7 @@ EOL
 						it = kv("int") + 0; ts = kv("ts") + 0
 						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
 						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,\"shaping\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0, (kv("noshape") != "1")
+						printf "\"dl\":%d,\"ul\":%d,\"since\":%d,", dl, ul, sa
 						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp")
 						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
 					}'

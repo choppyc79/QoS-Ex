@@ -171,14 +171,13 @@ function segMeter() {
 	} };
 }
 // The speed test's ping rise under load over its idle ping, graded as line
-// tests grade bufferbloat (as Auto Setup does): A+ under 5 ms, A 30, B 60,
-// C 200, D 400, else F.
+// tests grade bufferbloat (h.riseGrade).
 function bloat(r) {
 	var i = +r.ping_idle, d = +r.ping_down, u = +r.ping_up;
 	if (!(i > 0) || !(d > 0 || u > 0)) return null;
 	var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-	return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
-		band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor', idle: i,
+	var g = h.riseGrade(x);
+	return { grade: g.grade, band: g.band, idle: i,
 		dn: d > 0 ? Math.max(0, d - i) : null, up: u > 0 ? Math.max(0, u - i) : null };
 }
 

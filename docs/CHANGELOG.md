@@ -5,7 +5,16 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.45 · Ping Filter 2.2.0.10 · shaper 3.3.2.16**
+Current: **LuCI app 1.5.5.46 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
+
+## LuCI app 1.5.5.46
+
+- Added: Ping Filter → Dashboard has a **Last match** card (**This match so far** while you play): the server, when and how long, average, lowest and highest ping, jitter, stutters, and the lag spikes Lag Monitor logged during it with their causes. The ping range needs Ping Filter 2.2.0.11; older matches show the server's ping only.
+- Added: Live → Lag Monitor has a **Shaping grade** (A+ to F): how much longer game packets take while the line is busy, which is the Gaming queue's wait plus the rise of the gateway ping. It uses the readings held (about 25 minutes) since the shaper last started, and needs about 30 seconds of busy line. The shim's `lagmon` reply carries the shaped rates and the shaper's start time for it. Not router-tested.
+
+## Ping Filter 2.2.0.11
+
+- Added: each line of the play history also keeps the in-play ping readings (how many, their sum, the lowest and the highest) and when the match began; `pingfilter sessions` prints them as `avg`, `low`, `high` and `start`. Older lines stay as they are. What is allowed or blocked does not change. Not router-tested.
 
 ## Shaper 3.3.2.16
 
