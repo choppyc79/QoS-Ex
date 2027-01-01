@@ -142,18 +142,25 @@ _get() {
 # in its own session (setsid): an SSH session that closes mid-install sends
 # SIGHUP to its process group, which would stop apk / opkg half way. A
 # download the feed no longer has (a deploy between the list and the file:
-# each feed keeps one build) gets one retry after the list is read again.
+# each feed keeps one build) or that was cut off gets two retries, each
+# after the list is read again.
 _ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
+_pm_try() {
+	_pt=1
+	while :; do
+		$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
+		[ "$_rc" != 0 ] && [ "$_pt" -lt 3 ] &&
+			grep -qi '[^r0-9-]404[^0-9]\|failed to download\|network error\|unable to fetch\|connection aborted\|wget: exited with error [48]\|wget returned [48]' "$TMP/.pm" || return "$_rc"
+		_pt=$((_pt + 1))
+		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+	done
+}
+_pm_tail() { grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2; }
 _pm_run() {
 	_lbl="$1"; shift
-	$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
-	if [ "$_rc" != 0 ] && grep -qi '[^r0-9-]404[^0-9]\|failed to download\|network error\|unable to fetch\|wget returned 8' "$TMP/.pm"; then
-		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
-		$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
-	fi
-	if [ "$_rc" = 0 ]; then _ok "$_lbl"; return 0; fi
+	if _pm_try "$@"; then _ok "$_lbl"; return 0; fi
 	printf '  %sXX%s  %s (%s exit %s)\n' "$_R" "$_0" "$_lbl" "$PM" "$_rc" >&2
-	grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2
+	_pm_tail
 	return "$_rc"
 }
 # opkg (24.10) cannot move between builds in place (-a, another branch):
@@ -592,17 +599,20 @@ main() {
 			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
 	fi
 	# speedtest-go (with jsonfilter) is Auto Setup's optional speed test
-	# engine, off until autosetup.speedtest_go is 1. Not a dependency of the
+	# engine, used when installed. Not a dependency of the
 	# package: it is built only for some targets, and a router without it in
-	# its feed must still install. Tried once, quietly, when 16 MB of the
-	# writable flash is free; a miss is only noted, and Auto Setup uses its
+	# its feed must still install. Tried when 16 MB of the writable flash is
+	# free; a miss is noted with its reason, and Auto Setup uses its
 	# built-in test.
 	if ! command -v speedtest-go >/dev/null 2>&1 &&
 	   [ "$(df -k /overlay 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')" -ge 16384 ] 2>/dev/null; then
-		if $_ss "$PM" "$ADD" speedtest-go jsonfilter > "$TMP/.sgo" 2>&1 </dev/null 8>&-; then
+		if _pm_try "$ADD" speedtest-go jsonfilter; then
 			_ok "speedtest-go added (Auto Setup's optional speed test engine)"
+		elif grep -qi "speedtest-go (no such package)\|unknown package 'speedtest-go'" "$TMP/.pm"; then
+			_info "speedtest-go is not in this router's package feeds: Auto Setup uses its built-in speed test"
 		else
-			_info "speedtest-go is not in this feed or did not install: Auto Setup uses its built-in speed test"
+			_warn "speedtest-go did not install ($PM exit $_rc): Auto Setup uses its built-in speed test"
+			_pm_tail
 		fi
 	fi
 	_keep_self
