@@ -9,7 +9,8 @@ Current: **LuCI app 1.5.5.46 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
 
 ## Installer
 
-- Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried once more after the package lists are read again.
+- Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
+- Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
 
 ## LuCI app 1.5.5.46
 
