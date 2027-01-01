@@ -4,7 +4,7 @@ The QoS-Ex LuCI app, one file each, laid out as the files sit on the router:
 
 | Here | What it is |
 |---|---|
-| `www/luci-static/resources/view/qos-ex/` | the views (`_helpers.js` is shared by all of them) |
+| `www/luci-static/resources/view/qos-ex/` | the views (`_helpers.js` is shared by all of them): `router/` holds the menu entries, `pro/` the pages they open, `lagmonitor.js` the Lag Monitor page |
 | `www/luci-static/resources/view/status/include/35_qos-ex.js` | the QoS-Ex box on LuCI's Status page |
 | `www/luci-static/resources/qos-ex/qos-ex.css` | the stylesheet |
 | `usr/share/luci/menu.d/luci-app-qos-ex.json` | the menu |

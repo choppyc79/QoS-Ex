@@ -870,6 +870,8 @@ return view.extend({
 		var view = this;
 		// Optimistic local update.
 		view.homeLat = lat; view.homeLon = lon;
+		// A poll during the save must not put the old pin back.
+		view._homeSuppressUntil = Date.now() + 3000;
 		view.drawHome();
 		// The Radius slider shows the moment a home exists.
 		view.syncSliders();
@@ -1015,7 +1017,9 @@ return view.extend({
 			if (!anyConnected) {
 				var order = { 'blocked': 0, 'blacklist': 0, 'allowed': 1, 'whitelist': 1, 'cached': 2 };
 				g.rows.sort(function(a, b) {
-					return (order[a.state] || 3) - (order[b.state] || 3);
+					var ra = order.hasOwnProperty(a.state) ? order[a.state] : 3,
+						rb = order.hasOwnProperty(b.state) ? order[b.state] : 3;
+					return ra - rb;
 				});
 				primary = g.rows[0];
 			}
@@ -1222,7 +1226,7 @@ return view.extend({
 		// treats them. Ping Catch (distance mode) takes the measurement,
 		// else the estimate.
 		var sourceTitle = {
-			'real':     _('Source: measured ICMP round trip'),
+			'real':     _('Source: measured round trip (ICMP or the game\'s handshake)'),
 			'icmp':     _('Source: measured ICMP round trip'),
 			'udp':      _('Stale reading from a retired probe \u2014 counts as unmeasured'),
 			'tcp':      _('Stale reading from a retired probe \u2014 counts as unmeasured'),
@@ -1238,7 +1242,7 @@ return view.extend({
 			var src = r.ping_src || r.ping_source;
 			var pTxt;
 			if (src === 'pending') pTxt = '\u2026';        // measuring
-			else if (r.ping > 0)   pTxt = r.ping + 'ms';
+			else if (r.ping > 0)   pTxt = (src === 'icmp' || src === 'real' ? '' : '~') + r.ping + 'ms';
 			else                   pTxt = '\u2014';
 			var pingTitleAttr = sourceTitle[src]
 				? ' title="' + esc(sourceTitle[src]) + '"'
@@ -1423,6 +1427,7 @@ return view.extend({
 			var hg = (j.home_lon === null || j.home_lon === undefined) ? null : parseFloat(j.home_lon);
 			if (isNaN(hl)) hl = null;
 			if (isNaN(hg)) hg = null;
+			if (now < (view._homeSuppressUntil || 0)) { hl = view.homeLat; hg = view.homeLon; }
 			var hr = parseInt(j.home_radius_km || 1000, 10);
 			if (now < (view._radSuppressUntil || 0)) hr = view.homeRadiusKm;
 			var bm = String(j.block_mode || 'ping');

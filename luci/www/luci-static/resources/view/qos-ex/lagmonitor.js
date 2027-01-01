@@ -45,6 +45,10 @@ function curve(pts, move) {
 var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
 
+// Col 11: the busiest core's softirq share in % (shaper 3.3.2.16), drawn
+// over the whole height of the chart, 100% at the top.
+var CPU_COL = 11;
+
 var CAUSE = {
 	cpu:   _('Router CPU'),
 	queue: _('QoS-Ex queue'),
@@ -81,7 +85,8 @@ function makeChart(H) {
 			E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Last 5 minutes')), ' ',
 				E('span', { 'class': 'qos-ex-muted' }, LINES.map(function(l) {
 					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) + (l[3] ? ';opacity:.55' : '') }), ' ', l[0] ]);
-				})) ]),
+				}).concat([ E('span', { 'class': 'qx-lm-key', 'title': _('The busiest core\'s softirq share; the chart\'s full height is 100%') },
+					[ E('i', { 'class': 'sw', 'style': 'background:currentColor;opacity:.5' }), ' ', _('Router CPU') ]) ])) ]),
 			E('div', { 'class': 'qos-ex-ch-plot' }, [ svg ])
 		]) };
 }
@@ -122,6 +127,15 @@ function paintChart(ch, S, base, thr) {
 			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round',
 			'stroke-dasharray': l[3] ? '4 3' : null }));
 	});
+	// Router CPU: the busiest core's softirq %, on its own 0-100 scale.
+	var cseg = [], cd = '', ci, cv;
+	for (ci = 0; ci <= n; ci++) {
+		cv = ci < n ? S[ci][CPU_COL] : null;
+		if (cv != null && cv >= 0 && now - S[ci][0] <= WIN) { cseg.push([ X(S[ci][0]), PAD_T + ph * (1 - Math.min(100, cv) / 100) ]); continue; }
+		if (cseg.length > 1) cd += curve(cseg, true);
+		cseg = [];
+	}
+	if (cd) g.appendChild(svgEl('path', { 'class': 'qos-ex-ch-cpu', 'd': cd }));
 	if (ref > 0 && ref <= sc.max) {
 		y = Y(ref).toFixed(1);
 		g.appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
@@ -380,6 +394,7 @@ return view.extend({
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
+			tile(_('Router CPU'), last(S, CPU_COL) != null ? last(S, CPU_COL) + '%' : '\u2014', _('busiest core, softirq')),
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
 		]));
 		if (!d.running) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Starting\u2026 the first readings come within a few seconds.')));
@@ -402,7 +417,7 @@ return view.extend({
 				E('td', { 'class': 'td right' }, udp ? e[13] + ' \u2192 ' + e[14] + ' ms UDP'
 					: (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
 				E('td', { 'class': 'td right' }, Math.max(0, e[1] - e[0]) + ' s'),
-				E('td', { 'class': 'td' }, [ CAUSE[e[9]] || e[9] ]),
+				E('td', { 'class': 'td' }, [ (CAUSE[e[9]] || e[9]) + (e[9] === 'cpu' && e[15] != null ? ' (' + e[15] + '% softirq)' : '') ]),
 				E('td', { 'class': 'td' }, [ dev ? dev.name : (e[11] && e[11] !== '-' ? e[11] : '\u2014') ]),
 				E('td', { 'class': 'td' }, e[10] === 1 ? _('yes') : e[10] === 0 ? _('no') : '\u2014'),
 				E('td', { 'class': 'td' }, [ view.fix(e) ])

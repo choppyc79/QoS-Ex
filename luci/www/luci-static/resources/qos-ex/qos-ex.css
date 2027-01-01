@@ -1074,6 +1074,7 @@ details.qos-ex-raw > summary {
 .qos-ex-ch-grid { stroke: currentColor; stroke-opacity: .10; }
 .qos-ex-ch-base { stroke: currentColor; stroke-opacity: .30; }
 .qos-ex-ch-ref { stroke: currentColor; stroke-opacity: .55; stroke-dasharray: 5 4; }
+.qos-ex-ch-cpu { fill: none; stroke: currentColor; stroke-opacity: .5; stroke-width: 1.3; stroke-dasharray: 2 3; stroke-linejoin: round; }
 .qos-ex-ch-band { fill: #33cc66; fill-opacity: .09; }
 .qos-ex-ch-ax { fill: currentColor; fill-opacity: .55; font-size: 10px; }
 .qos-ex-ch-mark { fill: #e04545; font-size: 9px; }

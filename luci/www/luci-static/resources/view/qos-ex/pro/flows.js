@@ -313,13 +313,16 @@ return view.extend({
 
 		// The box fills the window from its top edge down (min 260px).
 		// Sized on mount and on window resize only, never per refresh.
-		var box = sbt.box, tries = 0;
+		// (fitted is this visit's own: view.shown stays true from an earlier
+		// visit, which made a Footstrap revisit give up before its box was on screen.)
+		var box = sbt.box, tries = 0, fitted = false;
 		function fit() {
 			if (!box.isConnected) {
-				if (view.shown) window.removeEventListener('resize', fit);
+				if (fitted) window.removeEventListener('resize', fit);
 				else if (++tries < 50) window.setTimeout(fit, 100);
 				return;
 			}
+			fitted = true;
 			view.shown = true;
 			var ht = Math.max(260, Math.floor(window.innerHeight - box.getBoundingClientRect().top - window.scrollY - 16)) + 'px';
 			if (box.style.height !== ht) box.style.height = ht;

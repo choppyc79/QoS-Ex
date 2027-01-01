@@ -441,9 +441,8 @@ return view.extend({
 	// UCI commit) and once a minute regardless.
 	poll: function() {
 		var view = this;
-		uci.unload('qos-ex');
 		return Promise.all([
-			uci.load('qos-ex').catch(function() { return null; }),
+			h.uciReload(),
 			h.rpcSafe(h.callState())
 		]).then(function(r) {
 			if (r[1]._err) return;
@@ -472,6 +471,8 @@ return view.extend({
 	},
 
 	paint: function() {
+		// The config is being read again: the paint after it draws.
+		if (h.uciBusy()) return;
 		var st = h.parseState(this.stOut).state, keep = {};
 		Object.keys(st).forEach(function(k) { if (k !== 'uptime_s') keep[k] = st[k]; });
 		var sig = JSON.stringify([ keep,

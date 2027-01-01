@@ -178,7 +178,7 @@ return view.extend({
 		// Watch only: ping mode with no limit.
 		var watch = (j.block_mode !== 'distance' && (j.threshold | 0) === 0);
 
-		var pfOn = (j.enabled === 1 || j.enabled === '1');
+		var pfOn = h.pfOn(j);
 		// The devices PF actually watches. pf_apply_device_filter() drops a
 		// ticked entry that is no longer a gaming device, and an empty
 		// intersection means PF has NO sources -- it does not fall back to

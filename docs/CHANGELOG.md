@@ -5,7 +5,21 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.44 · Ping Filter 2.2.0.10 · shaper 3.3.2.15**
+Current: **LuCI app 1.5.5.45 · Ping Filter 2.2.0.10 · shaper 3.3.2.16**
+
+## Shaper 3.3.2.16
+
+- Added: Lag Monitor records the busiest core's softirq share (%) with every reading, one more column in the readings, the per-minute and hourly lines (the highest there), and the same figure for the length of a spike on the spike's line. Nothing in the queues or the classifier changed. One small `/proc/stat` copy and an awk a reading (every 5 s by default).
+
+## LuCI app 1.5.5.45
+
+- Added: Live → Lag Monitor has a **Router CPU** tile (the busiest core's softirq share), a dotted line on the 5-minute chart (its own 0 to 100% scale), and a spike caused by the router's CPU shows the figure in the Cause column, for example "Router CPU (88% softirq)". Needs shaper 3.3.2.16; older spikes show the cause without a figure.
+- Fixed (audit 17 minor findings): a device added with the Add box stays in the list after Save; the Dashboard and Settings → Tools no longer show the setup card, or "Ping Filter off", when the first Ping Filter call fails; a failed config reload leaves the page waiting for the next reload instead of drawing the defaults; Stats says the router did not answer instead of "shaper not running" when one call fails; blocked servers sort first, as intended, in a shared Map dot; the Map popup marks an estimated ping with "~" and names a handshake reading correctly; the MSS gate value stays saved while the clamp is Off; an out-of-range Headroom left in the config shows as 90 (what the shaper uses) and no longer blocks Save; Uninstall is refused, and greyed, while an update runs; opening Auto Setup during a speed test no longer starts a second set of suggestions beside it.
+- Fixed (audit 17 nits): the Map home pin no longer jumps back during a save; Settings no longer breaks on a `#` in the address that is not a section name; the Live → Flows box is sized on a Footstrap revisit; a log scrolled to the top is no longer pulled to the bottom; "Check automatically" works after a failed first check; the Status page and LuCI's Status → Overview tile read the config again on each refresh; the "In use now" line on a mode being tried shows as text.
+- Fixed (shim and installer): Import settings checks the file on its own, not merged with changes staged on the router; a settings backup is made even when a folder was left at `/tmp/qos-ex.bak`; the update download reports a failed SHA256SUMS fetch as that, not as "being published"; the live counters read the start stamp with fewer processes a poll; a left-over result file of an earlier run is not read by a reused process id; the SSH installer waits for LuCI's session service before ending sessions; the help lists Auto Setup; the app installer no longer tries `QoS-Ex-install.sh -n` to fetch files (it only reports what it would do).
+- Fixed: the rpcd shim's `update_check` no longer outlasts rpcd's 30 s when GitHub does not answer: each fetch is bounded to 8 s, and a "did not finish" result is stored first, so the next page loads do not start another check for 5 minutes.
+- Fixed: a `pf_status` call can carry `peek`, as `pf_servers` can, and Maintenance and Settings use it. Those pages no longer tell the Ping Filter daemon that a page is watching it.
+- Changed: the Unpin button's tip says what it does: it forgets the server, so it is judged again from scratch (docs/LUCI-GUIDE.md said only "judged again").
 
 ## Shaper 3.3.2.15
 

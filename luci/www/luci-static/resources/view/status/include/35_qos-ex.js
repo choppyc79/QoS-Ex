@@ -23,6 +23,7 @@ return baseclass.extend({
 		// and every call below would be refused: the rejection is passed on,
 		// so LuCI leaves the tile out (it skips an include whose load fails)
 		// and nothing else is asked.
+		uci.unload('qos-ex');
 		return uci.load('qos-ex').then(function() {
 			var now = Date.now(), pf = self.pf;
 			if (!self.updT || now - self.updT > 3600000) { self.updT = now; self.updP = h.updAvail(); }
