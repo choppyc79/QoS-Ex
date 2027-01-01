@@ -96,7 +96,7 @@ function rows(list) {
 		list.reduce(function(a, b) { return a.concat(b); }, []));
 }
 
-// QoS-Ex Pro Ping Filter Settings (System > Theme > QoS-Ex Pro): the default
+// QoS-Ex Pro Ping Filter Settings: the
 // Settings forms under a chain of the devices, mode, home and tools.
 
 // The chain above the forms: four stops that jump to a section (or the Tools
@@ -160,19 +160,21 @@ return view.extend({
 		// the host hints) and its host name. Awaited: through 1.3.0.6 the
 		// countries were filled after render had already read them.
 		return Promise.all([
-			h.rpcSafe(h.callPfServers(), { servers: [] }),
-			h.rpcSafe(h.callPfStatus(), {}),
+			h.rpcSafe(h.callPfServers(1), { servers: [] }),
+			h.rpcSafe(h.callPfStatus(1), {}),
 			h.callHostHints().catch(function() { return {}; })
 		]).then(function(r) {
 			var seen = {}, hm = h.hintMacMap(r[2]), pm = h.pfMacMap(h.parseState((r[1] && r[1].output) || '').state);
-			view.pfOn = h.pingFilterEnabled(h.parseState((r[1] && r[1].output) || '').state);
+			var pfOut = (r[1] && r[1].output) || '';
+			view.pfOn = h.pingFilterEnabled(h.parseState(pfOut).state);
 			((r[0] && r[0].servers) || []).forEach(function(sv) { if (sv.country) seen[sv.country] = 1; });
 			view.countries = Object.keys(seen).sort();
 			view.macMap = {}; view.hostNames = {};
 			Object.keys(hm).forEach(function(m) { view.macMap[m] = hm[m]; });
 			Object.keys(pm).forEach(function(m) { view.macMap[m] = pm[m]; });
 			Object.keys(r[2] || {}).forEach(function(m) { if (r[2][m] && r[2][m].name) view.hostNames[String(m).toLowerCase()] = r[2][m].name; });
-			return uci.load('qos-ex');
+			// No answer about the Ping Filter: the config says whether it is on.
+			return uci.load('qos-ex').then(function(u) { if (!pfOut) view.pfOn = h.pfOn({}); return u; });
 		}).then(function(arr) {
 			if (!uci.get('qos-ex', 'pingfilter')) {
 				uci.add('qos-ex', 'pingfilter', 'pingfilter');
@@ -440,7 +442,7 @@ return view.extend({
 			// A link can open a tab (#tools) or a section of the Settings
 			// tab (#devices, #mode, #home), scrolled to once on screen.
 			var want = String(window.location.hash || '').slice(1);
-			var to = want && want !== 'tools' ? mapNode.querySelector('[data-qx-sec="' + want + '"]') : null;
+			var to = want && want !== 'tools' ? mapNode.querySelector('[data-qx-sec="' + want.replace(/[^\w-]/g, '') + '"]') : null;
 			Array.prototype.forEach.call(tabs.childNodes, function(p) {
 				if (p.getAttribute('data-tab') === (to ? 'settings' : want)) p.setAttribute('data-tab-active', 'true');
 			});
@@ -461,7 +463,7 @@ return view.extend({
 				], function(k) {
 					var tab = scope.querySelector(':scope > .cbi-tabmenu > li[data-tab="' + (k === 'tools' ? 'tools' : 'settings') + '"] > a');
 					if (tab) tab.click();
-					var sec = k === 'tools' ? null : mapNode.querySelector('[data-qx-sec="' + k + '"]');
+					var sec = k === 'tools' ? null : mapNode.querySelector('[data-qx-sec="' + String(k).replace(/[^\w-]/g, '') + '"]');
 					if (sec) sec.scrollIntoView({ block: 'start' });
 				});
 			})(), tabs ]);
@@ -477,7 +479,7 @@ return view.extend({
 				if (ev.defaultPrevented || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
 				var a = ev.target.closest('a.qx-go');
 				if (!a || !a.hash || a.pathname !== window.location.pathname) return;
-				var key = a.hash.slice(1), sec = mapNode.querySelector('[data-qx-sec="' + key + '"]');
+				var key = a.hash.slice(1), sec = mapNode.querySelector('[data-qx-sec="' + String(key).replace(/[^\w-]/g, '') + '"]');
 				var tab = scope.querySelector('.cbi-tabmenu > li[data-tab="' + (sec ? 'settings' : key) + '"] > a');
 				ev.preventDefault();
 				history.replaceState(null, '', a.hash);

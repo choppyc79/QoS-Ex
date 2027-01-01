@@ -8,7 +8,7 @@
 'require ui';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Setup (System > Theme > QoS-Ex Pro): the default Setup forms under
+// QoS-Ex Pro Setup: the Setup forms under
 // a glance strip of the line, queue and rule set.
 
 // The signal chain above the forms: the four parts of the setup as a row of
@@ -119,7 +119,7 @@ function buildShaper(view, scope, loaded) {
 	}
 
 	var oDn, oUp, oHr, oOh, oQd, oAck, oRatio, oRatioN,
-	    oPct, oFloor, oBurst, oGameQ, oPfMin, oPkt, oMaxDly, oBfMin, oDefQ;
+	    oPct, oFloor, oMax, oBurst, oGameQ, oPfMin, oPkt, oMaxDly, oBfMin, oDefQ;
 
 	// The queue type on the page, saved or not: what the stylesheet and
 	// the rate maths key on.
@@ -159,6 +159,7 @@ function buildShaper(view, scope, loaded) {
 		window.setTimeout(function() {
 			scope.setAttribute('data-qdisc', qdiscNow());
 			scope.setAttribute('data-mss', mssState());
+			if (oHr && oHr.show) oHr.show();
 		}, 0);
 	}
 	function watch(opt) { opt.onchange = refresh; return opt; }
@@ -224,19 +225,39 @@ function buildShaper(view, scope, loaded) {
 	oUp = mbps('upload_kbps', _('Upload rate (Mbps)'),
 		_('Line upload speed. 0 = not shaped; both 0 = Ping Filter only.'), '100');
 
-	oHr = watch(s.option(form.ListValue, 'bw_headroom', _('Headroom'),
-		_('Shape a little under the line, so the queue stays here.')));
-	oHr.value('100', _('100% — off'));
-	[ '95', '90', '85', '80', '75', '70' ].forEach(function(p) { oHr.value(p, p + '%'); });
-	// 90 matches the backend default.
-	oHr.default = '90';
-	oHr.rmempty = false;
-	// A CLI value outside the presets gets its own entry instead of
-	// rendering blank and being rewritten on save.
-	var hrNow = String(uci.get('qos-ex', 'settings', 'bw_headroom') || '90');
-	if (/^[0-9]+$/.test(hrNow) && !/^(100|95|90|85|80|75|70)$/.test(hrNow) &&
-	    parseInt(hrNow, 10) >= 50 && parseInt(hrNow, 10) <= 100)
-		oHr.value(hrNow, hrNow + '%');
+	oHr = watch(s.option(form.Value, 'bw_headroom', _('Headroom'),
+		_('Shape a little under the line, so the queue stays here. 100% is off.')));
+	// 90 matches the backend default; the backend takes 50 to 100.
+	oHr.datatype = 'range(50,100)'; oHr.default = '90'; oHr.rmempty = false;
+	// A slider over the usual text input, which stays the stored value.
+	oHr.renderWidget = function(sid, idx, cfg) {
+		var node = form.Value.prototype.renderWidget.call(this, sid, idx, cfg),
+		    inp = node.querySelector('input'), out = E('output', { 'class': 'pro-hr-out' }),
+		    note = E('div', { 'class': 'pro-hr-note' });
+		function num() { var n = parseInt(inp.value, 10); return (n >= 50 && n <= 100) ? n : 90; }
+		// A stored value out of range (the backend shapes it at 90) is shown as 90,
+		// not left invalid in the hidden input, where it would block Save unseen.
+		if (inp.value !== '' && num() === 90 && parseInt(inp.value, 10) !== 90) inp.value = '90';
+		function show() {
+			var n = num(), r = rates(), f = function(k) { return (k / 1000).toFixed(k >= 100000 ? 0 : 1); };
+			sl.value = n; out.textContent = n === 100 ? _('100% (off)') : n + '%';
+			note.textContent = (r.lineDn > 0 || r.lineUp > 0)
+				? _('Shaper uses %s of %s Mbit/s down, %s of %s up').format(f(Math.floor(r.lineDn * n / 100)), f(r.lineDn),
+					f(Math.floor(r.lineUp * n / 100)), f(r.lineUp)) : '';
+		}
+		var sl = E('input', { 'type': 'range', 'min': '50', 'max': '100', 'step': '1', 'class': 'pro-hr-range',
+			'aria-label': _('Headroom'), 'input': function() {
+				inp.value = sl.value; inp.dispatchEvent(new Event('keyup', { bubbles: true }));
+				inp.dispatchEvent(new Event('change', { bubbles: true })); show();
+			} });
+		inp.style.display = 'none';
+		inp.addEventListener('change', show); inp.addEventListener('keyup', show);
+		node.appendChild(E('div', { 'class': 'pro-hr' }, [ sl, out ]));
+		node.appendChild(note);
+		oHr.show = show;
+		window.setTimeout(show, 0);
+		return node;
+	};
 
 	o = s.option(form.ListValue, 'linklayer', _('Link layer'),
 		_('ATM for ADSL (53-byte cells); Ethernet for everything else.'));
@@ -352,6 +373,11 @@ function buildShaper(view, scope, loaded) {
 		_('Added to the gaming rate (Adaptive may raise it).'));
 	oFloor.datatype = 'range(0,10000)'; oFloor.default = '400'; oFloor.placeholder = '400';
 	oFloor.rmempty = false;
+
+	oMax = s.taboption('gen', form.Value, 'game_max', _('Gaming rate ceiling (Mbit)'),
+		_('The gaming rate never exceeds this; 0 = no ceiling. HTB: a hard limit.'));
+	oMax.datatype = 'range(0,100000)'; oMax.default = '50'; oMax.placeholder = '50';
+	oMax.rmempty = false;
 
 	oBurst = s.taboption('gen', form.Value, 'game_burst', _('RT burst (× rate)'),
 		_('HFSC: a short burst of this × the gaming rate.'));
@@ -618,6 +644,7 @@ function buildShaper(view, scope, loaded) {
 	o.default = '3000';
 	o.placeholder = '3000';
 	o.rmempty = false;
+	o.retain = true;   // the gate stays saved while the clamp is Off
 
 	return [ mLine, mQueue ];
 }
@@ -788,79 +815,80 @@ function buildRules(view, scope, loaded) {
 	};
 	o.remove = o.write;
 	o.renderWidget = function() {
-		var CH = [ [ '', _('Normal') ], [ 'gaming', _('Gaming') ], [ 'lowprio', _('Low priority') ] ];
-		var rows = E('div', { 'class': 'qos-ex-dev-rows' }), rowOf = {};
-		var sum = E('span', { 'class': 'qos-ex-muted' });
+		// Three lanes; drag a device between them, or use its menu. pick is
+		// the same map as before, so saving is unchanged.
+		var CH = [ [ 'gaming', _('Gaming') ], [ '', _('Normal') ], [ 'lowprio', _('Low priority') ] ];
+		var chipOf = {}, laneOf = {}, cnt = {}, dragging = null;
 		var err = E('span', { 'class': 'qos-ex-err' });
 		var q = E('input', { 'type': 'search', 'class': 'cbi-input-text qos-ex-dev-q',
 			'placeholder': _('Filter by name, IP or MAC'), 'aria-label': _('Filter devices') });
 		var add = E('input', { 'type': 'text', 'class': 'cbi-input-text qos-ex-dev-q',
 			'placeholder': _('MAC or IP address'), 'aria-label': _('Add a device') });
 		function count() {
-			var n = { gaming: 0, lowprio: 0 };
-			Object.keys(pick).forEach(function(v) { if (pick[v]) n[pick[v]]++; });
-			h.setText(sum, _('%d gaming · %d low priority').format(n.gaming, n.lowprio));
+			CH.forEach(function(c) { h.setText(cnt[c[0]], String(laneOf[c[0]].querySelectorAll('.pro-chip').length)); });
 		}
-		function paint(seg, cls) {
-			seg.querySelectorAll('button').forEach(function(b) {
-				var on = b.getAttribute('data-v') === cls;
-				b.classList.toggle('sel', on);
-				b.setAttribute('aria-pressed', on ? 'true' : 'false');
-			});
+		function put(v, cls, first) {
+			pick[v] = cls;
+			var ln = laneOf[cls], c = chipOf[v];
+			if (first && ln.firstChild) ln.insertBefore(c, ln.firstChild); else ln.appendChild(c);
+			c.querySelector('select').value = cls;
+			count();
 		}
-		function row(v) {
+		function chip(v) {
 			var d = devs[v], name = d.name || (d.addr ? v : d.ip) || v;
 			var sub = d.addr ? _('by address') : [ d.off ? _('not on the network now') : (d.name ? d.ip : ''),
 				name === v ? '' : v ].filter(Boolean).join(' · ');
-			var seg = E('span', { 'class': 'qos-ex-seg', 'role': 'group', 'aria-label': name },
-				CH.map(function(c) {
-					return E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-v': c[0],
-						'click': function() { pick[v] = c[0]; paint(seg, c[0]); count(); } }, c[1]);
-				}));
-			paint(seg, pick[v] || '');
-			return rowOf[v] = E('div', { 'class': 'qos-ex-dev-row', 'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase() }, [
-				E('div', { 'class': 'qos-ex-dev-id' }, [
-					E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
-					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]),
-				seg ]);
+			var sel = E('select', { 'class': 'pro-chip-move', 'aria-label': _('Move %s').format(name),
+				'change': function() { put(v, sel.value); } },
+				CH.map(function(c) { return E('option', { 'value': c[0] }, c[1]); }));
+			var c = E('div', { 'class': 'pro-chip', 'draggable': 'true',
+				'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase(),
+				'dragstart': function(ev) { dragging = v; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', v); c.classList.add('drag'); },
+				'dragend': function() { dragging = null; c.classList.remove('drag'); } }, [
+				E('div', { 'class': 'pro-chip-id' }, [ E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
+					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]), sel ]);
+			return chipOf[v] = c;
 		}
+		var lanes = E('div', { 'class': 'pro-lanes' }, CH.map(function(c) {
+			cnt[c[0]] = E('span', { 'class': 'pro-lane-n' }, '0');
+			var body = laneOf[c[0]] = E('div', { 'class': 'pro-lane-body' });
+			return E('div', { 'class': 'pro-lane', 'data-lane': c[0] || 'normal',
+				'dragover': function(ev) { if (dragging) { ev.preventDefault(); this.classList.add('over'); } },
+				'dragleave': function() { this.classList.remove('over'); },
+				'drop': function(ev) { ev.preventDefault(); this.classList.remove('over'); if (dragging) put(dragging, c[0]); } }, [
+				E('div', { 'class': 'pro-lane-h' }, [ E('span', {}, c[1]), cnt[c[0]] ]), body ]);
+		}));
+		var none = devKeys.length ? null : laneOf[''].appendChild(
+			E('div', { 'class': 'qos-ex-muted' }, _('No devices found yet — add one below.')));
+		devKeys.forEach(function(v) { chip(v); put(v, pick[v] || ''); });
 		function filter() {
 			var t = q.value.trim().toLowerCase();
-			Object.keys(rowOf).forEach(function(v) { rowOf[v].hidden = !!t && rowOf[v].getAttribute('data-q').indexOf(t) < 0; });
+			Object.keys(chipOf).forEach(function(v) { chipOf[v].hidden = !!t && chipOf[v].getAttribute('data-q').indexOf(t) < 0; });
 		}
-		var rank = { gaming: 0, lowprio: 1 };
-		devKeys.slice().sort(function(a, b) {
-			var x = rank[pick[a]] != null ? rank[pick[a]] : 2, y = rank[pick[b]] != null ? rank[pick[b]] : 2;
-			return (x - y) || (devKeys.indexOf(a) - devKeys.indexOf(b));
-		}).forEach(function(v) { rows.appendChild(row(v)); });
-		var none = devKeys.length ? null : rows.appendChild(
-			E('div', { 'class': 'qos-ex-dev-row qos-ex-muted' }, _('No devices found yet — add one below.')));
 		// A device the router does not list: a MAC, or an address when the
-		// router cannot see its MAC (behind another router). Goes to the top
-		// as Normal, ready to set.
+		// router cannot see its MAC (behind another router). Starts as Normal.
 		function doAdd() {
 			var v = add.value.trim().toLowerCase();
 			h.setText(err, '');
 			if (!kind(v)) return h.setText(err, _('Expecting a MAC (aa:bb:cc:dd:ee:ff) or an IP address'));
 			if (addrMac[v]) v = addrMac[v];
 			if (!devs[v]) devs[v] = macRe.test(v) ? { name: '', ip: '', off: true } : { name: '', ip: '', addr: true };
-			if (!(v in pick)) pick[v] = '';
-			if (none && none.parentNode) rows.removeChild(none);
-			if (!rowOf[v]) rows.insertBefore(row(v), rows.firstChild);
+			if (devKeys.indexOf(v) < 0) devKeys.push(v);
+			if (none && none.parentNode) none.parentNode.removeChild(none);
+			if (!chipOf[v]) { chip(v); put(v, pick[v] || '', true); }
 			add.value = ''; q.value = ''; filter();
-			rowOf[v].scrollIntoView({ block: 'nearest' });
-			rowOf[v].querySelector('button[data-v="gaming"]').focus();
+			chipOf[v].scrollIntoView({ block: 'nearest' });
+			chipOf[v].querySelector('select').focus();
 		}
 		add.addEventListener('keydown', function(ev) { if (ev.key === 'Enter') { ev.preventDefault(); doAdd(); } });
 		q.addEventListener('input', filter);
-		count();
 		return E('div', { 'class': 'qos-ex-dev' }, [
-			E('div', { 'class': 'qos-ex-dev-bar' }, [ q, sum ]),
-			rows,
+			E('div', { 'class': 'qos-ex-dev-bar' }, [ q ]),
+			lanes,
 			E('div', { 'class': 'qos-ex-dev-bar' }, [ add,
 				E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add', 'click': doAdd }, _('Add')), err ]),
 			E('div', { 'class': 'cbi-value-description' },
-				_('Gaming first, Low priority last. Not listed? Add its MAC or IP.'))
+				_('Drag a device to a lane, or use its menu. Gaming first, Low priority last. Not listed? Add its MAC or IP.'))
 		]);
 	};
 

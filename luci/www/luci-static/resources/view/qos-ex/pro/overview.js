@@ -6,8 +6,8 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Overview (the page for System > Theme > QoS-Ex Pro): the same
-// data and polling as the default Overview, laid out as a game HUD: a big
+// QoS-Ex Pro Overview: the same
+// data and polling as the old Overview, laid out as a game HUD: a big
 // ping, the bufferbloat grade, LED-segment rate meters, traffic by class.
 // Overview: what a player wants at a glance. The match being played (Now
 // Playing: its figures only; the graphs are on the Ping Filter Dashboard),
@@ -171,14 +171,13 @@ function segMeter() {
 	} };
 }
 // The speed test's ping rise under load over its idle ping, graded as line
-// tests grade bufferbloat (as Auto Setup does): A+ under 5 ms, A 30, B 60,
-// C 200, D 400, else F.
+// tests grade bufferbloat (h.riseGrade).
 function bloat(r) {
 	var i = +r.ping_idle, d = +r.ping_down, u = +r.ping_up;
 	if (!(i > 0) || !(d > 0 || u > 0)) return null;
 	var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-	return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
-		band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor', idle: i,
+	var g = h.riseGrade(x);
+	return { grade: g.grade, band: g.band, idle: i,
 		dn: d > 0 ? Math.max(0, d - i) : null, up: u > 0 ? Math.max(0, u - i) : null };
 }
 
@@ -217,7 +216,15 @@ function updn(up, dn, fmt) {
 var FCOLS = [ [ _('Class'), 0, '11ch' ], [ _('Proto'), 0, '6ch' ], [ _('Source'), 0, '15ch' ],
 	[ _('Sport'), 1, '7ch' ], [ _('Destination'), 0, '15ch' ], [ _('Dport'), 1, '7ch' ],
 	[ _('Rate'), 1, '14ch' ], [ _('pps'), 1, '8ch' ], [ _('Total'), 1, '12ch' ] ];
-var FLOW_MAX = 6, CT_CAP = 50;
+var FLOW_MAX = 6, CT_CAP = 50, CT_DEV = 200;
+// "5 min", "3 h", "2 d": how long ago, from seconds.
+function agoText(s) {
+	return s < 90 ? _('just now') : s < 5400 ? Math.round(s / 60) + ' ' + _('min') : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' d';
+}
+function msTxt(v) { return v == null ? '\u2014' : v < 0 ? _('lost') : (v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)) + ' ms'; }
+// Short names for the install checks (the Health card; CHECKS has the long ones).
+var CHK_SHORT = { root_qdisc: _('Root qdisc'), ingress_qdisc: _('Ingress hook'), ifb_up: _('Download device'), ctinfo: _('DSCP restore'),
+	nft_table: _('nftables'), init: _('Init script'), hotplug: _('Hotplug hook') };
 
 return view.extend({
 	// load() answers from the last-known replies when this browser tab has
@@ -251,8 +258,18 @@ return view.extend({
 			cls:   E('div', { 'class': 'cbi-section qos-ex-card pro-cls' }),
 			flows: E('div', { 'class': 'cbi-section qos-ex-card qx-gflow' }),
 			radar: E('div', { 'class': 'cbi-section qos-ex-card pro-radar-card' }),
-			servers: E('div', { 'class': 'cbi-section qos-ex-card pro-best' })
+			servers: E('div', { 'class': 'cbi-section qos-ex-card pro-best' }),
+			lag:     E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			devices: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			speed:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			health:  E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			pfact:   E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			pfpk:    E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
+			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
+		var modsOn = h.proModules();
+		view.modOn = function(m) { return modsOn.indexOf(m) >= 0; };
+		view.lag = null; view.upd = [];
 
 		// ---- Controls: one switch each, restart / reload under the shaper.
 		function after(p) { return Promise.resolve(p).then(function(v) { view.poll(); return v; }); }
@@ -368,6 +385,7 @@ return view.extend({
 				if (m) kv[m[1]] = m[2];
 			});
 			view.idle = kv.phase === 'done' ? bloat(kv) : null;
+			view.speed = kv.phase === 'done' ? kv : null;
 			view.paint();
 		});
 		// Set up on other hardware (a config restored onto a new router),
@@ -394,22 +412,153 @@ return view.extend({
 			view.paint();
 		});
 
+		if (view.modOn('updates')) h.rpcSafe(h.callUpdateCheck(1), {}).then(function(r) { view.updR = r; view.updDone = true; view.paint(); });
 		view.paint();
 		h.pollWhile(head, function() { return view.poll(); },
 			!!((loaded[1] && loaded[1]._cached) || (loaded[2] && loaded[2]._cached)));
 
 		// The modules the user picked (System > Theme): Now playing and the
-		// controls are always there; the rest follow settings.pro_modules.
+		// every card follows settings.pro_mods.
 		var b = view.boxes, mods = h.proModules(), on = function(m) { return mods.indexOf(m) >= 0; };
-		var side = [ on('flows') ? b.flows : null, on('servers') ? b.servers : null ].filter(Boolean);
-		var rest = [];
-		if (on('radar') && side.length) rest.push(E('div', { 'class': 'pro-row2' }, [ b.radar, E('div', { 'class': 'pro-col' }, side) ]));
-		else if (on('radar')) rest.push(b.radar);
-		else if (side.length) rest.push(E('div', { 'class': 'pro-col' }, side));
-		if (on('queue')) rest.push(b.cls);
-		return E([], [ head, b.alert, b.setup,
-			E('div', { 'class': 'qx-hero pro-hero' + (on('bloat') ? '' : ' pro-hero-nb') }, [ b.now, on('bloat') ? b.bloat : null, ctl ].filter(Boolean)),
-			on('traffic') ? tiles : null ].concat(rest).filter(Boolean));
+		b.ctl = ctl; b.traffic = tiles;
+		view.lay = h.proLayout(mods);
+		view.grid = E('div', { 'class': 'pro-grid' });
+		view.layPaint(view.lay);
+		return E([], [ head, b.alert, b.setup, view.layWrap() ]);
+	},
+
+	// ---- Layout: every card (Now playing, Bufferbloat, Shaper, Traffic tiles and the picked
+	// modules) sits on a 12-column grid. On a wide screen, click a card: a grip at its top
+	// drags it to another place and a handle in its corner sizes it (wider / narrower in
+	// columns, taller from its content). Letting go saves the layout.
+	layBox: function(m) { return this.boxes[m === 'queue' ? 'cls' : m]; },
+	layPaint: function(lay) {
+		var view = this;
+		lay.forEach(function(x) {
+			var el = view.layBox(x.m);
+			if (!el) return;
+			el.setAttribute('data-m', x.m);
+			el.style.setProperty('--w', x.w);
+			el.style.setProperty('--r', x.r);
+			el.style.setProperty('--mh', x.mh ? x.mh + 'px' : '0px');
+			view.grid.appendChild(el);
+		});
+	},
+	// One shared grip, corner handle and outline, outside the cards (a card's content is
+	// rebuilt as it updates, so nothing is kept inside one). Click a card to select it
+	// (links and buttons in it still work); click elsewhere or press Esc to let go.
+	layWrap: function() {
+		var view = this, wrap = E('div', { 'class': 'pro-gridwrap' });
+		view.layOut = E('div', { 'class': 'qx-lay-sel', 'hidden': '' });
+		view.layGrip = E('div', { 'class': 'qx-lay-grip', 'hidden': '', 'title': _('Drag to move') }, '\u2807\u2807\u2807');
+		view.laySz = E('div', { 'class': 'qx-lay-size', 'hidden': '', 'title': _('Drag to resize') });
+		view.layGrip.addEventListener('pointerdown', function(ev) { if (view.laySel) view.layDrag(ev, view.laySel); });
+		view.laySz.addEventListener('pointerdown', function(ev) { if (view.laySel) view.laySize(ev, view.laySel); });
+		view.grid.addEventListener('click', function(ev) {
+			var t = ev.target;
+			while (t && t.parentNode !== view.grid) t = t.parentNode;
+			if (t && window.innerWidth > 900) view.laySelect(t);
+		});
+		document.addEventListener('click', function(ev) {
+			if (view.laySel && !wrap.contains(ev.target) && !(ev.target.closest && ev.target.closest('.qx-lay-grip, .qx-lay-size'))) view.laySelect(null);
+		});
+		document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') view.laySelect(null); });
+		window.addEventListener('resize', function() { view.layPlace(); });
+		if (window.ResizeObserver) view.layRO = new ResizeObserver(function() { view.layPlace(); });
+		wrap.appendChild(view.grid);
+		[ view.layOut, view.layGrip, view.laySz ].forEach(function(n) { wrap.appendChild(n); });
+		view.layWrapEl = wrap;
+		return wrap;
+	},
+	laySelect: function(el) {
+		var view = this;
+		if (view.laySel && view.layRO) view.layRO.unobserve(view.laySel);
+		view.laySel = el;
+		if (el && view.layRO) view.layRO.observe(el);
+		view.layPlace();
+	},
+	layPlace: function() {
+		var view = this, el = view.laySel, on = !!el && window.innerWidth > 900;
+		[ view.layOut, view.layGrip, view.laySz ].forEach(function(n) { n.hidden = !on; });
+		if (!on) return;
+		var w = view.layWrapEl.getBoundingClientRect(), r = el.getBoundingClientRect();
+		var set = function(n, x, y, ww, hh) {
+			n.style.left = (x - w.left) + 'px'; n.style.top = (y - w.top) + 'px';
+			if (ww != null) { n.style.width = ww + 'px'; n.style.height = hh + 'px'; }
+		};
+		set(view.layOut, r.left, r.top, r.width, r.height);
+		set(view.layGrip, r.left + r.width / 2 - view.layGrip.offsetWidth / 2, r.top - view.layGrip.offsetHeight / 2);
+		set(view.laySz, r.right - 14, r.bottom - 14);
+	},
+	layRead: function() {
+		return [].slice.call(this.grid.children).map(function(el) {
+			return { m: el.getAttribute('data-m'), w: +el.style.getPropertyValue('--w') || 12, r: +el.style.getPropertyValue('--r') || 1,
+				mh: parseInt(el.style.getPropertyValue('--mh'), 10) || 0 };
+		});
+	},
+	// Follow the pointer until it is let go, then call done(); the page does not
+	// act on clicks meanwhile.
+	layTrack: function(move, done) {
+		var g = this.grid, up = function() {
+			g.classList.remove('qx-lay-busy');
+			document.removeEventListener('pointermove', move);
+			document.removeEventListener('pointerup', up);
+			document.removeEventListener('pointercancel', up);
+			done();
+		};
+		g.classList.add('qx-lay-busy');
+		document.addEventListener('pointermove', move);
+		document.addEventListener('pointerup', up);
+		document.addEventListener('pointercancel', up);
+	},
+	layDrag: function(ev, el) {
+		var view = this, g = view.grid, before = view.layString();
+		if (ev.button) return;
+		ev.preventDefault();
+		el.classList.add('qx-lay-moving');
+		view.layTrack(function(e) {
+			var t = document.elementFromPoint(e.clientX, e.clientY);
+			while (t && t.parentNode !== g) t = t.parentNode;
+			if (!t || t === el) return;
+			var r = t.getBoundingClientRect();
+			var after = (e.clientY - r.top) / r.height > 0.5 && (e.clientX - r.left) / r.width > 0.5;
+			g.insertBefore(el, after ? t.nextSibling : t);
+			view.layPlace();
+		}, function() {
+			el.classList.remove('qx-lay-moving');
+			view.layPlace();
+			view.laySave(before);
+		});
+	},
+	laySize: function(ev, el) {
+		var view = this, g = view.grid, before = view.layString();
+		if (ev.button) return;
+		ev.preventDefault();
+		var col = (g.getBoundingClientRect().width + 12) / 12,
+			x0 = ev.clientX, y0 = ev.clientY,
+			w0 = +el.style.getPropertyValue('--w') || 12, h0 = el.getBoundingClientRect().height, nat;
+		el.style.setProperty('--mh', '0px');
+		nat = el.getBoundingClientRect().height;
+		el.style.setProperty('--mh', Math.round(h0) + 'px');
+		view.layTrack(function(e) {
+			var w = Math.max(h.LAY_W[0], Math.min(h.LAY_W[1], Math.round(w0 + (e.clientX - x0) / col)));
+			var mh = Math.round((h0 + e.clientY - y0) / 20) * 20;
+			el.style.setProperty('--w', w);
+			el.style.setProperty('--mh', (mh <= nat + 10 ? 0 : Math.min(h.LAY_MH, mh)) + 'px');
+			view.layPlace();
+		}, function() { view.laySave(before); });
+	},
+	layString: function() { return h.layString(this.layRead()); },
+	// Saved at once when a card is let go (nothing is sent if it did not change).
+	laySave: function(before) {
+		var view = this, v = view.layString();
+		if (v === before) return;
+		return h.callUiLayout(v).then(function(r) {
+			if (!(r && r.ok)) throw new Error('refused');
+			return h.uciReload();
+		}).catch(function() {
+			h.notifyErr(_('Could not save the layout'));
+		});
 	},
 
 	// One live sample. Counters are cumulative: the first sample, or a
@@ -472,10 +621,10 @@ return view.extend({
 	// original direction coming in). Their sum is the Gaming traffic tile,
 	// whatever the queue type.
 	ctIngest: function(text) {
-		var C = this.ct, L = this.lt, now = Date.now() / 1000, dt = C.t ? now - C.t : 0, next = {}, rows = [], ub = 0, db = 0;
+		var C = this.ct, L = this.lt, now = Date.now() / 1000, dt = C.t ? now - C.t : 0, next = {}, rows = [], ub = 0, db = 0, devs = {};
 		String(text || '').split(/\n/).forEach(function(line) {
 			var r = h.ctRow(line);
-			if (!r || r.proto !== 'udp' || r.dscp !== 'ef') return;
+			if (!r) return;
 			r.key = r.fam + ':' + r.src + '/' + r.sport + '->' + r.dst + '/' + r.dport;
 			var p = C.prev[r.key];
 			next[r.key] = { up: r.upPkts, dn: r.dnPkts, ub: r.upBytes, db: r.dnBytes };
@@ -484,9 +633,17 @@ return view.extend({
 			r.dnPps = Math.max(0, Math.round((r.dnPkts - p.dn) / dt));
 			r.upBps = Math.max(0, Math.round((r.upBytes - p.ub) / dt));
 			r.dnBps = Math.max(0, Math.round((r.dnBytes - p.db) / dt));
-			if (!h.isLan(r.src) && h.isLan(r.rsrc)) [ 'Pps', 'Bps', 'Pkts', 'Bytes' ].forEach(function(k) {
+			var lanUp = h.isLan(r.src) || !h.isLan(r.rsrc);
+			if (!lanUp) [ 'Pps', 'Bps', 'Pkts', 'Bytes' ].forEach(function(k) {
 				var x = r['up' + k]; r['up' + k] = r['dn' + k]; r['dn' + k] = x;
 			});
+			// Per device (Top devices): the LAN end of the flow; LAN to LAN is not the line.
+			var dip = lanUp ? r.src : r.rsrc;
+			if (!(h.isLan(r.dst) && h.isLan(r.src)) && dip) {
+				var dv = devs[dip] || (devs[dip] = { ip: dip, up: 0, dn: 0 });
+				dv.up += r.upBps; dv.dn += r.dnBps;
+			}
+			if (r.proto !== 'udp' || r.dscp !== 'ef') return;
 			ub += r.upBps; db += r.dnBps;
 			if (r.upPps + r.dnPps > 0) rows.push(r);
 		});
@@ -495,6 +652,8 @@ return view.extend({
 			L.G.push({ t: now * 1000, dn: db * 8, up: ub * 8 });
 			while (L.G.length > 1 && L.G[0].t < (now - WIN) * 1000) L.G.shift();
 		}
+		C.devs = Object.keys(devs).map(function(k) { return devs[k]; }).filter(function(d) { return d.up + d.dn > 0; })
+			.sort(function(a, z) { return (z.up + z.dn) - (a.up + a.dn); });
 		C.rows = rows.sort(function(a, z) { return (z.upPps + z.dnPps) - (a.upPps + a.dnPps); });
 		C.n = (C.n || 0) + 1;
 	},
@@ -513,8 +672,10 @@ return view.extend({
 			h.rpcSafe(h.callState()),
 			pfDue ? h.rpcSafe(h.callPfServers(), { servers: [] }) : null,
 			view.sample(),
-			h.running(old) ? h.rpcSafe(h.callConntrack(CT_CAP)) : null
+			h.running(old) ? h.rpcSafe(h.callConntrack(view.modOn('devices') ? CT_DEV : CT_CAP)) : null,
+			view.modOn('lag') ? h.rpcSafe(h.callLagmon(false), {}) : null
 		]).then(function(r) {
+			if (r[5] && !r[5]._err) view.lag = r[5];
 			if (!r[1]._err) { view.stOut = r[1].output || ''; h.barFeed(r[1]); }
 			if (h.pfReal(r[2])) view.pf = r[2];
 			if (r[4] && !r[4]._err) view.ctIngest(r[4].output);
@@ -653,19 +814,26 @@ return view.extend({
 		// ---- Bufferbloat: the last speed test's grade (a ring, as the Dashboard's
 		// grade rings), or a pointer to Auto Setup's test.
 		var bl = view.idle;
-		fill(b.bloat, JSON.stringify(bl ? [ bl.grade, bl.dn, bl.up ] : null), function() {
+		var blAge = view.speed ? Math.max(0, (+view.speed.now || 0) - (+view.speed.at || 0)) : -1;
+		var BLW = { 'A+': _('Excellent'), 'A': _('Great'), 'B': _('Good'), 'C': _('Fair'), 'D': _('Poor'), 'F': _('Bad') };
+		fill(b.bloat, JSON.stringify(bl ? [ bl.grade, bl.dn, bl.up, bl.idle, Math.round(blAge / 60) ] : null), function() {
 			if (!bl) return [ E('div', { 'class': 'qx-label' }, _('Bufferbloat')),
 				E('div', { 'class': 'pro-ring none' }, '—'),
 				E('div', { 'class': 'qx-sub' }, _('Not measured yet. Run the speed test on Auto Setup.')) ];
 			return [ E('div', { 'class': 'qx-label' }, _('Bufferbloat')),
 				E('div', { 'class': 'pro-ring ' + bl.band, 'title': _('The ping rise under load, from the last speed test') }, bl.grade),
+				E('div', { 'class': 'qx-now-title' }, BLW[bl.grade] || ''),
 				E('div', { 'class': 'qx-sub' }, (bl.dn != null ? '+' + Math.round(bl.dn) + ' ms ↓' : '') +
-					(bl.dn != null && bl.up != null ? ' · ' : '') + (bl.up != null ? '+' + Math.round(bl.up) + ' ms ↑' : '')) ];
+					(bl.dn != null && bl.up != null ? ' · ' : '') + (bl.up != null ? '+' + Math.round(bl.up) + ' ms ↑' : '') + ' ' + _('under load')),
+				E('div', { 'class': 'qx-sub' }, _('Idle ping %d ms').format(Math.round(bl.idle)) + (blAge >= 0 ? ' · ' + _('tested %s ago').format(agoText(blAge)) : '')) ];
 		});
 
 		// ---- Traffic by class: each class's rate, both ways, in the colour the
 		// whole app gives that class.
-		fill(b.cls, JSON.stringify([ running, pfo, Object.keys(view.lt.cls.down).map(function(n) { return [ n, Math.round(view.lt.cls.down[n] / 1e3), Math.round((view.lt.cls.up[n] || 0) / 1e3) ]; }) ]), function() {
+		var qWait = [ 'down', 'up' ].map(function(d) { var S = view.lt.S[d], x = S[S.length - 1]; return x && x.dl != null ? x.dl : null; });
+		var qEv = 0;
+		[ 'down', 'up' ].forEach(function(d) { view.lt.S[d].forEach(function(x) { qEv += x.ev || 0; }); });
+		fill(b.cls, JSON.stringify([ running, pfo, qWait.map(function(v) { return v == null ? null : Math.round(v * 10); }), qEv, Object.keys(view.lt.cls.down).map(function(n) { return [ n, Math.round(view.lt.cls.down[n] / 1e3), Math.round((view.lt.cls.up[n] || 0) / 1e3) ]; }) ]), function() {
 			var title = E('h3', { 'class': 'qos-ex-card-title' }, [ _('Traffic by class'),
 				E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]);
 			var names = {};
@@ -683,7 +851,7 @@ return view.extend({
 					E('span', { 'class': 'pro-cls-n' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(n) }), n ]),
 					E('div', { 'class': 'pro-seg pro-seg-s' }, [ i ]),
 					E('span', { 'class': 'pro-cls-v' }, '↓ ' + h.fmtRate(dn) + ' · ↑ ' + h.fmtRate(up)) ]);
-			})) ];
+			})), E('div', { 'class': 'qx-sub pro-cls-foot' }, _('Gaming wait ↓ %s · ↑ %s · %d drops or marks in %d min').format(msTxt(qWait[0]), msTxt(qWait[1]), qEv, WIN / 60)) ];
 		});
 
 		// ---- Controls --------------------------------------------------
@@ -716,8 +884,10 @@ return view.extend({
 		[ [ 'down', 'dn', 'dl_kbps', dlEff ], [ 'up', 'up', 'ul_kbps', ulEff ] ].forEach(function(p) {
 			var S = LT.S[p[0]], s = S[S.length - 1], sh = (+LT.meta[p[2]] || 0) * 1000;
 			h.setText(tv[p[1]], s ? h.fmtRate(s.r) : '—');
+			var pk = 0; S.forEach(function(x) { if (x.r > pk) pk = x.r; });
+			var pc = s && sh ? s.r / sh : 0;
 			h.setText(tv[p[1] + 's'], pfo ? _('not shaped') : !running ? _('shaper off') : p[3] === '0' ? _('not shaped')
-				: sh ? _('of %s Mbps').format(h.fmtMbps(sh / 1000)) : '');
+				: sh ? _('%s of %s Mbit/s').format(pc < 0.01 ? '<1%' : Math.round(pc * 100) + '%', h.fmtMbps(sh / 1000)) + (pk ? ' \u00b7 ' + _('peak %s').format(h.fmtRate(pk)) : '') : '');
 			view.gq[p[1]].set(s && sh ? s.r / sh : 0);
 		});
 		var G = LT.G, gl = G[G.length - 1];
@@ -750,7 +920,7 @@ return view.extend({
 				: _('No game traffic right now; it shows once a gaming device plays.')) ];
 			// data-title: the theme's phone layout labels each stacked cell.
 			function td(i, v) { return E('td', { 'class': 'td' + (FCOLS[i][1] ? ' right' : ''), 'data-title': FCOLS[i][0] }, [ v ]); }
-			return [ title, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn' }, [
+			return [ title, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
 				E('tr', { 'class': 'tr table-titles' }, FCOLS.map(function(c) {
 					return E('th', { 'class': 'th' + (c[1] ? ' right' : ''), 'style': 'width:' + c[2] }, c[0]);
 				}))
@@ -800,12 +970,178 @@ return view.extend({
 				i.style.width = Math.max(3, Math.min(100, r.ping * 100 / full)).toFixed(0) + '%';
 				i.style.background = 'var(--qx-' + (lim > 0 && r.ping > lim ? 'bad' : r.ping <= 40 ? 'good' : 'ok') + ')';
 				return E('div', { 'class': 'pro-best-row' + (r.ip === bplay ? ' play' : '') }, [
-					E('span', { 'class': 'pro-best-n' }, [ [ r.city, r.country ].filter(Boolean).join(', ') || r.ip, ' ', E('code', {}, [ r.ip ]),
-						r.ip === bplay ? E('span', { 'class': 'label pf-pill on' }, _('in play')) : '' ]),
+					E('span', { 'class': 'pro-best-n' }, [
+						E('span', { 'class': 'pro-best-c' }, [ [ r.city, r.country ].filter(Boolean).join(', ') || r.ip ]),
+						E('span', { 'class': 'pro-best-ip' }, [ E('code', {}, [ r.ip ]),
+							r.ip === bplay ? E('span', { 'class': 'label pf-pill on' }, _('in play')) : '' ]) ]),
 					E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]),
 					E('b', { 'class': 'pro-best-ms' }, r.ping + ' ms') ]);
 			})) ];
 		});
+
+		// ---- The small cards: only those switched on (System > Theme). Each
+		// shows its figures at a glance; all read what the page already has
+		// (the poll's state, live sample, connection table and Lag Monitor
+		// reply; the speed test and update check are asked once).
+		function mini(title, link, kids) {
+			return [ E('h3', { 'class': 'qos-ex-card-title' }, [ title, link ? E('span', { 'class': 'qos-ex-tools' }, link) : '' ]),
+				E('div', { 'class': 'pro-mini-b' }, kids) ];
+		}
+		function line(a, b) { return E('div', { 'class': 'pro-mini-r' }, [ E('span', { 'class': 'qx-sub' }, a), E('b', {}, b) ]); }
+		function note(t) { return E('div', { 'class': 'qx-sub' }, t); }
+		function dot(cls) { return E('span', { 'class': 'dot' + (cls ? ' ' + cls : '') }); }
+
+		// Lag Monitor: the game queue wait over the last 5 minutes (lagmon
+		// columns as lagmonitor.js), the browsing ping, the gateway, losses
+		// and the latest spike.
+		if (view.modOn('lag')) {
+			var d = view.lag, S = (d && d.samples) || [], EV = (d && d.events) || [], lk = h.go([ 'live', 'lagmonitor' ], _('Open'));
+			var lastOf = function(k) { for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k]; return null; };
+			var stat = function(k) {
+				var n = 0, sum = 0, mx = 0;
+				S.forEach(function(x) { if (x[k] != null && x[k] >= 0) { n++; sum += x[k]; if (x[k] > mx) mx = x[k]; } });
+				return n ? { avg: Math.round(sum / n), max: mx } : null;
+			};
+			var lev = EV.length ? EV[EV.length - 1] : null, lt = d && d.lost ? d.lost : {};
+			fill(b.lag, JSON.stringify([ d ? [ d.enabled, d.running, d.shaping ] : null, S.slice(-60).map(function(x) { return [ x[2], x[9], x[1] ]; }), lev ? lev[0] : 0, EV.length, lt ]), function() {
+				if (!d) return mini(_('Lag Monitor'), lk, [ note(_('Reading…')) ]);
+				if (!d.enabled) return mini(_('Lag Monitor'), lk, [ note(_('Off. Turn it on to watch your ping for lag spikes.')) ]);
+				if (d.shaping === 0 || !d.running) return mini(_('Lag Monitor'), lk, [ note(_('Waiting: it runs while the shaper runs.')) ]);
+				var cut = Date.now() / 1000 - 86400, n = EV.filter(function(e) { return e[0] >= cut; }).length;
+				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP') };
+				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; }), gs = stat(2);
+				var lost = (lt.game | 0) + (lt.web | 0) + (lt.def | 0) + (lt.gw | 0) + (lt.udp | 0);
+				return mini(_('Lag Monitor'), lk, [
+					h.qxSpark(gp, function(hi) { return _('Game queue wait over the last minutes, peak %d ms').format(hi); }),
+					line(_('Game queue'), msTxt(lastOf(2)) + (gs ? ' \u00b7 ' + _('avg %d, peak %d').format(gs.avg, gs.max) : '')),
+					line(_('Browsing ping'), msTxt(lastOf(9))), line(_('Gateway'), msTxt(lastOf(1))),
+					note(!n ? _('No lag spikes in 24 hours.') + (lost ? ' ' + _('%d lost pings.').format(lost) : '')
+						: _('%d spike(s) in 24 hours. Latest %s ago: %s, %s.').format(n, agoText(Math.max(0, Date.now() / 1000 - lev[0])),
+							CAUSE[lev[9]] || lev[9], (lev[2] != null ? lev[2] : '?') + ' \u2192 ' + lev[3] + ' ms')) ]);
+			});
+		}
+
+		// Top devices: the busiest LAN devices from the connection table (the
+		// busiest flows only, so a rate is a close estimate, not a meter).
+		if (view.modOn('devices')) {
+			var ipName = {};
+			Object.keys(view.macMap).forEach(function(mac) {
+				(view.macMap[mac] || []).forEach(function(ip) { if (view.names[mac]) ipName[String(ip).toLowerCase()] = view.names[mac]; });
+			});
+			var dl = (view.ct.devs || []), dtop = dl.length ? dl[0].up + dl[0].dn : 1, dsum = 0, dd = 0, du = 0;
+			dl.forEach(function(x) { dsum += x.up + x.dn; dd += x.dn; du += x.up; });
+			fill(b.devices, JSON.stringify([ running, pfo, view.ct.n | 0, dl.slice(0, 5).map(function(x) { return [ x.ip, Math.round((x.up + x.dn) / 1e3) ]; }), Object.keys(ipName).length ]), function() {
+				var lk2 = h.go([ 'live', 'flows' ], _('Flows'));
+				if (!dl.length) return mini(_('Top devices'), lk2, [ note(pfo ? _('Ping Filter only: no connection counts.') : !running ? _('Shaper off.') : (view.ct.n | 0) < 2 ? _('Measuring…') : _('No traffic right now.')) ]);
+				function sh(n) { return h.fmtRate(n * 8).replace(/\s?([MkG])bit\/s/, '$1'); }
+				return mini(_('Top devices'), lk2, [ E('div', { 'class': 'pro-cls-rows' }, dl.slice(0, 4).map(function(x) {
+					var i = E('i');
+					i.style.width = Math.max(3, Math.min(100, (x.up + x.dn) * 100 / dtop)).toFixed(0) + '%';
+					return E('div', { 'class': 'pro-dev-row' }, [
+						E('span', { 'class': 'pro-cls-n', 'title': x.ip }, ipName[x.ip.toLowerCase()] || x.ip),
+						E('span', { 'class': 'pro-cls-v', 'title': _('Download, upload and share of the busiest flows') },
+							'\u2193' + sh(x.dn) + ' \u2191' + sh(x.up) + ' \u00b7 ' + Math.round((x.up + x.dn) * 100 / dsum) + '%'),
+						E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]) ]);
+				})), note(_('%d active \u00b7 \u2193 %s \u2191 %s in all').format(dl.length, sh(dd), sh(du))) ]);
+			});
+		}
+
+		// Last speed test: the saved Auto Setup result.
+		if (view.modOn('speed')) {
+			var sp = view.speed, age = sp ? Math.max(0, (+sp.now || 0) - (+sp.at || 0)) : 0;
+			var dKb = sp ? +sp.down_kbps || 0 : 0, uKb = sp ? +sp.up_kbps || 0 : 0;
+			fill(b.speed, JSON.stringify([ sp ? [ dKb, uKb, Math.round(age / 60), sp.ping_idle, sp.streams ] : null, view.idle ? [ view.idle.grade, view.idle.dn, view.idle.up ] : '', dlEff, ulEff ]), function() {
+				var lk3 = h.go([ 'autosetup' ], _('Test'));
+				if (!sp) return mini(_('Last speed test'), lk3, [ note(_('Not tested yet. Run the speed test on Auto Setup.')) ]);
+				function big(v, kb, eff, lbl) {
+					var e = +eff || 0;
+					return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, lbl),
+						E('div', { 'class': 'qx-big qx-mid' }, [ h.fmtMbps(kb), E('small', {}, ' Mbit/s') ]),
+						E('div', { 'class': 'qx-sub' }, e && kb ? _('shaped %s (%d%%)').format(h.fmtMbps(e), Math.round(e * 100 / kb)) : _('not shaped')) ]);
+				}
+				var when = new Date(Date.now() - age * 1000);
+				return mini(_('Last speed test'), lk3, [
+					E('div', { 'class': 'pro-mini-2' }, [ big('dn', dKb, dlEff, _('Download')), big('up', uKb, ulEff, _('Upload')) ]),
+					sp.ping_idle ? line(_('Idle ping'), msTxt(+sp.ping_idle)) : '',
+					view.idle ? line(_('Bufferbloat'), view.idle.grade + ' \u00b7 ' + (view.idle.dn != null ? '+' + Math.round(view.idle.dn) + ' \u2193' : '') +
+						(view.idle.up != null ? ' +' + Math.round(view.idle.up) + ' \u2191 ms' : ' ms')) : '',
+					note(_('Run %s ago').format(agoText(age)) + ', ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' +
+						when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })) ]);
+			});
+		}
+
+		// Health: each install check with its state, the first fault by name.
+		if (view.modOn('health')) {
+			var nBad = bad.length + warns.length;
+			fill(b.health, JSON.stringify([ enabled, running, CHECKS.map(function(c) { return st[c[0]]; }), warns.length, st.uptime_s ? Math.round(st.uptime_s / 60) : 0, st.wan ]), function() {
+				var lk4 = h.go([ 'system', 'status' ], _('Open'));
+				if (!enabled) return mini(_('Health'), lk4, [ note(_('The shaper is off.')) ]);
+				return mini(_('Health'), lk4, [ E('div', { 'class': 'pro-checks' }, CHECKS.map(function(c) {
+						var off = h.compOff(st, c[0]), ok = off || st[c[0]] === '1';
+						return E('span', { 'class': 'qos-ex-check ' + (ok ? 'ok' : 'bad'), 'title': c[1] }, [ dot(), CHK_SHORT[c[0]] || c[1] ]);
+					})),
+					warns.length ? E('div', { 'class': 'qos-ex-warn-text qx-warn' }, warns[0]) : '',
+					line(_('Shaper'), running ? _('Running') + (st.uptime_s ? ' \u00b7 ' + h.fmtUptime(st.uptime_s) : '') : _('Not running')),
+					line(_('Line'), (st.wan || '?') + (st.qdisc ? ' \u00b7 ' + String(h.qdiscDisplay(st.qdisc)).toUpperCase() : '')),
+					!nBad ? E('div', { 'class': 'qos-ex-check ok' }, [ dot(), _('All %d checks pass').format(CHECKS.length) ]) : E('div', { 'class': 'qos-ex-check bad' }, [ dot(), _('%d thing(s) need attention').format(nBad) ]) ]);
+			});
+		}
+
+		// Ping Filter at a glance: what it does, the server in play, the counts.
+		if (view.modOn('pfact')) {
+			var nd = h.pfDevIps().length, held = 0, bestMs = 0;
+			(j.servers || []).forEach(function(x) {
+				if (x.state === 'held') held++;
+				if (/^(allowed|whitelist)$/.test(x.state) && x.ping > 0 && (!bestMs || x.ping < bestMs)) bestMs = x.ping;
+			});
+			fill(b.pfact, JSON.stringify([ pfOn, act, cnt.live, cnt.allowed, cnt.blocked, held, nd, pfProfile(j), j.game || '', lv ? [ lv.ip, lv.ping ] : 0, bestMs ]), function() {
+				var lk5 = h.go([ 'pingfilter', 'dashboard' ], _('Open'));
+				if (!pfOn) return mini(_('Ping Filter'), lk5, [ note(_('Off. It blocks game servers that are too far or too slow.')) ]);
+				var where = lv ? lv.city || lv.country || lv.ip : '';
+				return mini(_('Ping Filter'), lk5, [ line(_('Mode'), pfProfile(j)),
+					line(_('Status'), (act === 'active' ? _('In match') : act === 'matchmaking' ? _('Matchmaking') : _('Watching')) + (j.game ? ' \u00b7 ' + j.game : '')),
+					lv ? line(_('Playing on'), where + (lv.ping > 0 ? ' \u00b7 ' + lv.ping + ' ms' : '')) : '',
+					line(_('Servers'), _('%d allowed \u00b7 %d blocked').format(cnt.allowed, cnt.blocked) + (held ? ' \u00b7 ' + _('%d held').format(held) : '')),
+					bestMs ? line(_('Lowest ping'), bestMs + ' ms') : '',
+					line(_('Devices watched'), String(nd)) ]);
+			});
+		}
+
+		// Ping Filter packets, all servers together: game UDP let through and
+		// stopped (while a mode is tried, "would be stopped") since the filter started.
+		if (view.modOn('pfpk')) {
+			var dk = j.drops || {}, tried = (j.trying | 0) === 1, udp = dk.udp | 0;
+			var stop = tried ? dk.would | 0 : (dk.blocked | 0) + (dk.held | 0), acc = tried ? udp : Math.max(0, udp - stop);
+			fill(b.pfpk, JSON.stringify([ pfOn, tried, acc, stop ]), function() {
+				var lk7 = h.go([ 'pingfilter', 'servers' ], _('Open'));
+				if (!pfOn) return mini(_('Ping Filter packets'), lk7, [ note(_('Off. Turn the Ping Filter on to count packets.')) ]);
+				var all = tried ? acc : acc + stop;
+				return mini(_('Ping Filter packets'), lk7, [ line(_('Accepted'), acc.toLocaleString()),
+					line(tried ? _('Would be stopped') : _('Dropped'), stop.toLocaleString()),
+					line(_('Share stopped'), all ? (Math.round(stop * 1000 / all) / 10) + '%' : '\u2014'),
+					note(_('Game UDP, all servers, since the filter started.')) ]);
+			});
+		}
+
+		// Updates: the installed and latest versions, from the router's
+		// cached check (asked once when the page opens).
+		if (view.modOn('updates')) {
+			var ur = view.updR || {}, UN = { luci: _('LuCI app'), pf: _('Ping Filter'), shaper: _('Shaper') };
+			var inst = { luci: '__VERSION__'.replace(/^v/, ''), pf: st.pf_ver || ur.i_pf || '', shaper: st.version || ur.i_shaper || '' };
+			var newer = ur.checked && !ur.off && !ur.error ? h.updNewer(ur, { shaper: ur.i_shaper, pf: ur.i_pf, luci: inst.luci }) : [];
+			fill(b.updates, JSON.stringify([ !!view.updDone, ur.checked, ur.off, ur.error, ur.branch, newer, inst ]), function() {
+				var lk6 = h.go([ 'system', 'maintenance' ], _('Open'));
+				if (!view.updDone) return mini(_('Updates'), lk6, [ note(_('Checking…')) ]);
+				var rows = [ 'luci', 'pf', 'shaper' ].map(function(k) {
+					var late = ur.pkg ? h.verMod(ur['f_' + k] || '') : (ur[k] || '');
+					return line(UN[k], E([], [ 'v' + (inst[k] || '?'), newer.indexOf(k) >= 0 ? E('span', { 'class': 'pro-upd-new' }, ' \u2192 v' + late) : ' \u2713' ]));
+				});
+				return mini(_('Updates'), lk6, rows.concat(
+					ur.off ? note(_('The automatic update check is off.')) : ur.error || !ur.checked ? note(_('Could not check GitHub just now.'))
+					: newer.length ? E('div', { 'class': 'qos-ex-check bad' }, [ dot(), _('A newer version is out') ])
+					: E('div', { 'class': 'qos-ex-check ok' }, [ dot(), _('Up to date') + (ur.branch ? ' \u00b7 ' + ur.branch : '') ]) ));
+			});
+		}
 	},
 
 	handleSave:      null,

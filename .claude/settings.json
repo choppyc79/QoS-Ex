@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(dash -n *)",
+      "Bash(bash --posix -n *)",
+      "Bash(busybox ash -n *)",
+      "Bash(shellcheck *)",
+      "Bash(node --check *)",
+      "Bash(sh tools/mkluci.sh check)",
+      "Bash(sh tools/mkluci.sh)",
+      "Bash(sh tools/mkmanifest.sh*)"
+    ],
+    "ask": [
+      "Bash(git push*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(rm -rf *)"
+    ]
+  }
+}

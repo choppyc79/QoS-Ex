@@ -5,8 +5,8 @@
 'require poll';
 'require view.qos-ex._helpers as h';
 
-/* QoS-Ex Pro Ping Filter Dashboard (the page for System > Theme > QoS-Ex Pro):
- * the same data, polling and controls as the default Dashboard, laid out as a
+/* QoS-Ex Pro Ping Filter Dashboard:
+ * the same data, polling and controls as the old Dashboard, laid out as a
  * game HUD (a big ping, LED-segment meters, a ladder with score bars).
  *
  * Ping Filter → Dashboard, laid out as the Overview: Now playing with its
@@ -96,6 +96,11 @@ return view.extend({
 			if (r[1]) view.macMap = h.pfMacMap(h.parseState(r[1].output || '').state);
 			if (r[2]) view.hints = r[2];
 			if (r[0] && r[0].sessions) view.hist = r[0].sessions;
+			// The lag spikes of the last match: asked again only while its
+			// line in the history is new or still growing.
+			var m = (view.hist || [])[0];
+			if (!m || (view.lag && view._lagTs === m.ts && Date.now() / 1000 - m.ts > 300)) return;
+			return h.callLagmon(false).then(function(d) { view.lag = d; view._lagTs = m.ts; }).catch(function() {});
 		});
 	},
 
@@ -178,7 +183,7 @@ return view.extend({
 		// Watch only: ping mode with no limit.
 		var watch = (j.block_mode !== 'distance' && (j.threshold | 0) === 0);
 
-		var pfOn = (j.enabled === 1 || j.enabled === '1');
+		var pfOn = h.pfOn(j);
 		// The devices PF actually watches. pf_apply_device_filter() drops a
 		// ticked entry that is no longer a gaming device, and an empty
 		// intersection means PF has NO sources -- it does not fall back to
@@ -355,7 +360,7 @@ return view.extend({
 				: [ 'radius', Math.min(20000, Math.round(km * 1.25)), _('Relax radius to %d km') ];
 			els.push(E('div', { 'class': 'pf2-learn' }, [
 				_('Matchmaking looks stuck: servers blocked, no game started.') + ' ',
-				E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(view, function() {
+				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
 					return h.callPfAction(relax[0], '', relax[1]).then(function(r) {
 						if (!(r && r.ok)) h.notifyErr(_('Action failed'));
 						return view.refresh();
@@ -502,7 +507,9 @@ return view.extend({
 		view.gq.png.set(lp && lim ? lp / lim : 0);
 		var tried = (j.trying | 0) === 1, nb = tried ? cnt.would : cnt.blocked, tot = cnt.allowed + nb;
 		h.setText(tv.alw, String(cnt.allowed));
-		h.setText(tv.alws, (tried ? _('%d would be blocked') : _('%d blocked')).format(nb));
+		var dk = j.drops || {}, dpk = (tried ? dk.would : dk.blocked) | 0;
+		h.setText(tv.alws, (tried ? _('%d would be blocked') : _('%d blocked')).format(nb) +
+			(dpk > 0 ? ' \u00b7 ' + (tried ? _('%s packets would be stopped') : _('%s packets stopped')).format(dpk.toLocaleString()) : ''));
 		view.gq.alw.set(tot ? cnt.allowed / tot : 0);
 		h.setText(tv.srv, String(cnt.live));
 		h.setText(tv.srvs, (cnt.cached ? _('+%d cached') : _('none cached')).format(cnt.cached) + ' \u00b7 ' + _('the last %d minutes').format(SRV_WIN / 60));
@@ -514,9 +521,12 @@ return view.extend({
 			}));
 		}
 
+		var mc = pfOn ? view.matchCard(live) : null;
 		if (pfOn) els.push(
 			E('div', { 'class': 'qx-hero pro-dhero' }, [ nowCard, stateCard ]),
-			view.tiles,
+			view.tiles);
+		if (mc) els.push(mc);
+		if (pfOn) els.push(
 			E('div', { 'class': 'cbi-section qos-ex-card pf2-hero' }, [
 				E('div', { 'class': 'qx-label' }, _('Mode')),
 				view.warn,
@@ -578,6 +588,45 @@ return view.extend({
 			chSlot.appendChild((view._ch || (view._ch = makeChart())).node);
 			view.drawChart();
 		}
+	},
+
+	// The last match in one place: its server and pings (the play history) and
+	// the lag spikes Lag Monitor logged between its start and its end.
+	matchCard: function(live) {
+		var view = this, m = (view.hist || [])[0];
+		if (!m) return null;
+		var on = live && live.ip === m.ip && Date.now() / 1000 - m.ts < 150;
+		var start = m.start || (m.ts - m.dur), lag = view.lag;
+		var ev = ((lag && lag.events) || []).filter(function(e) { return e[10] === 1 && e[0] <= m.ts && e[1] >= start; });
+		var by = {}, top = null;
+		ev.forEach(function(e) { by[e[9]] = (by[e[9]] || 0) + 1; });
+		Object.keys(by).forEach(function(c) { if (!top || by[c] > by[top]) top = c; });
+		var sc = h.score({ ping: m.ping, hist_jitter: m.jitter, hist_dur: m.dur, hist_gaps: m.gaps });
+		var v = function(x) { return x > 0 ? x + ' ms' : '\u2014'; };
+		var nstat = function(a, k) { return E('span', {}, [ E('b', {}, a), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
+		var said = ev.length > 1 ? _('%d lag spikes, most often: %s.').format(ev.length, h.lagCause[top] || top)
+			: ev.length ? _('1 lag spike: %s.').format(h.lagCause[top] || top)
+			: !lag ? _('No answer from Lag Monitor yet.')
+			: !lag.enabled ? _('Lag Monitor is off, so lag spikes are not logged.')
+			: !lag.running ? _('Lag Monitor is not running now, so lag spikes are not logged.')
+			: _('Lag Monitor logged no lag spikes in this match.');
+		return E('div', { 'class': 'cbi-section qos-ex-card pf2-match' }, [
+			E('div', { 'class': 'qx-label' }, [ on ? _('This match so far') : _('Last match'),
+				E('span', { 'class': 'qx-right' }, h.go([ 'live', 'lagmonitor' ], _('Lag Monitor'))) ]),
+			E('div', { 'class': 'qx-now-title' }, [ [ m.gname, [ m.city, m.country ].filter(Boolean).join(', ') ].filter(Boolean).join(' \u00b7 ') || m.ip, ' ', h.gradePill(sc) ]),
+			E('div', { 'class': 'qx-sub' }, [ E('code', {}, [ m.ip ]), ' ' + h.lagWhen(start) + ' \u00b7 ' + _('%d min').format(Math.max(1, Math.round((m.ts - start) / 60))) ]),
+			E('div', { 'class': 'qx-nowstats' }, [
+				nstat(v(m.avg || m.ping), m.avg > 0 ? _('average ping') : _('ping')),
+				m.avg > 0 ? nstat(v(m.low), _('lowest')) : '',
+				m.avg > 0 ? nstat(v(m.high), _('highest')) : '',
+				nstat('\u00b1' + (m.jitter | 0) + ' ms', _('jitter')),
+				nstat(String(m.gaps | 0), _('stutters')) ]),
+			E('p', { 'class': 'pf2-match-say' }, said),
+			ev.length ? E('ul', { 'class': 'pf2-match-ev' }, ev.slice(-5).reverse().map(function(e) {
+				return E('li', {}, h.lagWhen(e[0]) + ' \u00b7 ' + (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms \u00b7 ' +
+					Math.max(0, e[1] - e[0]) + ' s \u00b7 ' + (h.lagCause[e[9]] || e[9]));
+			})) : ''
+		]);
 	},
 
 	// Drawn at the box's pixel width, so it runs after the card is in the

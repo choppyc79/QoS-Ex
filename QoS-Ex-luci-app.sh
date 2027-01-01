@@ -11,12 +11,12 @@
 # world-writable. Pin it before the first write.
 umask 022
 
-VERSION="1.5.5.3"
+VERSION="1.5.5.46"
 # The app's files, and the sha256 of the tarball this installer was released
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="c3ab1249c47fff1d4da7e7de0d8bf770605f9b306da4565cbf440eab9a17a450"
+LUCI_TAR_SHA="f5c021f65bed00edde56c76c484e322b484cedf07e74c9c18dd51c113575bb89"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the
@@ -132,7 +132,12 @@ flush_luci() {
 	# and, occasionally, too short. Only meaningful after install -- on
 	# uninstall the shim is gone and the object is never coming back.
 	if [ "${1:-install}" = "install" ]; then
-		ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || _fl=1
+		# A reload can leave the object unregistered (seen after an apk
+		# upgrade, as pkg_setup in lib/install.sh does): restart rpcd then.
+		ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || {
+			/etc/init.d/rpcd restart >/dev/null 2>&1
+			ubus -t 5 wait_for "$APP" >/dev/null 2>&1 || _fl=1
+		}
 	fi
 	# Log every LuCI session out (1.1.0.2) so the next click lands on the
 	# login page and the fresh load pulls the new menu, ACL and views -- no
@@ -186,29 +191,11 @@ luci_tar_ok() {
 # Unpack the tarball to $SRC (in /tmp, removed at the end of install_all).
 # It is looked for beside this script, then in /root.
 luci_src() {
-	local here t r tried="" tar=""
+	local here t tar=""
 	here="$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 	for t in "$here/$LUCI_TAR" "/root/$LUCI_TAR"; do
 		luci_tar_ok "$t" && { tar="$t"; break; }
 	done
-	if [ -z "$tar" ]; then
-		# Not there, or not this release's: this script arrived without it
-		# (fetched by an install.sh from before 1.2.7.3, or copied by hand).
-		# QoS-Ex-install.sh -n downloads the whole set into /root and installs
-		# nothing (install.sh is its name before 1.2.7.4). Tried more than
-		# once: an old one fetches the current
-		# one first.
-		for t in "$here/QoS-Ex-install.sh" /root/QoS-Ex-install.sh "$here/install.sh" /root/install.sh; do
-			[ -f "$t" ] || continue
-			# Run from /root, $here and /root name the same file: once each.
-			r="$(readlink -f "$t" 2>/dev/null || echo "$t")"
-			case " $tried " in *" $r "*) continue ;; esac
-			tried="$tried $r"
-			printf '  %s..  %s not found - downloading the release files with %s -n%s\n' "$UI_D" "$LUCI_TAR" "$t" "$UI_0"
-			sh "$t" -n >/dev/null 2>&1 </dev/null
-			luci_tar_ok "/root/$LUCI_TAR" && { tar="/root/$LUCI_TAR"; break; }
-		done
-	fi
 	[ -n "$tar" ] || {
 		ui_warn "$LUCI_TAR (the app's files) is missing or is not this version's - run: sh /root/QoS-Ex-install.sh"
 		return 1
@@ -334,7 +321,7 @@ install_css() {
 }
 
 ################################################################################
-### Views (shared helpers + 11 pages)                                        ###
+### Views (shared helpers, Lag Monitor, router/ and pro/ pages)              ###
 ################################################################################
 # Every .js under the tarball's view/qos-ex/, written under the same name.
 # __CACHEBUST__ (the qos-ex.css link in _helpers.js) and __VERSION__ are
@@ -345,8 +332,8 @@ install_css() {
 install_views() {
 	local v="www/luci-static/resources/view/$APP" cb="${VTOK:-$VERSION}" f d bad=0
 	N_VIEWS=0
-	mkdir -p "$VIEW_DIR/pingfilter" "$VIEW_DIR/router" "$VIEW_DIR/pro" "$VIEW_DIR/stock"
-	for f in "$SRC/$v"/*.js "$SRC/$v"/pingfilter/*.js "$SRC/$v"/router/*.js "$SRC/$v"/pro/*.js "$SRC/$v"/stock/*.js; do
+	mkdir -p "$VIEW_DIR/router" "$VIEW_DIR/pro"
+	for f in "$SRC/$v"/*.js "$SRC/$v"/router/*.js "$SRC/$v"/pro/*.js; do
 		[ -f "$f" ] || continue
 		d="$VIEW_DIR/${f#"$SRC/$v/"}"
 		sed -e "s/__CACHEBUST__/$cb/g" -e "s/__VERSION__/v$VERSION/g" -e "s/__VTOK__/${VTOK}/g" "$f" > "$d"
@@ -408,7 +395,7 @@ tokenize_views() {
 	# 1. Point every `require view.qos-ex.<module> as <name>` (the helpers,
 	#    a router's two pages, the Pro kit) at the tokened module.
 	#    (_helpers.js itself has no such require, so skip it.)
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js; do
 		[ -f "$f" ] || continue
 		case "$f" in */_helpers.js) continue ;; esac
 		sed -i "s#\(require view\.qos-ex\.[A-Za-z0-9_.]*\) as #\1_${VTOK} as #g" "$f" || return 1
@@ -420,7 +407,7 @@ tokenize_views() {
 	fi
 
 	# 3. Rename every remaining view, preserving its subdirectory.
-	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/pingfilter/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js "$VIEW_DIR"/stock/*.js; do
+	for f in "$VIEW_DIR"/*.js "$VIEW_DIR"/router/*.js "$VIEW_DIR"/pro/*.js; do
 		[ -f "$f" ] || continue
 		d=$(dirname "$f"); b=$(basename "$f" .js)
 		case "$b" in _helpers_*) continue ;; esac   # already tokened in step 2
@@ -433,8 +420,7 @@ tokenize_views() {
 	#    that are not there. Both numbers are measured (a fixed 15 through
 	#    1.2.8.3 made a new view an install failure).
 	_ntok=0
-	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/pingfilter/*_"$VTOK".js \
-	         "$VIEW_DIR"/router/*_"$VTOK".js "$VIEW_DIR"/pro/*_"$VTOK".js "$VIEW_DIR"/stock/*_"$VTOK".js; do
+	for f in "$VIEW_DIR"/*_"$VTOK".js "$VIEW_DIR"/router/*_"$VTOK".js "$VIEW_DIR"/pro/*_"$VTOK".js; do
 		[ -f "$f" ] && _ntok=$((_ntok + 1))
 	done
 	[ "$_ntok" -gt 0 ] && [ "$_ntok" -eq "$N_VIEWS" ] || {
@@ -461,7 +447,9 @@ _vtok() { printf '%s_%s\n' "$(echo "$VERSION" | sed 's/[^0-9A-Za-z]/_/g')" "$SEL
 # build time, by the same writers install_all uses: the tokened views, menu,
 # ACL, shim, CSS, Status tile and Leaflet ($2 = a folder holding the pinned
 # leaflet.js / .css; downloaded and checked when they are not there). No
-# rpcd reload or logout: the package's own scripts do that on the router.
+# rpcd reload or logout: the package's own scripts reload rpcd on the router
+# (pkg_setup) but end no session; the views are tokened, so the next click
+# loads the new pages, and the menu refreshes at the next login.
 stage_all() {
 	local r="$1" _fail=0
 	case "$r" in /?*) ;; *) ui_warn "stage: give an absolute folder"; return 1 ;; esac
@@ -784,19 +772,17 @@ Files installed:
   $TILE_DIR/${TILE_FILE%.js}_<token>.js  (box on Status > Overview)
 
 Every view ships with a cache-bust token appended to its filename, so the
-names on disk are _helpers_<token>.js, overview_<token>.js and so on. The
+names on disk are _helpers_<token>.js, pro/overview_<token>.js and so on. The
 token (QOS_EX_VERBOSE=1 install lists the files) is derived from this file's
 contents, so it only changes with a new release.
 
   $VIEW_DIR/_helpers_<token>.js      (RPC declarations + parsers)
-  $VIEW_DIR/{overview,autosetup,setup,stats,flows,lagmonitor,status,logs,maintenance,theme}_<token>.js
-  $VIEW_DIR/pingfilter/{dashboard,map,servers,settings}_<token>.js
-  $VIEW_DIR/router/<page>_<token>.js (what each menu entry opens: the page of the saved theme)
+  $VIEW_DIR/lagmonitor_<token>.js   (the one shared page; the rest are under pro/)
+  $VIEW_DIR/router/<page>_<token>.js (what each menu entry opens: the Pro page)
   $VIEW_DIR/pro/<page>_<token>.js    (QoS-Ex Pro pages)
-  $VIEW_DIR/stock/<page>_<token>.js  (LuCI Theme pages)
 
 Pages (Network -> QoS-Ex):
-  Overview · Ping Filter · Live · Setup · System
+  Auto Setup (until it has been run) · Overview · Ping Filter · Live · Setup · System
   └─ Ping Filter: Dashboard · Map · Servers · Settings
   └─ Live: Stats · Flows · Lag Monitor
   └─ System: Status · Logs · Maintenance · Theme

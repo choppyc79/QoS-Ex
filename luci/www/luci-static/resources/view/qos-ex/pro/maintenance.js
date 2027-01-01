@@ -5,7 +5,7 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Maintenance (System > Theme > QoS-Ex Pro): the default page under a glance strip of the update branch and what is on.
+// QoS-Ex Pro Maintenance: the page under a glance strip of the update branch and what is on.
 
 // A glance strip above the page: the values most often looked for, from UCI
 // (as text: E() with a string is innerHTML).
@@ -29,7 +29,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			h.rpcSafe(h.callState()),
-			h.rpcSafe(h.callPfStatus(), {}),
+			h.rpcSafe(h.callPfStatus(1), {}),
 			uci.load('qos-ex').catch(function() { return null; })
 		]);
 	},
@@ -45,7 +45,7 @@ return view.extend({
 		// into checkPre; Copy uses clipboard API with execCommand fallback.
 		// (Service control lives on the Overview, beside Now playing.)
 		// ----------------------------------------------------------------
-		var checkPre = E('pre', { 'class': 'qos-ex-pre', 'style': 'max-height:340px' },
+		var checkPre = E('pre', { 'class': 'qos-ex-pre', 'style': 'height:340px' },
 			_('(press Generate debug report)'));
 
 		// All buttons disable while a call is in flight and the panel shows a
@@ -317,7 +317,7 @@ return view.extend({
 			btnChk.disabled = true;
 			return h.rpcSafe(force ? h.callUpdateCheckNow() : h.callUpdateCheck(), {}).then(function(r) {
 				upd = r._err ? { error: r._err } : r;
-				if (!force && !r._err) { cbAuto.checked = !r.off; cbAuto.disabled = false; }
+				if (!r._err) { if (!force) cbAuto.checked = !r.off; cbAuto.disabled = false; }
 				if (!r._err && !updating) selBr.disabled = false;
 				paintUpd();
 			}).finally(function() { btnChk.disabled = updating; });
@@ -389,6 +389,7 @@ return view.extend({
 		function busy() {
 			updating = true;
 			btnUpd.disabled = btnChk.disabled = selBr.disabled = true;
+			if (btnUninst) btnUninst.disabled = true;
 			btnUpd.classList.add('spinning');
 			updFail.style.display = 'none';
 		}
@@ -427,6 +428,7 @@ return view.extend({
 				updProg.style.display = 'none';
 				failed(_('The update did not start: %s.').format(msg) + ' ' + _('More on'));
 				btnChk.disabled = selBr.disabled = false;
+				if (btnUninst) btnUninst.disabled = false;
 				paintUpd();
 			});
 		}
@@ -511,7 +513,7 @@ return view.extend({
 		}, _('Uninstall QoS-Ex'));
 
 		// Settings backup: QoS-Ex Settings.cfg (h.cfgBackup / h.cfgRestore).
-		var btnBackup = E('button', { 'class': 'btn cbi-button-action',
+		var btnBackup = E('button', { 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return h.cfgBackup(); }) }, _('Download settings'));
 		var btnRestore = E('button', { 'class': 'btn cbi-button', 'click': function() { h.cfgRestore(); } }, _('Restore from file\u2026'));
 		var backupSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
@@ -575,7 +577,7 @@ return view.extend({
 			glance([ [ _('Update branch'), glBr ],
 				[ _('Shaper'), onoff(uci.get('qos-ex', 'settings', 'enabled')) ],
 				[ _('Ping Filter'), onoff(uci.get('qos-ex', 'pingfilter', 'enabled')) ],
-				[ _('Theme'), String(h.themeName()) ] ]),
+				[ _('Colour'), String(h.colourName()) ] ]),
 			verSection,
 			E('div', { 'class': 'pro-maint-grid' }, [ checkSection, autoSection, backupSection, dangerSection ])
 		]);

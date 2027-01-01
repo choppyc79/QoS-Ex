@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.1"
+VERSION="3.3.2.16"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -519,6 +519,7 @@ load_config() {
 	config_get GAME_PCT         hfsc game_pct      "15"
 	config_get GAME_BURST       hfsc game_burst    "10"
 	config_get GAME_FLOOR       hfsc game_floor    "400"
+	config_get GAME_MAX         hfsc game_max      "50"
 	config_get VOICE_RT         hfsc voice_rt      "yes"
 
 	# Leaf (1:11..1:15) tuning: def_* are read in Manual mode only; Auto
@@ -633,7 +634,7 @@ load_config() {
 	_dec UPLOAD_KBPS DOWNLOAD_KBPS OVERHEAD MPU BW_HEADROOM BW_MAX_RATIO MSS_CLAMP MSS_GATE \
 		HFSC_PFMIN HFSC_PKTSZ HFSC_MAXDLY HFSC_BF_MIN HFSC_SFQ_PERTURB HFSC_SFQ_QUANTUM \
 		HFSC_FQ_LIMIT HFSC_FQ_FLOWS HFSC_FQ_QUANTUM HFSC_FQ_TARGET HFSC_FQ_INTERVAL \
-		GAME_PCT GAME_BURST GAME_FLOOR \
+		GAME_PCT GAME_BURST GAME_FLOOR GAME_MAX \
 		DEF_FQ_LIMIT DEF_FQ_FLOWS DEF_FQ_QUANTUM DEF_FQ_TARGET DEF_FQ_INTERVAL DEF_FQ_MEMORY_MB \
 		DEF_SFQ_LIMIT DEF_SFQ_DEPTH DEF_SFQ_DIVISOR DEF_SFQ_FLOWS DEF_SFQ_QUANTUM DEF_SFQ_PERTURB \
 		UDP_FAST_PPS UDP_FAST_BURST UDP_SMALL_AVGPKT UDP_CALL_AVGPKT UDP_CALL_KBPS SLOW_FLOW_PPS HEAVY_FLOW_PPS BULK_TIMEOUT \
@@ -664,6 +665,7 @@ load_config() {
 	_isnum "${GAME_PCT:-}"   && [ "$GAME_PCT" -ge 5 ]   && [ "$GAME_PCT" -le 50 ]   || { msg "game_pct '$GAME_PCT' out of range 5-50 - using 15"; GAME_PCT=15; }
 	_isnum "${GAME_BURST:-}" && [ "$GAME_BURST" -ge 1 ] && [ "$GAME_BURST" -le 20 ] || { msg "game_burst '$GAME_BURST' out of range 1-20 - using 10"; GAME_BURST=10; }
 	_isnum "${GAME_FLOOR:-}" && [ "$GAME_FLOOR" -le 10000 ] || { msg "game_floor '$GAME_FLOOR' out of range 0-10000 - using 400"; GAME_FLOOR=400; }
+	_isnum "${GAME_MAX:-}"   && [ "$GAME_MAX" -le 100000 ] || { msg "game_max '$GAME_MAX' out of range 0-100000 - using 50"; GAME_MAX=50; }
 
 	# Switches and enums: OpenWrt booleans and any case are accepted, then
 	# each switch must be yes or no, else it gets its default (with a note).
@@ -836,7 +838,9 @@ _auto_bw_ratio() {
 }
 
 # Gaming class (1:10) rate inside 1:1, as SimpleHFSCgamerscript: game_pct %
-# of RATE + game_floor kbit; sets _GG. Under the Adaptive EF guard a game
+# of RATE + game_floor kbit, held to game_max Mbit (0 = no ceiling: game
+# traffic does not grow with the line, and 1:10's rt is served ahead of the
+# rest); sets _GG. Under the Adaptive EF guard a game
 # flow keeps EF up to udp_fast_pps packets and udp_fast_pps x packet_size
 # bytes a second, so 1:10 is never below that rate (held to a fifth of the
 # rate). Never over 85% of the rate: the floor alone exceeds a link under
@@ -844,6 +848,7 @@ _auto_bw_ratio() {
 _game_rate() {
 	local gd=0
 	_GG=$(( $1 * ${GAME_PCT:-15} / 100 + ${GAME_FLOOR:-400} ))
+	[ "${GAME_MAX:-50}" -gt 0 ] && [ "$_GG" -gt $((${GAME_MAX:-50} * 1000)) ] && _GG=$((${GAME_MAX:-50} * 1000))
 	[ "$NFT_MODE" = adaptive ] &&
 		gd=$((${UDP_FAST_PPS:-450} * ${HFSC_PKTSZ:-576} * 8 / 1000))
 	[ "$gd" -gt $(($1 / 5)) ] && gd=$(($1 / 5))
@@ -1855,7 +1860,9 @@ nft_dscp_setters() {
 #   fast   ACKRATE*10   pass 5%    (drop95)
 #   slow   ACKRATE      pass 25%   (drop75)
 # The chain name is the DROP rate (`numgen ... ge N return; drop`). MED_ACK
-# is computed for status only. Pure ACKs only: `tcp flags & (fin|syn|rst|psh|
+# is computed for status only. xfast and fast use `goto`: a packet a drop
+# chain passes leaves the tiers, so the pass rates above are the real ones
+# (with `jump` it fell on to the next tier and the chances multiplied). Pure ACKs only: `tcp flags & (fin|syn|rst|psh|
 # ack) == ack` (a bare `tcp flags ack` also catches FIN|ACK, RST|ACK and data
 # with PSH), and no payload: the IP length is exactly the headers (tcp doff
 # x 4, plus 20 for IPv4), so a small data segment is never thinned.
@@ -1899,8 +1906,8 @@ nft_ack_chain_inv() {
 		return
 	}
 	chain ack_over {
-		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
-		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } jump drop95
+		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } goto drop995
+		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } goto drop95
 		jump drop75
 	}
 EOF
@@ -1908,8 +1915,8 @@ EOF
 	fi
 	cat <<EOF
 	chain ack_rules {
-		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } jump drop995
-		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } jump drop95
+		add @xfst4ack { ct id . ct direction limit rate over ${XFAST_ACK}/second } goto drop995
+		add @fast4ack { ct id . ct direction limit rate over ${FAST_ACK}/second } goto drop95
 		add @slow4ack { ct id . ct direction limit rate over ${SLOW_ACK}/second } jump drop75
 		return
 	}
@@ -3961,6 +3968,7 @@ status() {
 	echo "game_pct=$GAME_PCT"
 	echo "game_burst=$GAME_BURST"
 	echo "game_floor=$GAME_FLOOR"
+	echo "game_max=$GAME_MAX"
 	echo "voice_rt=$VOICE_RT"
 	echo "bulk_timeout=$BULK_TIMEOUT"
 	echo "first_500ms=$FIRST_500MS"
@@ -4699,35 +4707,46 @@ stats_counters() {
 ### LAGMON BEGIN: install slices this block, to the END marker, into
 ### /usr/lib/qos-ex/lagmon.sh; procd runs it as the `lagmon` instance. Self-
 ### contained: ping, awk, tc, nft, uci, ip and the shell only. It watches the
-### line: the gateway and the internet in the Gaming class, the internet in
-### the Bulk class (where big downloads go) and in the default class (where
-### browsing and streaming go), and logs each lag spike with its cause.
+### line: the Gaming class from its own queue (1:10's backlog, CAKE's Voice
+### tin delay), the gateway in the Video class, the internet in the Bulk class
+### (where big downloads go) and in the default class (where browsing and
+### streaming go), and logs each lag spike with its cause. Nothing of its own
+### goes in the Gaming class: only game packets are there.
 
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
-#   lm_cause SIRQMAX SIRQ_LIM QDROP QBL_MS RXPCT TXPCT FULLPCT GWRISE THR
+# UDPONLY = 1 (no longer set: the UDP query is gone): kept for old callers.
+#   lm_cause SIRQMAX SIRQ_LIM QDROP QBL_MS RXPCT TXPCT FULLPCT GWRISE THR UDPONLY CPUBUSY
 lm_cause() {
 	[ -n "$1" ] && [ "$1" -ge "$2" ] && { echo cpu; return; }
 	{ [ -n "$3" ] && [ "$3" -gt 0 ]; } || { [ -n "$4" ] && [ "$4" -gt "$9" ]; } && { echo queue; return; }
 	{ [ -n "$5" ] && [ "$5" -ge "$7" ]; } || { [ -n "$6" ] && [ "$6" -ge "$7" ]; } && { echo full; return; }
 	[ -n "$8" ] && [ $(($8 * 2)) -gt "$9" ] && { echo isp; return; }
+	[ "${10:-0}" = 1 ] && { { [ -n "${11:-}" ] && [ "${11}" -ge "$2" ] && echo cpu; } || echo isp; return; }
 	echo net
 }
 
 # The idle low: the lowest Gaming-class internet ping of the last hour, from
-# the readings (col 3) and the per-minute lows (col 2).
-#   lm_base NOW SAMPLES MINUTES
+# the readings (col 3) and the per-minute lows (col 2); the UDP query's from
+# cols 11 and 11.
+#   lm_base NOW SAMPLES MINUTES [SAMPLE_COL MINUTE_COL]
 lm_base() {
-	{ awk -v from=$(($1 - 3600)) -v c=3 '$1 >= from && $c ~ /^[0-9]/ { print $c }' "$2"
-	  awk -v from=$(($1 - 3600)) -v c=2 '$1 >= from && $c ~ /^[0-9]/ { print $c }' "$3"; } 2>/dev/null |
+	{ awk -v from=$(($1 - 3600)) -v c="${4:-3}" '$1 >= from && $c ~ /^[0-9]/ { print $c }' "$2"
+	  awk -v from=$(($1 - 3600)) -v c="${5:-2}" '$1 >= from && $c ~ /^[0-9]/ { print $c }' "$3"; } 2>/dev/null |
 	awk 'NR == 1 || $1 + 0 < m { m = $1 + 0 } END { if (NR) printf "%.0f\n", m }'
 }
 
-# The LAN address whose bytes grew most between two snapshots ("ip bytes").
-#   lm_busy SNAP_A SNAP_B LANPFX
+# The LAN address whose bytes grew most between two snapshots ("ip bytes"),
+# of the IPv4 subnets given ("net/len ...": every LAN-side one, lm_conf).
+#   lm_busy SNAP_A SNAP_B "NET/LEN ..."
 lm_busy() {
-	awk -v p="$3" 'FILENAME == ARGV[1] { a[$1] = $2; next }
-		index($1, p) == 1 { d = $2 - a[$1]; if (d > m) { m = d; ip = $1 } }
+	awk -v nets="$3" '
+		function n4(s,   q) { if (split(s, q, ".") != 4) return -1; return ((q[1] * 256 + q[2]) * 256 + q[3]) * 256 + q[4] }
+		BEGIN { k = split(nets, x, " ")
+			for (i = 1; i <= k; i++) { split(x[i], y, "/"); L[i] = 2 ^ (32 - (y[2] == "" ? 32 : y[2])); N[i] = int(n4(y[1]) / L[i]) } }
+		FILENAME == ARGV[1] { a[$1] = $2; next }
+		{ v = n4($1); if (v < 0) next
+			for (i = 1; i <= k; i++) if (int(v / L[i]) == N[i]) { d = $2 - a[$1]; if (d > m) { m = d; ip = $1 }; break } }
 		END { if (ip != "") print ip }' "$1" "$2" 2>/dev/null
 }
 
@@ -4742,10 +4761,11 @@ lm_gw() {
 	return 0
 }
 
-# The Gaming-class pings: the router's echo requests of 100 data bytes (IP
-# length 128) to the gateway and the target go out EF, in the Gaming class,
-# and their conntrack mark makes the replies EF too (QoS-Ex's bits only).
-# The downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
+# The gateway ping: the router's echo requests of 100 data bytes (IP length
+# 128) to the gateway go out AF41, in the Video class (1:12 / CAKE's Video
+# tin), and their conntrack mark makes the replies AF41 too (QoS-Ex's bits
+# only). Nothing goes in the Gaming class (1:10) but game packets. The
+# downloads ping (64 data bytes, IP length 92: no other QoS-Ex ping has
 # that size) goes LE both ways, in the Bulk class (1:15 / CAKE's Bulk tin),
 # where the rule sets put big downloads. The browsing ping (80 data bytes,
 # IP length 108) goes CS0 both ways, in the default class (1:13 / CAKE's
@@ -4753,18 +4773,18 @@ lm_gw() {
 # The file sits where the fw4 include finds it after a firewall restart.
 #   lm_nft add GW TGT | lm_nft del
 lm_nft() {
-	local f="$LM_RUN/qos_ex_lagmon.nft" d
+	local f="$LM_RUN/qos_ex_lagmon.nft" g=''
 	if [ "$1" = del ]; then
 		rm -f "$f"
 		nft delete table inet qos_ex_lagmon 2>/dev/null
 		return 0
 	fi
-	d=$2; [ -n "$d" ] && [ "$d" != "$3" ] && d="$d, $3" || d=$3
+	[ -n "$2" ] && g="		ip daddr $2 icmp type echo-request ip length 128 ip dscp set af41 meta priority set 1:12 ct mark set ct mark and 0x00ffff40 or 0x000000a2"
 	mkdir -p "$LM_RUN"
 	printf '%s\n' 'table inet qos_ex_lagmon' 'delete table inet qos_ex_lagmon' \
 		'table inet qos_ex_lagmon {' '	chain out {' \
 		'		type filter hook output priority -150; policy accept;' \
-		"		ip daddr { $d } icmp type echo-request ip length 128 ip dscp set ef meta priority set 1:10 ct mark set ct mark and 0x00ffff40 or 0x000000ae" \
+		${g:+"$g"} \
 		"		ip daddr $3 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
 		"		ip daddr $3 icmp type echo-request ip length 108 ip dscp set cs0 meta priority set 1:13 ct mark set ct mark and 0x00ffff40 or 0x00000080" \
 		'	}' '}' > "$f.t" || return 1
@@ -4801,6 +4821,17 @@ lm_astest() {
 }
 
 lm_num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
+# A whole number in MIN..MAX: not a number = DEFAULT, out of range = the
+# nearest end.
+lm_rng() { # VALUE DEFAULT MIN MAX
+	set -- "$(lm_num "$1" "$2")" "$2" "$3" "$4"
+	[ ${#1} -le 6 ] || { echo "$4"; return; }
+	if [ "$1" -lt "$3" ]; then echo "$3"; elif [ "$1" -gt "$4" ]; then echo "$4"; else echo "$1"; fi
+}
+
+# Shaping now: a start stamp that is not the Ping Filter only one. Lag
+# Monitor watches how the shaped line holds up, so it waits without one.
+lm_shaping() { [ -f "$LM_STAMP" ] && ! grep -q '^MODE=pf' "$LM_STAMP" 2>/dev/null; }
 
 # Settings: lagmon.*, the main switch, the WAN (start stamp first), the LAN.
 lm_conf() {
@@ -4808,11 +4839,11 @@ lm_conf() {
 	v=$($u get qos-ex.settings.enabled)
 	case "$v" in 1|[Yy][Ee][Ss]|[Oo][Nn]|[Tt][Rr][Uu][Ee]|[Ee][Nn][Aa][Bb][Ll][Ee][Dd]) LM_ON=1 ;; *) LM_ON=0 ;; esac
 	[ "$($u get qos-ex.lagmon.enabled)" = 1 ] || LM_ON=0
-	LM_INT=$(lm_num "$($u get qos-ex.lagmon.interval)" 5); [ "$LM_INT" -ge 1 ] || LM_INT=1
-	LM_THR=$(lm_num "$($u get qos-ex.lagmon.thr_ms)" 30)
-	LM_FULL=$(lm_num "$($u get qos-ex.lagmon.full_pct)" 60)
-	LM_BAD=$(lm_num "$($u get qos-ex.lagmon.bad_n)" 3)
-	LM_GOOD=$(lm_num "$($u get qos-ex.lagmon.good_n)" 5)
+	LM_INT=$(lm_rng "$($u get qos-ex.lagmon.interval)" 5 1 60)
+	LM_THR=$(lm_rng "$($u get qos-ex.lagmon.thr_ms)" 30 1 1000)
+	LM_FULL=$(lm_rng "$($u get qos-ex.lagmon.full_pct)" 60 1 100)
+	LM_BAD=$(lm_rng "$($u get qos-ex.lagmon.bad_n)" 3 1 60)
+	LM_GOOD=$(lm_rng "$($u get qos-ex.lagmon.good_n)" 5 1 60)
 	LM_SIRQ=$(lm_num "$($u get qos-ex.autosetup.fit_sirq_pct)" 80)
 	LM_TGT=$($u get qos-ex.lagmon.target)
 	[ -n "$LM_TGT" ] || LM_TGT=$($u get qos-ex.autosetup.ping_host)
@@ -4820,16 +4851,23 @@ lm_conf() {
 	[ -n "$LM_TGT" ] || LM_TGT=1.1.1.1
 	LM_WAN=$(sed -n 's/^WAN=//p' "$LM_STAMP" 2>/dev/null)
 	[ -n "$LM_WAN" ] || LM_WAN=$($u get qos-ex.settings.wan)
-	v=$($u get network.lan.ipaddr); v=${v%%/*}
-	LM_LANPFX=${v%.*}.
-	[ "$LM_LANPFX" != . ] || LM_LANPFX=192.168.
+	# The LAN side: every IPv4 subnet of the router but the WAN's (guest
+	# networks and any prefix length too).
+	LM_LANS=$(ip -4 -o addr show 2>/dev/null | awk -v w="$LM_WAN" '$3 == "inet" && $2 != w && $2 != "lo" { printf "%s%s", s, $4; s = " " }')
+	[ -n "$LM_LANS" ] || LM_LANS=192.168.0.0/16
+}
+
+# An open spike, dropped: a speed test or a stop of the shaper is no lag.
+lm_drop() {
+	[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
+	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0
 }
 
 # Spike state, back to nothing.
 lm_reset() {
 	lm_defaults
 	mkdir -p "$LM_RUN"
-	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_LASTT=0 LM_PAUSE=0
+	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_UBASE='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_LASTT=0 LM_PAUSE=0
 }
 
 lm_trim() { # FILE KEEP
@@ -4871,12 +4909,14 @@ lm_snap() { # a|b
 	cp "$LM_STAT" "$LM_RUN/st.$1" 2>/dev/null
 }
 
-# The highest softirq share of any core between two /proc/stat copies.
+# The highest softirq share of any core between two /proc/stat copies, and
+# the highest busy share (all but idle and iowait): "SIRQ BUSY".
 lm_sirq() {
-	awk 'FILENAME == ARGV[1] { if ($1 ~ /^cpu[0-9]/) { t = 0; for (i = 2; i <= 9; i++) t += $i; a[$1] = t; s[$1] = $8 } next }
+	awk 'FILENAME == ARGV[1] { if ($1 ~ /^cpu[0-9]/) { t = 0; for (i = 2; i <= 9; i++) t += $i; a[$1] = t; s[$1] = $8; w[$1] = $5 + $6 } next }
 		$1 ~ /^cpu[0-9]/ && ($1 in a) { t = 0; for (i = 2; i <= 9; i++) t += $i
-			dt = t - a[$1]; if (dt > 0) { p = ($8 - s[$1]) * 100 / dt; if (p > m) m = p; k = 1 } }
-		END { if (k) printf "%.0f\n", m }' "$1" "$2" 2>/dev/null
+			dt = t - a[$1]; if (dt > 0) { p = ($8 - s[$1]) * 100 / dt; if (p > m) m = p
+				b = (dt - ($5 + $6 - w[$1])) * 100 / dt; if (b > bm) bm = b; k = 1 } }
+		END { if (k) printf "%.0f %.0f\n", m, bm }' "$1" "$2" 2>/dev/null
 }
 
 # The rates to judge "line full" by: the shaped rates, else the last speed
@@ -4892,6 +4932,7 @@ lm_rates() {
 
 lm_open() {
 	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_WEBP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0
+	EV_UB=${LM_UBASE:--} EV_UP=0
 	EV_GWB=$(awk '$2 ~ /^[0-9]/ && (m == "" || $2 + 0 < m) { m = $2 + 0 } END { print m }' "$LM_RUN/samples")
 	lm_snap a
 }
@@ -4905,15 +4946,16 @@ lm_track() { # as lm_step's arguments
 	case "$2" in [0-9]*) [ "$2" -gt "$EV_GWP" ] && EV_GWP=$2 ;; esac
 	case "$4" in [0-9]*) [ "$4" -gt "$EV_DEFP" ] && EV_DEFP=$4 ;; esac
 	case "${10}" in [0-9]*) [ "${10}" -gt "$EV_WEBP" ] && EV_WEBP=${10} ;; esac
+	case "${11:-}" in [0-9]*) [ "${11}" -gt "$EV_UP" ] && EV_UP=${11} ;; esac
 	case "$5" in [0-9]*) [ "$5" -gt "$EV_RX" ] && EV_RX=$5 ;; esac
 	case "$6" in [0-9]*) [ "$6" -gt "$EV_TX" ] && EV_TX=$6 ;; esac
 	case "$7" in 1) EV_M=1 ;; 0) [ "$EV_M" = - ] && EV_M=0 ;; esac
 }
 
 lm_close() { # NOW
-	local now=$1 sq qd qb rxp txp gwr cause dev
+	local now=$1 sq cb qd qb rxp txp gwr cause dev uo=0
 	[ "$EV_B" = 1 ] || lm_snap b
-	sq=$(lm_sirq "$LM_RUN/st.a" "$LM_RUN/st.b")
+	sq=$(lm_sirq "$LM_RUN/st.a" "$LM_RUN/st.b"); cb=${sq#* }; sq=${sq%% *}
 	lm_rates
 	if [ -s "$LM_RUN/q.b" ]; then
 		# shellcheck disable=SC2046
@@ -4925,31 +4967,35 @@ lm_close() { # NOW
 	[ "$LM_RDL" -gt 0 ] && rxp=$((EV_RX * 100 / LM_RDL))
 	[ "$LM_RUL" -gt 0 ] && txp=$((EV_TX * 100 / LM_RUL))
 	[ -n "$EV_GWB" ] && [ "$EV_GWP" -gt 0 ] && gwr=$((EV_GWP - EV_GWB))
-	cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR")
-	dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANPFX")
-	echo "$EV_START $now $EV_BASE $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP" >> "$LM_RUN/events"
-	logger -t QoS-Ex-lagmon "lag spike: ${EV_BASE} -> ${EV_PEAK} ms for $((now - EV_START)) s, cause $cause" 2>/dev/null
+	# The UDP query over the line, the game ping not: the queue let ping by.
+	case "$EV_UB:$EV_BASE" in [0-9]*:[0-9]*) [ "$EV_UP" -gt $((EV_UB + LM_THR)) ] && [ "$EV_PEAK" -le $((EV_BASE + LM_THR)) ] && uo=1 ;; esac
+	cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR" "$uo" "$cb")
+	dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANS")
+	echo "$EV_START $now $EV_BASE $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP $EV_UB $EV_UP ${sq:--}" >> "$LM_RUN/events"
+	logger -t QoS-Ex-lagmon "lag spike: ${EV_BASE} -> ${EV_PEAK} ms (UDP ${EV_UB} -> ${EV_UP} ms) for $((now - EV_START)) s, cause $cause" 2>/dev/null
 	rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
 	LM_OPEN=0 LM_GOODN=0
 }
 
-# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg
+# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg udp_min udp_avg cpu_max
 lm_minute() { # MINUTE_START
 	awk -v f="$1" -v t=$(($1 + 60)) '$1 >= f && $1 < t {
 			if ($3 ~ /^[0-9]/) { g = $3 + 0; n++; s += g; if (n == 1 || g < lo) lo = g; if (g > hi) hi = g }
 			if ($2 ~ /^[0-9]/) { gn++; gs += $2 }
 			if ($4 ~ /^[0-9]/) { dn++; ds += $4 }
 			if ($10 ~ /^[0-9]/) { wn++; ws += $10 }
+			if ($11 ~ /^[0-9]/) { u = $11 + 0; un++; us += u; if (un == 1 || u < ul) ul = u }
+			if ($12 ~ /^[0-9]/) { c = $12 + 0; if (!cn || c > cm) cm = c; cn++ }
 			k++; rx += $5; tx += $6; if ($7 == 1) m = 1 }
-		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s\n", f,
+		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s %s %s %s\n", f,
 			n ? lo : "-", n ? int(s / n + 0.5) : "-", n ? hi : "-",
 			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", rx / k, tx / k, m,
-			wn ? int(ws / wn + 0.5) : "-" }' \
+			wn ? int(ws / wn + 0.5) : "-", un ? ul : "-", un ? int(us / un + 0.5) : "-", cn ? cm : "-" }' \
 		"$LM_RUN/samples" >> "$LM_RUN/minutes"
 	[ "$(wc -l < "$LM_RUN/minutes")" -le 1584 ] || lm_trim "$LM_RUN/minutes" 1440
 }
 
-# One hour: ts game_avg game_min game_max gw_avg def_avg events match_min web_avg
+# One hour: ts game_avg game_min game_max gw_avg def_avg events match_min web_avg udp_avg cpu_max
 lm_hour() { # HOUR_START
 	[ -f "$LM_RUN/events" ] || : > "$LM_RUN/events"
 	{ awk -v f="$1" -v t=$(($1 + 3600)) 'FILENAME == ARGV[1] { if ($1 >= f && $1 < t) ev++; next }
@@ -4957,11 +5003,13 @@ lm_hour() { # HOUR_START
 			if ($3 ~ /^[0-9]/) { n++; s += $3; if (n == 1 || $2 < lo) lo = $2; if ($4 > hi) hi = $4 }
 			if ($5 ~ /^[0-9]/) { gn++; gs += $5 }
 			if ($6 ~ /^[0-9]/) { dn++; ds += $6 }
-			if ($10 ~ /^[0-9]/) { wn++; ws += $10 } }
-		END { if (k) printf "%d %s %s %s %s %s %d %d %s\n", f,
+			if ($10 ~ /^[0-9]/) { wn++; ws += $10 }
+			if ($12 ~ /^[0-9]/) { un++; us += $12 }
+			if ($13 ~ /^[0-9]/) { c = $13 + 0; if (!cn || c > cm) cm = c; cn++ } }
+		END { if (k) printf "%d %s %s %s %s %s %d %d %s %s %s\n", f,
 			n ? int(s / n + 0.5) : "-", n ? lo + 0 : "-", n ? hi + 0 : "-",
 			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", ev, mm,
-			wn ? int(ws / wn + 0.5) : "-" }' \
+			wn ? int(ws / wn + 0.5) : "-", un ? int(us / un + 0.5) : "-", cn ? cm : "-" }' \
 		"$LM_RUN/events" "$LM_RUN/minutes"; } 2>/dev/null >> "$LM_RUN/hourly"
 	lm_flush
 }
@@ -4986,7 +5034,12 @@ lm_flush() {
 }
 
 # One reading of every stream.
-#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB
+#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU
+# CPU: the busiest core's softirq share since the last reading, in % (- = none).
+# A spike: bad_n readings in a row with the game ping, or the UDP query,
+# over its own low of the last hour + thr_ms (some lines let ping through
+# a queue that holds the rest). A UDP query with no answer is no reading;
+# only a lost game ping counts toward the line gone.
 lm_step() {
 	local m=$(($1 / 60)) h=$(($1 / 3600))
 	echo "$*" >> "$LM_RUN/samples"
@@ -4996,14 +5049,14 @@ lm_step() {
 		[ "$LM_MIN" -ge 0 ] && lm_minute $((LM_MIN * 60))
 		LM_MIN=$m
 		LM_BASEV=$(lm_base "$1" "$LM_RUN/samples" "$LM_RUN/minutes")
+		LM_UBASE=$(lm_base "$1" "$LM_RUN/samples" "$LM_RUN/minutes" 11 11)
 	fi
 	if [ "$h" != "$LM_HR" ]; then
 		[ "$LM_HR" -ge 0 ] && lm_hour $((LM_HR * 3600))
 		LM_HR=$h
 	fi
 	if [ "$LM_PAUSE" = 1 ]; then
-		[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
-		LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0
+		lm_drop
 		return 0
 	fi
 	case "$3" in
@@ -5013,7 +5066,8 @@ lm_step() {
 		[ "$LM_OPEN" = 1 ] && [ "$LM_LOSTN" -ge "$LM_GOOD" ] && lm_close "$LM_LASTT" ;;
 	[0-9]*)
 		LM_LOSTN=0 LM_LASTT=$1
-		if [ -n "$LM_BASEV" ] && [ "$3" -gt $((LM_BASEV + LM_THR)) ]; then
+		if { [ -n "$LM_BASEV" ] && [ "$3" -gt $((LM_BASEV + LM_THR)) ]; } ||
+		   { [ -n "$LM_UBASE" ] && case "${11:-}" in [0-9]*) [ "${11}" -gt $((LM_UBASE + LM_THR)) ] ;; *) false ;; esac; }; then
 			LM_BADN=$((LM_BADN + 1)); LM_GOODN=0
 			[ "$LM_BADN" = 1 ] && LM_T0=$1
 			[ "$LM_OPEN" = 0 ] && [ "$LM_BADN" -ge "$LM_BAD" ] && lm_open
@@ -5039,6 +5093,33 @@ lm_ping() { # NAME HOST SIZE
 	LM_PIDS="$LM_PIDS $!"
 }
 
+# The wait in the Gaming class now, in whole ms: the larger of the two
+# directions. HFSC / HTB: the backlog of 1:10's queue over the line rate
+# (what the game's packets would wait if the queue drained at line speed:
+# at least that). CAKE: the Voice tin's peak delay. Nothing of Lag Monitor's
+# is in that class, so only game packets (and calls, CAKE's tin) show.
+# Nothing if the queue cannot be read.
+lm_gq() {
+	local d r v m=''
+	lm_rates
+	for d in $(sed -n 's/^WAN=//p; s/^IFB=//p' "$LM_STAMP" 2>/dev/null); do
+		r=$LM_RDL; [ "$d" = "$LM_WAN" ] && r=$LM_RUL
+		v=$({ tc -s qdisc show dev "$d" root; tc -s qdisc show dev "$d" parent 1:10; } 2>/dev/null | awk -v r="$r" '
+			function sz(s,   n, u) { n = s + 0; u = s; sub(/^[0-9.]+/, "", u)
+				if (u ~ /^[Kk]/) n *= 1024; else if (u ~ /^[Mm]/) n *= 1048576
+				return n }
+			function ms(s,   n, u) { n = s + 0; u = s; sub(/^[0-9.]+/, "", u)
+				if (u ~ /^us/) n /= 1000; else if (u ~ /^s/) n *= 1000
+				return n }
+			$1 == "qdisc" { g = ($0 ~ / parent 1:10 /); if ($2 == "cake") ck = 1 }
+			ck && $1 == "pk_delay" { v = ms($NF); k = 1 }
+			g && $1 == "backlog" && r > 0 { v = sz($2) * 8 / r; k = 1 }
+			END { if (k) printf "%.0f\n", v }')
+		case "$v" in [0-9]*) [ -z "$m" ] || [ "$v" -gt "$m" ] && m=$v ;; esac
+	done
+	echo "$m"
+}
+
 lm_read() { # NAME -> sets LM_V (ms | x lost | - no stream) and LM_L (lost)
 	local u ms l
 	LM_V=- LM_L=0
@@ -5059,6 +5140,8 @@ lm_stop_pings() {
 		read -r p < "$f"; rm -f "$f"
 		case "$p" in ''|*[!0-9]*) continue ;; esac
 		grep -q ping "/proc/$p/cmdline" 2>/dev/null && kill "$p" 2>/dev/null
+		# An older run's UDP loop: a shell of this script (its own end is the main's).
+		[ "${f##*/}" = p.udp.pid ] && grep -q lagmon "/proc/$p/cmdline" 2>/dev/null && [ "$p" != $$ ] && kill "$p" 2>/dev/null
 	done
 	# shellcheck disable=SC2086
 	[ -n "$LM_PIDS" ] && kill $LM_PIDS 2>/dev/null
@@ -5069,6 +5152,9 @@ lm_stop() {
 	lm_stop_pings
 	[ -n "$LM_SLP" ] && kill "$LM_SLP" 2>/dev/null
 	lm_nft del 2>/dev/null
+	# Not running now (a service stop, an upgrade): the page must not wait
+	# for readings from it.
+	echo "en=1 run=0 noshape=1" > "$LM_RUN/status" 2>/dev/null
 	lm_flush
 }
 
@@ -5076,14 +5162,14 @@ lm_nap() { sleep "$1" & LM_SLP=$!; wait "$LM_SLP"; LM_SLP=''; }
 
 # Runs until the config turns it off or changes what it pings.
 lm_run() {
-	local gw up rx tx prx ptx pu st ts srv sms m w n=0 a gat=''
+	local gw up rx tx prx ptx pu st ts srv sms m w ud cpu n=0 a gat=''
 	gw=$(lm_gw "$LM_WAN")
 	for a in events hourly; do [ -s "$LM_RUN/$a" ] || cp "$LM_FLASH/$a" "$LM_RUN/$a" 2>/dev/null; done
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
-	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web
+	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.udp "$LM_RUN"/cpu.p "$LM_RUN"/cpu.n
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
-	lm_ping game "$LM_TGT" 100; lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
-	LM_STREAMS="$LM_STREAMS game def web"
+	lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
+	LM_STREAMS="$LM_STREAMS def web"
 	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
 	while :; do
 		lm_nap "$LM_INT"
@@ -5111,14 +5197,21 @@ lm_run() {
 			fi
 		fi
 		lm_read gw; a="$LM_V"; LG=$LM_L
-		lm_read game; b="$LM_V"; LGM=$LM_L
+		b=$(lm_gq); [ -n "$b" ] || b=-; LGM=0
 		lm_read def; c="$LM_V"; LD=$LM_L
 		lm_read web; w="$LM_V"; LW=$LM_L
+		ud=-; LU=0
+		# The busiest core's softirq share since the last reading (none on the
+		# first): one small /proc/stat copy and an awk a reading.
+		cp "$LM_STAT" "$LM_RUN/cpu.n" 2>/dev/null
+		cpu=$(lm_sirq "$LM_RUN/cpu.p" "$LM_RUN/cpu.n" 2>/dev/null); cpu=${cpu%% *}
+		mv -f "$LM_RUN/cpu.n" "$LM_RUN/cpu.p" 2>/dev/null
+		case "$cpu" in [0-9]*) ;; *) cpu=- ;; esac
 		LM_PAUSE=0; lm_astest && LM_PAUSE=1
-		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w"
-		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT int=$LM_INT base=${LM_BASEV:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
+		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud" "$cpu"
+		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=- int=$LM_INT base=${LM_BASEV:--} ubase=${LM_UBASE:--} open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
-		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ]; then
+		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ] || ! lm_shaping; then
 			return 0
 		fi
 		# A ping that ended (no route for a moment, a DHCP renew) and a
@@ -5143,10 +5236,16 @@ lm_main() {
 	while :; do
 		: > "$LM_RUN/.cfg"
 		lm_conf
-		if [ "$LM_ON" = 1 ]; then
+		if [ "$LM_ON" = 1 ] && lm_shaping; then
 			lm_run
 			lm_stop_pings; lm_nft del 2>/dev/null
+		elif [ "$LM_ON" = 1 ]; then
+			# On, but nothing shaped (stopped, Ping Filter only): wait for a start.
+			lm_drop
+			echo "en=1 run=0 noshape=1" > "$LM_RUN/status"
+			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ] && ! lm_shaping; do lm_nap 2; done
 		else
+			lm_drop
 			echo "en=0 run=0" > "$LM_RUN/status"
 			while ! [ "$LM_CF" -nt "$LM_RUN/.cfg" ]; do lm_nap 2; done
 		fi
@@ -5366,6 +5465,7 @@ QX_LIB="/usr/lib/qos-ex/install.sh"
 # for the rpcd shim (lib/install.sh writes and removes it).
 # shellcheck disable=SC2034
 QX_LIVE="/usr/lib/qos-ex/live.sh"
+# shellcheck disable=SC2034  # read by lib/install.sh, which the shim sources
 QX_LAGMON="/usr/lib/qos-ex/lagmon.sh"
 _lib_install() {
 	local s d
@@ -5375,6 +5475,7 @@ _lib_install() {
 	[ ! -f "$_QX_LIB" ] && [ "${1:-}" = fetch ] && [ -f "$d/QoS-Ex-install.sh" ] &&
 		sh "$d/QoS-Ex-install.sh" -n </dev/null >/dev/null 2>&1
 	[ -f "$_QX_LIB" ] || { err "$_QX_LIB missing - run: sh /root/QoS-Ex-install.sh"; return 1; }
+	# shellcheck disable=SC1090  # the path is checked just above
 	. "$_QX_LIB"
 }
 
@@ -5638,7 +5739,7 @@ qos_ex_debug() {
 	_as_probe 2>/dev/null
 	echo "tier=$AS_TIER cores=$AS_CORES mhz=$AS_MHZ mem_mb=$AS_MEM_MB arch=$AS_ARCH cpu_part=${AS_CPUPART:-none} wan_speed=$AS_SPEED wan_rxq=$AS_RXQ wan_txq=$AS_TXQ packet_steering=${AS_STEER:-default} cpu_model=${AS_CPUMODEL:-none}"
 	if [ -r "$AS_RUN" ]; then
-		grep -E '^(phase|down_kbps|up_kbps|ping_idle|ping_down|ping_up|cpu_down|sirq_down|sirqmax_down|drops_down|cpu_up|sirq_up|sirqmax_up|drops_up|limit_down|limit_up|fail_down|fail_up|fails_down|fails_up|src_down|src_up|ls_server|var_down|var_up|fit_rate|fit_cake|fit_hfsc|fit_htb|fitu_rate|fitu_cake|fitu_hfsc|fitu_htb|streams|secs|bound)=' "$AS_RUN" | tr '\n' ' '
+		grep -E '^(phase|down_kbps|up_kbps|ping_idle|ping_down|ping_up|lat_idle|lat_down|lat_up|cpu_down|sirq_down|sirqmax_down|drops_down|cpu_up|sirq_up|sirqmax_up|drops_up|limit_down|limit_up|fail_down|fail_up|fails_down|fails_up|src_down|src_up|ls_server|var_down|var_up|fit_rate|fit_cake|fit_hfsc|fit_htb|fitu_rate|fitu_cake|fitu_hfsc|fitu_htb|streams|secs|bound)=' "$AS_RUN" | tr '\n' ' '
 		echo
 	else
 		echo "(no speed test since boot)"

@@ -5,7 +5,7 @@
 'require dom';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Auto Setup (System > Theme > QoS-Ex Pro): the default page under a glance strip of what is set now.
+// QoS-Ex Pro Auto Setup: the page under a glance strip of what is set now.
 
 // A glance strip above the page: the values most often looked for, from UCI
 // (as text: E() with a string is innerHTML).
@@ -65,6 +65,7 @@ var AS_NAMES = {
 	'settings.mss': _('TCP MSS clamp'),
 	'settings.linklayer': _('Link layer'),
 	'settings.overhead': _('Overhead'),
+	'cake.mpu': _('MPU'),
 	'settings.qdisc': _('Queue'),
 	'hfsc.default_qdisc': _('Leaf queue (HFSC / HTB)'),
 	'settings.nft_mode': _('Rule set'),
@@ -80,7 +81,7 @@ var AS_NAMES = {
 // up (3 Shaper, 4 Rules, 5 This router: any key not named), 6 Review.
 var STEP_KEYS = [ null, null,
 	[ 'settings.qdisc', 'settings.download_kbps', 'settings.upload_kbps', 'settings.bw_headroom', 'hfsc.default_qdisc',
-		'hfsc.game_qdisc', 'settings.download_on', 'settings.lan', 'settings.linklayer', 'settings.overhead', 'settings.mss' ],
+		'hfsc.game_qdisc', 'settings.download_on', 'settings.lan', 'settings.linklayer', 'settings.overhead', 'cake.mpu', 'settings.mss' ],
 	[ 'settings.nft_mode' ],
 	[ 'settings.wan', 'settings.live_refresh', 'pingfilter.lite', 'pingfilter.max_servers', 'pingfilter.persist_interval' ] ];
 // What a field can be set to; a key with neither is shown only.
@@ -99,9 +100,13 @@ var CHOICES = {
 };
 // A number typed in: Mbit (sent as kbps), or a plain number in a range.
 var INPUT = { 'settings.download_kbps': 'mbit', 'settings.upload_kbps': 'mbit',
-	'settings.overhead': [ 0, 256 ], 'pingfilter.max_servers': [ 50, 2000 ] };
+	'settings.overhead': [ 0, 256 ], 'cake.mpu': [ 0, 256 ], 'pingfilter.max_servers': [ 50, 2000 ] };
 // Shown to change, not suggested: no "suggested" mark.
-var NOSUG = { 'settings.bw_headroom': true, 'hfsc.game_qdisc': true };
+var NOSUG = { 'hfsc.game_qdisc': true };
+// The line types (step 1): overhead, MPU and Headroom follow the one picked.
+// Auto: ADSL / VDSL from a DSL modem, Mobile from a mobile WAN, else Ethernet.
+var LINE_TYPES = [ [ 'auto', _('Auto') ], [ 'fibre', _('Fibre / Ethernet') ], [ 'cable', _('Cable (DOCSIS)') ],
+	[ 'vdsl', _('VDSL') ], [ 'adsl', _('ADSL') ], [ 'mobile', _('Mobile (4G / 5G)') ], [ 'sat', _('Satellite') ] ];
 var RULES_WHY = {
 	adaptive: _('Decides once per connection: the default, light on the CPU.'),
 	simple: _('One class per connection (SimpleHFSCgamerscript): the lightest.'),
@@ -134,7 +139,8 @@ function shown(key, v) {
 	case 'settings.linklayer': return v === 'atm' ? _('ATM (ADSL)') : _('Ethernet');
 	case 'settings.mss': return v === 'off' ? _('off') : _('auto');
 	case 'settings.nft_mode': return h.nftModeDisplay(v);
-	case 'settings.overhead': return v + ' ' + _('bytes');
+	case 'settings.overhead':
+	case 'cake.mpu': return v + ' ' + _('bytes');
 	case 'settings.download_on': return v === 'lan' ? _('the LAN device') : _('the IFB off the WAN');
 	case 'settings.live_refresh': return _('every %s s').format(v);
 	case 'pingfilter.persist_interval': return _('every %s h').format(+(v / 3600).toFixed(1));
@@ -148,14 +154,23 @@ function size(mb) {
 	mb = +mb || 0;
 	return mb >= 1024 ? +(mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
 }
-// The ping's rise under load over the idle ping, graded as line tests grade
-// bufferbloat: A+ under 5 ms, A under 30, B 60, C 200, D 400, else F.
+// The rise under load over idle, graded as line tests grade bufferbloat
+// (h.riseGrade). Two readings: the
+// router's ping and small web requests to the test server (shaper 3.3.2.2:
+// a line can let ping through a queue that holds the rest). The larger
+// rise counts; the tile shows that reading's figures.
 function bloat(r) {
-	var i = +r.ping_idle, d = +r.ping_down, u = +r.ping_up;
-	if (!(i > 0) || !(d > 0 || u > 0)) return null;
-	var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-	return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
-		band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor' };
+	var b = null;
+	[ [ 'ping', r.ping_idle, r.ping_down, r.ping_up ], [ 'web', r.lat_idle, r.lat_down, r.lat_up ] ].forEach(function(p) {
+		var i = +p[1], d = +p[2], u = +p[3];
+		if (!(i > 0) || !(d > 0 || u > 0)) return;
+		var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
+		if (!b || x > b.x) b = { src: p[0], x: x, idle: p[1], down: p[2], up: p[3] };
+	});
+	if (!b) return null;
+	var g = h.riseGrade(b.x);
+	b.grade = g.grade; b.band = g.band;
+	return b;
 }
 // A test result as fresh as suggest takes it: under an hour old (now= is
 // the router's uptime when the shim read the file, at= when it was written).
@@ -336,12 +351,25 @@ return view.extend({
 		view.btnUse = E('button', { 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(view, function() { return view.useTyped(); }) }, _('Confirm speeds'));
 		view.srcNote = E('div', { 'class': 'qx-sub qx-as-lead' });
+		// The line type: new suggestions once there are some.
+		view.lineType = view.lineType || 'auto';
+		view.selLine = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Line type'),
+			'change': function(ev) {
+				view.lineType = ev.target.value;
+				// Suggestions shown or on their way: ask again for this type.
+				if (view.sg || view.sgSeq) view.refresh();
+				view.paintSteps();
+			} }, LINE_TYPES.map(function(t) {
+				return E('option', { 'value': t[0], 'selected': t[0] === view.lineType ? '' : null }, t[1]);
+			}));
 		[ view.inDn, view.inUp ].forEach(function(b) { b.addEventListener('input', function() { view.paintSrc(); }); });
 		view.s1 = step(1, _('Line speed'), [
 			E('div', { 'class': 'qx-tiles qx-as-tiles' }, [ view.gd.el, view.gu.el, bloatTile ]),
 			view.fitBox, view.progBox, view.lineErr,
 			E('div', { 'class': 'qx-as-line' }, [ view.btnTest, E('span', { 'class': 'qos-ex-muted' }, _('or your own:')),
-				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]), view.srcNote ]);
+				E('span', {}, [ '↓ ', view.inDn ]), E('span', {}, [ '↑ ', view.inUp ]), view.btnUse ]), view.srcNote,
+			E('div', { 'class': 'qx-as-line' }, [ E('span', { 'class': 'qos-ex-muted' }, _('Line type:')), view.selLine,
+				E('span', { 'class': 'qx-sub' }, _('Sets overhead and Headroom; Auto when unsure.')) ]) ]);
 		view.devBox = E('div', {}, E('p', { 'class': 'qos-ex-muted' }, _('Finding devices…')));
 		view.nextBar = next(1, _('Set your consoles and gaming PCs to Gaming, then Next.'));
 		view.s2 = step(2, _('Devices'), [
@@ -373,10 +401,11 @@ return view.extend({
 		// the WAN side (the WAN device from the speed test, else the shaper's).
 		h.lanHints(view.res.wan || h.parseState((loaded[1] && loaded[1].output) || '').state.wan || '')
 			.then(function(hints) { view.paintDevices(hints); });
-		view.refresh();
-		// A test running (the page was reloaded): follow it. A fresh result:
+		// A test running (the page was reloaded): follow it, and leave the
+		// suggestions to its end (follow() refreshes then). A fresh result:
 		// the steps open on it.
 		var ph = view.res.phase;
+		if (!(ph && ph !== 'done' && ph !== 'error')) view.refresh();
 		if (ph && ph !== 'done' && ph !== 'error') { view.open(); view.follow(); }
 		else if (fresh(view.res)) view.open();
 		view.paintLine();
@@ -461,14 +490,16 @@ return view.extend({
 		function v(k) { return f[k] ? f[k].val : uci.get('qos-ex', k.split('.')[0], k.split('.')[1]); }
 		switch (i) {
 		case 0:
+			var lt = '';
+			LINE_TYPES.forEach(function(t) { if (t[0] === view.lineType && t[0] !== 'auto') lt = ' · ' + t[1]; });
 			if (view.typed) {
 				var o = view.own();
 				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('manual') + ' (' +
-					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')';
+					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')' + lt;
 			}
 			var b = bloat(r);
 			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + ' · ' + _('auto (speed test)') +
-				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '');
+				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '') + lt;
 		case 1:
 			var n = { gaming: 0, lowprio: 0 };
 			Object.keys(view.pick || {}).forEach(function(m) { if (n[view.pick[m]] != null) n[view.pick[m]]++; });
@@ -562,9 +593,9 @@ return view.extend({
 		h.setText(view.fitBox, !s && res.phase === 'done' ? fitText(res) : '');
 		view.bl.grade.className = 'qx-grade' + (b ? ' ' + b.band : '');
 		h.setText(view.bl.grade, b ? b.grade : '—');
-		h.setText(view.bl.big, s ? _('Measuring…') : b ? _('%s ms idle').format(res.ping_idle) : _('Measured by the speed test'));
+		h.setText(view.bl.big, s ? _('Measuring…') : b ? _('%s ms idle').format(b.idle) : _('Measured by the speed test'));
 		var a = age(res);
-		h.setText(view.bl.sub, b ? [ _('%s ms downloading').format(res.ping_down || '?'), _('%s ms uploading').format(res.ping_up || '?'),
+		h.setText(view.bl.sub, b ? [ _('%s ms downloading').format(b.down || '?'), _('%s ms uploading').format(b.up || '?'), b.src === 'web' ? _('web requests') : '',
 			a >= 0 ? (a < 60 ? _('just now') : a < 3600 ? _('%d min ago').format(Math.round(a / 60)) : _('over an hour ago')) : '' ].filter(Boolean).join(' · ')
 			: s ? '' : _('QoS-Ex keeps the ping low under load.'));
 	},
@@ -595,6 +626,8 @@ return view.extend({
 	// under it (the router refuses one as well).
 	busy: function(on) {
 		this.btnTest.disabled = this.btnUse.disabled = !!on;
+		// A new line type asks for suggestions: not beside a speed test.
+		if (this.selLine) this.selLine.disabled = !!on;
 		[ this.btnApply, this.btnSteer ].forEach(function(b) { if (b) b.disabled = !!on; });
 		this.progBox.style.display = on ? '' : 'none';
 		if (on) { dom.content(this.lineErr, []); this.paintProg({}); }
@@ -728,8 +761,11 @@ return view.extend({
 	// line, or from the speeds typed in (kbps). An older shaper answers
 	// without the check: then it is asked for on its own.
 	refresh: function() {
-		var view = this, t = view.typed;
-		return h.rpcSafe(h.callAutosetupRun('suggest', '', t ? String(t.d) : '', t ? String(t.u) : '')).then(function(r) {
+		var view = this, t = view.typed, seq = view.sgSeq = (view.sgSeq || 0) + 1;
+		return h.rpcSafe(h.callAutosetupRun('suggest', '', t ? String(t.d) : '', t ? String(t.u) : '', view.lineType || 'auto')).then(function(r) {
+			// An answer to an older request (the line type changed meanwhile):
+			// the newer one paints.
+			if (seq !== view.sgSeq) return;
 			if (r._err) {
 				dom.content(view.sgBox, E('p', { 'class': 'qos-ex-muted' }, [ _('No suggestions') + ': ' + r._err ]));
 				return;

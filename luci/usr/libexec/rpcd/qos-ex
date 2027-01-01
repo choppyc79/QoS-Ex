@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck disable=SC2154  # json_get_var sets the variables read here
 # rpcd shim for the qos-ex LuCI app (source: luci/usr/libexec/rpcd/qos-ex).
 # rpcd loads us, calls 'list' once at startup, then calls us again with the
 # method name as $2 and the request JSON on stdin.
@@ -104,18 +105,21 @@ rb_secs() {
 # runs as a background job with every fd off rpcd's pipe, so it finishes
 # either way. Sets rc (its exit status) and pend (1 = still running when we
 # stopped waiting; rc is then 0 and the view polls state for the outcome).
+# The wait is on a sleeper the job stops when it ends, so a quick command
+# answers at once (a loop of whole-second sleeps made every call take 1 s).
 run_bounded() {
 	rb_secs
 	_rf=/var/run/qos-ex-act.$$
+	rm -f "$_rf" "$_rf.w" 2>/dev/null   # a reused PID must not read an old result
 	# No marker file (no /var/run): run it as before, waiting for it.
 	# `true`, not `:`: a failed redirection on a special builtin ends the shim.
 	if ! { true > "$_rf.w"; } 2>/dev/null; then
 		"$@" >/dev/null 2>&1; rc=$?; pend=0
 		return 0
 	fi
-	( "$@" >/dev/null 2>&1; _x=$?; [ -f "$_rf.w" ] && echo "$_x" > "$_rf" ) </dev/null >/dev/null 2>&1 &
-	_n=0
-	while [ "$_n" -lt "$_to" ] && [ ! -s "$_rf" ]; do sleep 1; _n=$((_n + 1)); done
+	sleep "$_to" >/dev/null 2>&1 & _sp=$!
+	( "$@" >/dev/null 2>&1; _x=$?; [ -f "$_rf.w" ] && { echo "$_x" > "$_rf"; kill "$_sp" 2>/dev/null; } ) </dev/null >/dev/null 2>&1 &
+	wait "$_sp" 2>/dev/null
 	rm -f "$_rf.w"
 	rc=0; pend=1
 	if [ -s "$_rf" ]; then read -r rc < "$_rf"; pend=0; fi
@@ -139,15 +143,29 @@ gh_get() {
 	Authorization*) _u="https://api.github.com/repos/choppyc79/QoS-Ex/contents/$1?ref=$(upd_ref)" ;;
 	*) _u="https://raw.githubusercontent.com/choppyc79/QoS-Ex/$(upd_ref)/$1" ;;
 	esac
-	_a="Accept: application/vnd.github.raw"; _ge="/var/run/qos-ex-gh.err.$$"; _gr=1
-	if command -v wget >/dev/null 2>&1; then
-		wget -T 15 -O - --header="$2" --header="$_a" "$_u" 2>"$_ge"; _gr=$?
+	# curl first, its headers from a mktemp file (curl -H @file): the token
+	# stays out of the process list. wget is the fallback for the
+	# anonymous fetch only (no curl, or curl failed).
+	_a="Accept: application/vnd.github.raw"; _gr=1
+	_ge=$(mktemp /var/run/qos-ex-gh.err.XXXXXX) || return 1
+	_gh=$(mktemp /var/run/qos-ex-gh.hdr.XXXXXX) || { rm -f "$_ge"; return 1; }
+	printf '%s\n%s\n' "$2" "$_a" > "$_gh"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --connect-timeout 8 --max-time "${GH_MAXT:-60}" -H "@$_gh" "$_u" 2>"$_ge"; _gr=$?
 	fi
-	if [ "$_gr" != 0 ] && command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 8 --max-time 60 -H "$2" -H "$_a" "$_u" 2>"$_ge"; _gr=$?
+	# wget takes headers only as arguments, which would put the token in the
+	# process list: it is never used with one. A saved token without curl
+	# is reported (the callers then try anonymously).
+	_tk=0; case "$2" in Authorization*) _tk=1 ;; esac
+	if [ "$_gr" != 0 ] && [ "$_tk" = 0 ] && command -v wget >/dev/null 2>&1; then
+		wget -T "${GH_MAXT:-15}" -O - --header="$2" --header="$_a" "$_u" 2>"$_ge"; _gr=$?
 	fi
-	GH_ERR=""; [ "$_gr" = 0 ] || GH_ERR=$(tail -n 1 "$_ge" 2>/dev/null | tr -d '\r"\\')
-	rm -f "$_ge" 2>/dev/null
+	GH_ERR=""
+	if [ "$_gr" = 0 ]; then :
+	elif [ "$_tk" = 1 ] && ! command -v curl >/dev/null 2>&1; then
+		GH_ERR="the saved token is not sent: curl is not installed (apk add curl or opkg install curl)"
+	else GH_ERR=$(tail -n 1 "$_ge" 2>/dev/null | tr -d '\r"\\'); fi
+	rm -f "$_ge" "$_gh" 2>/dev/null
 	return "$_gr"
 }
 gh_auth() { _t=""; [ -r "$GH_TOKEN_FILE" ] && read -r _t < "$GH_TOKEN_FILE"; [ -n "$_t" ] && echo "Authorization: Bearer $_t"; }
@@ -339,19 +357,21 @@ emit_text() {
 # emit_text for a command that may run long (a location check with the
 # internet down, a list action waiting on the Ping Filter's scan): what it
 # printed within rb_secs, and a line saying it goes on when it has not ended.
+# Waits as run_bounded does. The files sit in a folder of their own: once it
+# is removed, a job that ends late cannot leave its end marker behind.
 emit_capped() {
-	_cf=$(mktemp /var/run/qos-ex-txt.XXXXXX 2>/dev/null) || { emit_text "$@"; return; }
-	( "$@" > "$_cf" 2>&1; [ -e "$_cf" ] && : > "$_cf.d" ) </dev/null >/dev/null 2>&1 &
-	rb_secs; _n=0
-	while [ "$_n" -lt "$_to" ] && [ ! -e "$_cf.d" ]; do sleep 1; _n=$((_n + 1)); done
-	if [ -e "$_cf.d" ]; then
-		emit_text cat "$_cf"
+	_cd=$(mktemp -d /var/run/qos-ex-txt.XXXXXX 2>/dev/null) || { emit_text "$@"; return; }
+	rb_secs
+	sleep "$_to" >/dev/null 2>&1 & _sp=$!
+	( "$@" > "$_cd/out" 2>&1; { : > "$_cd/done"; } 2>/dev/null && kill "$_sp" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+	wait "$_sp" 2>/dev/null
+	if [ -e "$_cd/done" ]; then
+		emit_text cat "$_cd/out"
 	else
-		emit_text sh -c 'cat "$1"; printf "\n... still running after %s s: it goes on in the background\n" "$2"' sh "$_cf" "$_to"
+		emit_text sh -c 'cat "$1"; printf "\n... still running after %s s: it goes on in the background\n" "$2"' sh "$_cd/out" "$_to"
 	fi
-	# A job still running writes on to the file it opened; it is gone from
-	# /var/run already, and then leaves no end marker.
-	rm -f "$_cf" "$_cf.d"
+	# A job still running writes on to the file it opened, gone by then.
+	rm -rf "$_cd"
 }
 
 # Reply $1 with the release installed as its last key: the package's own
@@ -419,7 +439,9 @@ emit_counters() {
 	_st=/var/run/qos-ex-started; _ll=/usr/lib/qos-ex/live.sh
 	# The Ping Filter only (both rates 0): nothing shaped, so no queue to read
 	# (the IFB name may be another shaper's). The backend answers the same.
-	if [ -s "$_st" ] && grep -qx 'MODE=pf' "$_st"; then
+	_sf="0 0"
+	[ -s "$_st" ] && _sf=$(awk '$0 == "MODE=pf" { p = 1 } /^QDISC=/ { q = 1 } END { print p + 0, q + 0 }' "$_st" 2>/dev/null)
+	if [ "${_sf% *}" = 1 ]; then
 		printf '@@COUNTERS@@\nts=%s\nul_kbps=0\ndl_kbps=0\npf_only=1\n@@COUNTERS_END@@\n' "$(date +%s)"
 		return 0
 	fi
@@ -429,7 +451,7 @@ emit_counters() {
 		printf '@@COUNTERS@@\nts=%s\nul_kbps=0\ndl_kbps=0\n@@COUNTERS_END@@\n' "$(date +%s)"
 		return 0
 	fi
-	if [ -s "$_st" ] && [ -f "$_ll" ] && grep -q '^QDISC=' "$_st"; then
+	if [ -s "$_st" ] && [ -f "$_ll" ] && [ "${_sf#* }" = 1 ]; then
 		# The sliced block reads the variables set here.
 		# shellcheck disable=SC2034
 		(
@@ -506,6 +528,27 @@ emit_tc() {
 	printf '{"wan":"%s","ifb":"%s","egress":%s,"ingress":%s}' "$_w" "$_i" "$(tcdev "$_w")" "$_in"
 }
 
+# The manifest's signature (SHA256SUMS.sig, made with tools/signmanifest.sh),
+# checked with OpenWrt's usign against the key in UPD_PUBKEY. Only a router
+# that has the key file checks: without it nothing changes. With it, the
+# manifest must carry a signature that verifies (a missing or wrong one stops
+# the update); usign missing is logged and not fatal. $1 = download folder
+# with SHA256SUMS in it, $2 = the auth header that fetched it. Sets _uv to
+# the reason on failure.
+UPD_PUBKEY="/etc/qos-ex/usign.pub"
+upd_verify() {
+	[ -r "$UPD_PUBKEY" ] || return 0
+	if ! command -v usign >/dev/null 2>&1; then
+		upd_log "WARN" "manifest signature not checked: usign is not installed"
+		return 0
+	fi
+	gh_get SHA256SUMS.sig "$2" > "$1/SHA256SUMS.sig" 2>/dev/null && [ -s "$1/SHA256SUMS.sig" ] ||
+		{ _uv="the manifest has no signature (SHA256SUMS.sig: ${GH_ERR:-empty})"; return 1; }
+	usign -V -q -m "$1/SHA256SUMS" -p "$UPD_PUBKEY" -x "$1/SHA256SUMS.sig" >/dev/null 2>&1 ||
+		{ _uv="the manifest's signature does not verify against $UPD_PUBKEY"; return 1; }
+	return 0
+}
+
 # upd-fetch DIR: Update now's downloads, run by its job (update_run) with a
 # copy of this shim; stdout is the update log. Exit 1 after a line saying why.
 upd_fetch_fail() {
@@ -523,13 +566,18 @@ if [ "$1" = upd-fetch ]; then
 		case "$_au" in Authorization*) _src=token ;; *) _src=public ;; esac
 		if gh_get QoS-Ex-install.sh "$_au" > "$_d/QoS-Ex-install.sh"; then
 			_l=""; read -r _l < "$_d/QoS-Ex-install.sh"
-			case "$_l" in '#!'*) _ok=1; gh_get SHA256SUMS "$_au" > "$_d/SHA256SUMS"; break ;; esac
-			GH_ERR="not a script"
+			case "$_l" in
+			'#!'*)
+				if gh_get SHA256SUMS "$_au" > "$_d/SHA256SUMS" && [ -s "$_d/SHA256SUMS" ]; then _ok=1; _gau=$_au; break; fi
+				GH_ERR="SHA256SUMS: ${GH_ERR:-no reply}" ;;
+			*) GH_ERR="not a script" ;;
+			esac
 		fi
 		_why="${_why:+$_why; }$_src: ${GH_ERR:-no reply}"
 	done
 	[ "$_ok" = 1 ] || { upd_fetch_fail "could not download QoS-Ex-install.sh from GitHub ($_why)"; }
 	sh -n "$_d/QoS-Ex-install.sh" 2>/dev/null || { upd_fetch_fail "QoS-Ex-install.sh failed its syntax check"; }
+	upd_verify "$_d" "$_gau" || upd_fetch_fail "$_uv"
 	# The installer has to be the one the manifest names; it
 	# checks the three scripts against the same manifest itself.
 	# The manifest is published last, so a mismatch means an
@@ -557,7 +605,7 @@ case "$1" in
 	"ruleset":      {},
 	"conntrack":    { "max": 0 },
 	"action":       { "verb": "" },
-	"pf_status":    {},
+	"pf_status":    { "peek": false },
 	"pf_servers":   { "peek": false },
 	"pf_telemetry": { "ip": "" },
 	"lagmon":       { "hourly": false },
@@ -573,8 +621,9 @@ case "$1" in
 	"update_check_now": { "inst": false },
 	"update_cfg":   { "on": false },
 	"update_branch": { "branch": "" },
-	"ui_theme":     { "theme": "" },
+	"ui_colour":    { "colour": "" },
 	"ui_modules":   { "modules": "" },
+	"ui_layout":    { "layout": "" },
 	"update_run":   {},
 	"update_log":   {},
 	"uninstall_run": {},
@@ -720,6 +769,8 @@ EOL
 						_bak="/tmp/$UCI_PKG.bak"; _hb=0
 						if [ -f /etc/config/"$UCI_PKG" ]; then
 							_tmp=$(mktemp "/tmp/$UCI_PKG.XXXXXX" 2>/dev/null) || json_err "backup failed"
+							# a directory planted at the name would take the file inside it
+							[ -d "$_bak" ] && [ ! -L "$_bak" ] && rm -rf "$_bak"
 							if cp /etc/config/"$UCI_PKG" "$_tmp" 2>/dev/null && mv -f "$_tmp" "$_bak" 2>/dev/null; then
 								_hb=1
 								# and one that survives a reboot
@@ -808,6 +859,13 @@ EOL
 				# on its "#v" line: one small file, not the head of three
 				# large ones. The saved token first, then anonymous.
 				# (to a file, not $(...): GH_ERR must survive the call.)
+				# rpcd stops a call at 30 s: each fetch is bounded to 8 s, and a
+				# "did not finish" result is stored first, so a check that is cut
+				# off is not started again by every page load (it is asked again
+				# in 5 min); the real result replaces it below.
+				GH_MAXT=8
+				printf '{"checked":%s,"ref":"%s","shaper":"","pf":"","luci":"","f_luci":"","f_pf":"","f_shaper":"","pend":0,"error":"the check did not finish"}\n' \
+					"$_now" "$_br" > "$_c.$$" && mv -f "$_c.$$" "$_c"
 				_m=""; _ce="token: none saved"; _mf="$_c.m.$$"
 				if _au=$(gh_auth); then
 					gh_get SHA256SUMS "$_au" > "$_mf"; _m=$(cat "$_mf" 2>/dev/null)
@@ -829,7 +887,8 @@ EOL
 				fi
 				# The branch's package feed: what Update now installs (the
 				# manifest above can be ahead while the feed is being built).
-				_fv=$(wget -q -T 15 -O - "$FEED_BASE/$_br/$(pkg_fmt)/versions.txt" 2>/dev/null)
+				# Not asked when GitHub did not answer: that used the time up.
+				_fv=""; [ -n "$_e" ] || _fv=$(wget -q -T 8 -O - "$FEED_BASE/$_br/$(pkg_fmt)/versions.txt" 2>/dev/null)
 				_fl=$(printf '%s\n' "$_fv" | awk '$1 == "luci-app-qos-ex" { print $2 }')
 				_fp=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-pf" { print $2 }')
 				_fs=$(printf '%s\n' "$_fv" | awk '$1 == "qos-ex-shaper" { print $2 }')
@@ -866,31 +925,49 @@ EOL
 				rm -f /var/run/qos-ex-update.json
 				printf '{"ok":true,"branch":"%s"}\n' "$br"
 				;;
-			# The look of the QoS-Ex pages (System > Theme): default, pro or
-			# luci. Direct uci commit like update_cfg: no reload_config, the
-			# shaper ignores this key and must not restart for it.
-			ui_theme)
+			# The Pro theme's colour set (System > Theme > Colour). Saved with a direct uci commit (no reload_config): the shaper ignores this key and must not restart for it.
+			ui_colour)
 				read_params
-				json_get_var th theme 2>/dev/null
-				case "$th" in default|pro|luci) ;; *) json_err "the theme must be default, pro or luci" ;; esac
-				uci -q set "$UCI_PKG".settings.theme="$th" && uci -q commit "$UCI_PKG" \
+				json_get_var co colour 2>/dev/null
+				case "$co" in original|luci) ;; *) json_err "the theme must be original or luci" ;; esac
+				uci -q set "$UCI_PKG".settings.colour="$co" && uci -q commit "$UCI_PKG" \
 					|| json_err "could not save the setting"
-				printf '{"ok":true,"theme":"%s"}\n' "$th"
+				printf '{"ok":true,"colour":"%s"}\n' "$co"
 				;;
-			# Which Overview modules the Pro theme shows: a space-separated list of
-			# known names, 3 to 6 of them, each once. Saved like ui_theme.
+			# Which Overview cards the Pro theme shows: a space-separated list of
+			# known names, at least 3, each once, (the size budget is kept by the page, which lets a saved choice over it be trimmed). Saved as
+			# pro_mods; the older pro_modules is dropped (the page reads it only while pro_mods is unset).
 			ui_modules)
 				read_params
 				json_get_var mods modules 2>/dev/null
 				_n=0; _seen=" "
 				for _m in $mods; do
-					case "$_m" in bloat|traffic|radar|flows|servers|queue) ;; *) json_err "unknown module" ;; esac
+					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|pfpk|updates) ;; *) json_err "unknown module" ;; esac
 					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
 					_seen="$_seen$_m "; _n=$((_n + 1))
 				done
-				[ "$_n" -ge 3 ] && [ "$_n" -le 6 ] || json_err "pick 3 to 6 modules"
-				uci -q set "$UCI_PKG".settings.pro_modules="${_seen# }" && uci -q commit "$UCI_PKG" \
+				[ "$_n" -ge 3 ] || json_err "pick at least 3 cards"
+				uci -q set "$UCI_PKG".settings.pro_mods="${_seen# }" && { uci -q delete "$UCI_PKG".settings.pro_modules; uci -q commit "$UCI_PKG"; } \
 					|| json_err "could not save the setting"
+				printf '{"ok":true}\n'
+				;;
+			# Where the Pro Overview puts its modules: space-separated name:w:r:mh (w 3-12
+			# columns, r 1-3 rows, mh 0-600 px), each name once, in page order; empty clears it.
+			ui_layout)
+				read_params
+				json_get_var lay layout 2>/dev/null
+				_seen=" "
+				for _t in $lay; do
+					_m=${_t%%:*}; _r=${_t#*:}
+					case "$_m" in now|ctl|bloat|traffic|radar|flows|servers|queue|lag|devices|speed|health|pfact|pfpk|updates) ;; *) json_err "unknown module" ;; esac
+					case "$_seen" in *" $_m "*) json_err "a module is listed twice" ;; esac
+					_seen="$_seen$_m "
+					_w=${_r%%:*}; _r=${_r#*:}; _rw=${_r%%:*}; _mh=${_r#*:}
+					case "$_w$_rw$_mh" in ""|*[!0-9]*) json_err "bad layout" ;; esac
+					[ "$_w" -ge 3 ] && [ "$_w" -le 12 ] && [ "$_rw" -ge 1 ] && [ "$_rw" -le 3 ] && [ "$_mh" -le 600 ] || json_err "bad layout size"
+				done
+				if [ -n "$lay" ]; then uci -q set "$UCI_PKG".settings.pro_layout="$lay"; else uci -q delete "$UCI_PKG".settings.pro_layout; fi
+				uci -q commit "$UCI_PKG" || json_err "could not save the setting"
 				printf '{"ok":true}\n'
 				;;
 			# One-click upgrade: fetch the current QoS-Ex-install.sh and run it detached
@@ -1031,6 +1108,7 @@ EOL
 			# removes this shim and reloads rpcd under the caller.
 			uninstall_run)
 				[ -f "$QOS_EX_BIN" ] || json_err "backend missing at $QOS_EX_BIN"
+				upd_busy && json_err "an update is running; uninstall when it has finished"
 				_ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
 				$_ss sh -c 'sleep 1; sh "$1" uninstall' qos-ex-uninstall "$QOS_EX_BIN" \
 					</dev/null >/var/log/qos-ex-uninstall.log 2>&1 &
@@ -1053,8 +1131,15 @@ EOL
 				# handed out from there: no 270 KB script parse per poll. Used
 				# when it is under 10 s old and not older than the config;
 				# else the backend answers as before.
+				# peek: the same answer without that mark, for a page that is
+				# not watching the Ping Filter (Maintenance, Settings).
+				read_params
+				json_get_var peek peek 2>/dev/null
 				_f=/var/run/qos-ex-pingfilter/status
-				[ -d /var/run/qos-ex-pingfilter ] && : > /var/run/qos-ex-pingfilter/.viewer 2>/dev/null
+				case "$peek" in
+					1|true) ;;
+					*) [ -d /var/run/qos-ex-pingfilter ] && : > /var/run/qos-ex-pingfilter/.viewer 2>/dev/null ;;
+				esac
 				_fm=$(date -r "$_f" +%s 2>/dev/null || echo 0)
 				_cm=$(date -r /etc/config/"$UCI_PKG" +%s 2>/dev/null || echo 0)
 				if [ -s "$_f" ] && [ "$_fm" -ge "$_cm" ] && [ $(( $(date +%s) - _fm )) -lt 10 ]; then
@@ -1106,8 +1191,14 @@ EOL
 				_hf=/dev/null; case "$_hy" in 1|true) _hf="$_lm/hourly" ;; esac
 				_le=$(uci -q get qos-ex.lagmon.enabled)
 				_st=""; { read -r _st < "$_lm/status"; } 2>/dev/null
+				# The shaped rates and when shaping started, for the page's grade.
+				_sp=/var/run/qos-ex-started; _dl=""; _ul=""; _sa=0
+				if [ -f "$_sp" ]; then
+					_dl=$(sed -n 's/^DL=//p' "$_sp" 2>/dev/null); _ul=$(sed -n 's/^UL=//p' "$_sp" 2>/dev/null)
+					_sa=$(date -r "$_sp" +%s 2>/dev/null || echo 0)
+				fi
 				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_hf"; } 2>/dev/null |
-				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" '
+				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" -v dl="$_dl" -v ul="$_ul" -v sa="$_sa" '
 					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
 					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
 					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
@@ -1121,8 +1212,9 @@ EOL
 					END {
 						it = kv("int") + 0; ts = kv("ts") + 0
 						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
-						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"int\":%d,\"base\":%s,\"open\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), it, n(kv("base")), kv("open") + 0
-						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web")
+						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,\"shaping\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0, (kv("noshape") != "1")
+						printf "\"dl\":%d,\"ul\":%d,\"since\":%d,", dl, ul, sa
+						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp")
 						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
 					}'
 				;;
@@ -1324,11 +1416,11 @@ EOL
 					mv "$_d/in" "$_d/$UCI_PKG"
 				fi
 				rm -f "$_d/in"
-				if ! uci -q -c "$_d" show "$UCI_PKG" >/dev/null 2>&1 \
-				   || [ "$(uci -q -c "$_d" get "$UCI_PKG".settings)" != "global" ]; then
+				if ! uci -q -c "$_d" -P "$_d/.save" show "$UCI_PKG" >/dev/null 2>&1 \
+				   || [ "$(uci -q -c "$_d" -P "$_d/.save" get "$UCI_PKG".settings)" != "global" ]; then
 					rm -rf "$_d"; json_err "not a QoS-Ex settings file"
 				fi
-				_bad=$(uci -q -c "$_d" show "$UCI_PKG" | sed -n "s/^$UCI_PKG\.[^.=]*=//p" | while read -r _t; do
+				_bad=$(uci -q -c "$_d" -P "$_d/.save" show "$UCI_PKG" | sed -n "s/^$UCI_PKG\.[^.=]*=//p" | while read -r _t; do
 					case "$CFG_TYPES" in *" $_t "*) ;; *) echo "$_t" ;; esac
 				done)
 				[ -z "$_bad" ] || { rm -rf "$_d"; json_err "not a QoS-Ex settings file (section $(echo "$_bad" | head -n 1))"; }

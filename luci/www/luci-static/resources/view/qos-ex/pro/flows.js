@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Flows (System > Theme > QoS-Ex Pro): the default Flows page with a
+// QoS-Ex Pro Flows: the Flows page with a
 // hero row (flows, download, upload, gaming share), and every flow row edged in
 // its class colour (class-flow, --qx-cc).
 'require view';
@@ -270,7 +270,7 @@ return view.extend({
 		var head = h.pageHead(_('Flows'), null, { tabctl: [ 'live', 'flows',
 			E('span', { 'class': 'qx-pfctl' }, [ view.search,
 				E('label', { 'class': 'qos-ex-conn-tog' }, [ grpChk, ' ', _('By device') ]),
-				capSel, E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh '), rateSel ]), resetBtn ]) ] });
+				E('label', { 'class': 'qos-ex-chart-rate' }, [ _('rows'), capSel ]), E('label', { 'class': 'qos-ex-chart-rate' }, [ _('refresh'), rateSel ]), resetBtn ]) ] });
 
 		// Class strip: flows and rate per class; a click filters the table.
 		// One delegated listener -- the chips themselves are morphed in place.
@@ -313,13 +313,16 @@ return view.extend({
 
 		// The box fills the window from its top edge down (min 260px).
 		// Sized on mount and on window resize only, never per refresh.
-		var box = sbt.box, tries = 0;
+		// (fitted is this visit's own: view.shown stays true from an earlier
+		// visit, which made a Footstrap revisit give up before its box was on screen.)
+		var box = sbt.box, tries = 0, fitted = false;
 		function fit() {
 			if (!box.isConnected) {
-				if (view.shown) window.removeEventListener('resize', fit);
+				if (fitted) window.removeEventListener('resize', fit);
 				else if (++tries < 50) window.setTimeout(fit, 100);
 				return;
 			}
+			fitted = true;
 			view.shown = true;
 			var ht = Math.max(260, Math.floor(window.innerHeight - box.getBoundingClientRect().top - window.scrollY - 16)) + 'px';
 			if (box.style.height !== ht) box.style.height = ht;

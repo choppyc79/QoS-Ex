@@ -5,7 +5,299 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.3 · Ping Filter 2.2.0.2 · shaper 3.3.2.1**
+Current: **LuCI app 1.5.5.46 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
+
+## LuCI app 1.5.5.46
+
+- Added: Ping Filter → Dashboard has a **Last match** card (**This match so far** while you play): the server, when and how long, average, lowest and highest ping, jitter, stutters, and the lag spikes Lag Monitor logged during it with their causes. The ping range needs Ping Filter 2.2.0.11; older matches show the server's ping only.
+- Added: Live → Lag Monitor has a **Shaping grade** (A+ to F): how much longer game packets take while the line is busy, which is the Gaming queue's wait plus the rise of the gateway ping. It uses the readings held (about 25 minutes) since the shaper last started, and needs about 30 seconds of busy line. The shim's `lagmon` reply carries the shaped rates and the shaper's start time for it. Not router-tested.
+
+## Ping Filter 2.2.0.11
+
+- Added: each line of the play history also keeps the in-play ping readings (how many, their sum, the lowest and the highest) and when the match began; `pingfilter sessions` prints them as `avg`, `low`, `high` and `start`. Older lines stay as they are. What is allowed or blocked does not change. Not router-tested.
+
+## Shaper 3.3.2.16
+
+- Added: Lag Monitor records the busiest core's softirq share (%) with every reading, one more column in the readings, the per-minute and hourly lines (the highest there), and the same figure for the length of a spike on the spike's line. Nothing in the queues or the classifier changed. One small `/proc/stat` copy and an awk a reading (every 5 s by default).
+
+## LuCI app 1.5.5.45
+
+- Added: Live → Lag Monitor has a **Router CPU** tile (the busiest core's softirq share), a dotted line on the 5-minute chart (its own 0 to 100% scale), and a spike caused by the router's CPU shows the figure in the Cause column, for example "Router CPU (88% softirq)". Needs shaper 3.3.2.16; older spikes show the cause without a figure.
+- Fixed (audit 17 minor findings): a device added with the Add box stays in the list after Save; the Dashboard and Settings → Tools no longer show the setup card, or "Ping Filter off", when the first Ping Filter call fails; a failed config reload leaves the page waiting for the next reload instead of drawing the defaults; Stats says the router did not answer instead of "shaper not running" when one call fails; blocked servers sort first, as intended, in a shared Map dot; the Map popup marks an estimated ping with "~" and names a handshake reading correctly; the MSS gate value stays saved while the clamp is Off; an out-of-range Headroom left in the config shows as 90 (what the shaper uses) and no longer blocks Save; Uninstall is refused, and greyed, while an update runs; opening Auto Setup during a speed test no longer starts a second set of suggestions beside it.
+- Fixed (audit 17 nits): the Map home pin no longer jumps back during a save; Settings no longer breaks on a `#` in the address that is not a section name; the Live → Flows box is sized on a Footstrap revisit; a log scrolled to the top is no longer pulled to the bottom; "Check automatically" works after a failed first check; the Status page and LuCI's Status → Overview tile read the config again on each refresh; the "In use now" line on a mode being tried shows as text.
+- Fixed (shim and installer): Import settings checks the file on its own, not merged with changes staged on the router; a settings backup is made even when a folder was left at `/tmp/qos-ex.bak`; the update download reports a failed SHA256SUMS fetch as that, not as "being published"; the live counters read the start stamp with fewer processes a poll; a left-over result file of an earlier run is not read by a reused process id; the SSH installer waits for LuCI's session service before ending sessions; the help lists Auto Setup; the app installer no longer tries `QoS-Ex-install.sh -n` to fetch files (it only reports what it would do).
+- Fixed: the rpcd shim's `update_check` no longer outlasts rpcd's 30 s when GitHub does not answer: each fetch is bounded to 8 s, and a "did not finish" result is stored first, so the next page loads do not start another check for 5 minutes.
+- Fixed: a `pf_status` call can carry `peek`, as `pf_servers` can, and Maintenance and Settings use it. Those pages no longer tell the Ping Filter daemon that a page is watching it.
+- Changed: the Unpin button's tip says what it does: it forgets the server, so it is judged again from scratch (docs/LUCI-GUIDE.md said only "judged again").
+
+## Shaper 3.3.2.15
+
+- Fixed: HFSC/HTB ACK thinning passed fewer ACKs than documented. A packet that survived the xfast or fast drop chain fell on to the next tier, so the drop chances multiplied (a flow over the fast rate passed about 1.25% of ACKs, not 5%; over xfast about 0.006%, not 0.5%). The two upper tiers now use `goto`, so a flow over a tier gets that tier's pass rate (0.5%, 5%, 25%). Not router-tested.
+
+## LuCI app 1.5.5.44
+
+- Added: Setup > Gaming class has a "Gaming rate ceiling (Mbit)" field (`game_max`).
+
+## Shaper 3.3.2.14
+
+- Added: `game_max` (default 50 Mbit, 0 = off) caps the HFSC/HTB Gaming class rate. Shaped rates under about 330 Mbit are unchanged; on 1800 Mbit the class drops from about 243 Mbit to 50 Mbit and its burst from near the full line to 500 Mbit. On HTB it is a hard limit, so cloud gaming or big video calls marked as gaming are the traffic to watch.
+
+## LuCI app 1.5.5.43
+
+- Changed: Status (Pro) now opens with the five tiles, then Health. The tiles are larger, Service has a status dot, and Path no longer wraps (WAN on top, download device beneath). Health checks are softer chips, warnings sit in an amber note, and the label/value cards have muted labels and roomier rows. With CAKE (no class rates) the Traffic Shaping and Packet Classification cards sit side by side. Nothing was removed.
+
+## LuCI app 1.5.5.42
+
+- Changed: on the Logs page the three logs are shorter, sized to share one screen (each still scrolls inside its card).
+
+## LuCI app 1.5.5.41
+
+- Changed: the QoS-Ex tile on LuCI's Status > Overview now looks like the app's Overview modules (soft rounded boxes, readable labels on dark LuCI themes) and no longer has the "Overview →" link.
+
+## Update signing
+
+- Added: `SHA256SUMS.sig` is made on dev by the `sign` workflow after each merge. The installer checks it when the router has `/etc/qos-ex/usign.pub`, and installs that key only from a branch whose manifest verifies (needs `usign` on the router). Lint holds a pull request into main until the signature verifies.
+
+## Shaper 3.3.2.13
+
+- Changed: a brand-new install starts like Reset to defaults: WAN, speeds, queue, nft mode, link layer, overhead and Ping Filter lite are blank until Auto Setup applies (or Manual setup takes the defaults). Existing configs are untouched.
+
+## Ping Filter 2.2.0.10
+
+- Added: the servers report's `drops` also carries `udp`, the game UDP packets counted since the filter started (accepted plus dropped).
+
+## LuCI app 1.5.5.41
+
+- Added: Update now can check the manifest's signature. When the router has the public key at `/etc/qos-ex/usign.pub`, the update needs `SHA256SUMS.sig` (made by `tools/signmanifest.sh`) to verify with `usign` before the installer is trusted; a missing or wrong signature stops it with the reason in the update log. A router without that file behaves as before. Nothing installs the key yet.
+
+## LuCI app 1.5.5.39
+
+- Fixed: the saved GitHub token is no longer put on a `wget` command line (visible in `ps`). The token is sent with curl only; with no curl the update check says "the saved token is not sent: curl is not installed" and tries anonymously, which works for the public repo.
+- Fixed: a script install or update restarts rpcd when a reload does not bring the `qos-ex` object back, as the package install already did, instead of only asking for a restart.
+- Changed: the installer's view section heading names what it installs (it said "11 pages").
+
+## LuCI app 1.5.5.38
+
+- Changed: LuCI is the default theme, and the default Overview is Ping and Shaper on top, Radar beside Gaming flow over Ping Filter, then Traffic by class (12 points; Ping Filter packets is off). Only routers with no saved choice change: a saved theme (`settings.colour`), module list (`pro_mods`) or layout (`pro_layout`) is kept. A router that never saved a theme moves from QoS-Ex to LuCI colours; pick QoS-Ex under System > Theme to keep the old look.
+
+## LuCI app 1.5.5.37
+
+- Removed: the Overview headline ("Your game is N ms away", "Ready for your next match" and the others above Ping).
+- Added: Overview module "Ping Filter packets" (System > Theme, 1 point): game packets accepted and dropped, all servers together, and the share stopped. While a mode is tried it shows "would be stopped".
+
+## LuCI app 1.5.5.36
+
+- Changed: the Map popup shows 2 servers at a time (was 4); a location with more scrolls. Cards are a little tighter so the two fit a smaller box.
+
+## LuCI app 1.5.5.35
+
+- Changed: the Map popup shows each server as a card: IP, state and ping on top, then detail chips that wrap instead of being cut off (grade, jitter, live packets/s, packets blocked, distance, sessions, expiry in minutes, hours or days), then labelled Always allow / Always block buttons (the old A and B). Long lists scroll in a capped box with a thin bar, cards that snap into place and a fade at the foot. The popup is wider on desktop and narrower on phones, and on a phone the map slides to bring a popup fully into view.
+- Changed: the Servers list, the Ping Filter lists and the device box scroll with a thin bar in the theme's colours instead of the browser's wide arrowed one; the Servers list gets a rounded frame.
+
+## LuCI app 1.5.5.34
+
+- Added: a server's popup on the Map shows its live packet rate (packets/s) while your device is talking to it, and, once a server has had packets stopped, how many (or how many would be, while a mode is tried). Needs Ping Filter 2.2.0.9 for the counts.
+
+## Ping Filter 2.2.0.9 · LuCI app 1.5.5.33
+
+- Added: the Ping Filter counts the packets it stops. Every block (a verdict, the Always block list, a country, a Ping Catch /24) feeds one counter, and each blocked server keeps its own packet count in a small counting set, so the count survives the once-a-minute re-put of the block. The hold has a counter of its own. While a mode is tried (Try first), the packets of the servers it would block pass and are counted as "would be stopped". The Dashboard's Allowed tile adds "N packets stopped" (or "would be stopped"), and a Servers row shows the packets beside its state. Counts start when the filter's table is built (start, restart or a full rebuild). New JSON fields: `drops` (`blocked`, `held`, `would`) and per-server `drop_pk`. Idea from Lobbyfence's per-zone counters. Not router-tested, nor the upgrade over a running table.
+
+## LuCI app 1.5.5.32
+
+- Changed: on the Overview, click a card to select it; a grip at its top then moves it and a handle in its corner resizes it. This replaces the hover handles, which vanished from cards whose content is rebuilt as it updates (the Ping card, Gaming flow). Links and buttons in a card still work; click elsewhere or press Esc to let go.
+- Added: System > Theme lists every Overview card, including **Ping** (Now playing) and **Shaper**, each with its own switch, tagged small, mid or large by the room it takes (1, 2 or 3 points). At least 3 stay on, at most 8, and the points add up to at most 12, so the page stays compact; switch one off to add another. The default set is Ping, Bufferbloat, Shaper, Traffic stats, Radar and Gaming queue (12 points); Gaming flow and Best servers are switched on from there. The choice is saved as `settings.pro_mods`; a router that had `pro_modules` keeps its picks (and Ping and Shaper are on), even over the new limit, but cannot add until it is under.
+
+## LuCI app 1.5.5.31
+
+- Added: every Overview card (Now playing, Bufferbloat, Shaper, the traffic tiles and the picked modules) can be moved and resized. On a wide screen, hover a card: drag the grip at its top to move it, drag its corner to make it wider, narrower or taller. Letting go saves the layout at once (`settings.pro_layout`); there is no button. The cards sit on a 12-column grid (3 to 12 wide) and stack on a phone. System > Theme has **Reset card layout**. Which modules are on is still set there and still limited by the same budget; only their place and size are yours. New rpcd method `ui_layout`.
+- Changed: the small modules' figures spread across the whole card when it is wide, instead of stopping at a set width.
+
+## LuCI app 1.5.5.30
+
+- Changed: calmer look. Cards, the banner, pills, tabs, bars and switches are soft and rounded, titles and tabs are plain sentence case, and the glow, cut corners, background grid and LED-segment meters are gone. Layout, pages, modules and every function are unchanged.
+- Changed: System > Theme now offers two themes, **QoS-Ex** (the dark greys with the teal accent, as before) and **LuCI** (the same look in the LuCI theme's own colours, light or dark as LuCI is), plus a "Coming soon" place-holder for a third. The Navy, Ember and Violet colour sets are removed; a router that had one saved falls back to QoS-Ex.
+
+## LuCI app 1.5.5.28
+
+- Changed: the **Try first** button is gone from the Ping Filter **Ping** and **Distance** cards. Picking Ping, Distance, Casual or Competitive now tries the mode first: servers are graded but nothing is blocked until you press **Block now** (or **Stop trying** to go back). Watch only still applies at once.
+
+## LuCI app 1.5.5.29
+
+- Changed: the small Overview modules (Lag Monitor, Top devices, Last speed test, Health, Ping Filter, Updates) use their width. A card wider than about 520 px lays its figures out in columns, and Health's checks run across in a row, instead of every label and value being pushed to the two far edges. Narrow cards are unchanged. Pro look only.
+
+## LuCI app 1.5.5.27
+
+- Changed: Setup > Devices & Ports shows three lanes, Gaming, Normal and Low priority. Drag a device from one lane to another, or use the menu on the device (for the keyboard and touch screens). Same filter, Add by MAC or IP, and same saved settings as before; nothing else on the page changed.
+
+## LuCI app 1.5.5.26
+
+- Changed: the Overview opens with a one-line answer above the cards, such as "Your game is 34 ms away" with the server's location, or "Ready for your next match". It uses the figures the page already reads. The compact Radar and every module stay as they were; the full map stays on Ping Filter > Map.
+
+## LuCI app 1.5.5.25
+
+- Changed: Setup > Headroom is a slider from 50% to 100% instead of a list, with a live line showing the rate the shaper will use against the line rate (100% is off). The stored value is the same `bw_headroom`, so existing settings carry over, including values that were not in the old list.
+
+## LuCI app 1.5.5.24
+
+- Changed: the Overview modules show real figures. Lag Monitor: the game queue now, average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause and how long ago. Top devices: each device's download, upload and share, and how many are active. Last speed test: download and upload with the share shaped, idle ping, bufferbloat and when it ran. Health: every install check with its state, uptime, line and qdisc. Ping Filter: the game, the server in play, servers allowed, blocked and held, the lowest ping. Updates: installed and latest version of each part. Bufferbloat has a word grade and the idle ping; Download and Upload show their 5 minute peak; Traffic by class shows the gaming queue wait and drops or marks. Nothing new is polled: it all comes from what the page already reads. Fixed: Download and Upload threw a script error on the first paint, before the second reading came in, and their figure is cut off no more: it shrinks to fit the tile at any width or font.
+
+## LuCI app 1.5.5.23
+
+- Changed: the secondary (dim) text is lighter in all four colour sets, so help text and captions read more easily. Green is now only for good status (a clear green, #46d36a) and the colour set's accent is only for links, selection and highlights; before, the two were nearly the same teal. The glow around the active card and the in-match banner is softer.
+- Changed: the Pro look uses its own accent everywhere. Links, help icons and the primary buttons (Save & Apply) were LuCI blue and now follow the chosen colour. The Setup and Ping Filter section headings match the Overview card headings (small, upper-case, letter-spaced, neutral background, accent bar), and their corners are 4 px like the other cards. No layout or option changes.
+
+## LuCI app 1.5.5.22
+
+- Removed: unused code left over from the old themes and from Auto Distance and the game list. The shared page of every view that has a Pro page (Auto Setup, Flows, Logs, Maintenance, Overview, Setup, Stats, Status and the four Ping Filter pages, about 8,400 lines) is no longer installed: only Lag Monitor, which has no Pro page, is still a shared page. The installer no longer makes the `pingfilter` and `stock` view folders. Gone from `_helpers.js`: `THEMES`, `themeName`, the unused `scoreColor`, `clampN`, `svcControls` and `callNfterr` (the `nfterr` call stays on the router, for `qos-ex-check.sh`). About 80 style rules in `qos-ex.css` that no page uses are gone.
+- Changed: each menu entry opens its page by name (`pro.<page>`) instead of choosing a theme first; nothing on screen changes. The Maintenance glance strip shows the Colour in use in place of the word Pro. The Theme section of the LuCI guide, and comments that still described the old themes, are corrected.
+
+## Ping Filter 2.2.0.8
+
+- Removed: Auto Distance, the port recorder and the game list (Ping Filter 2.2.0.3 to 2.2.0.7), as they were before 2.2.0.3. Gone with them: the `auto_distance*` and `auto_game` settings (a setting left in `/etc/config/qos-ex` is ignored), the `ports`, `games`, `games_refresh`, `games_list` and `ports_report` verbs, `/etc/qos-ex/games.tsv` and `pf-cache/ports.tsv` (an unused file left on flash is harmless), `games.tsv`, the game-ports issue form and the list tests. The entries below stay as history. Versions go up, not back, so routers take this as an update.
+
+## Shaper 3.3.2.12
+
+- Removed: the debug report's "game ports seen" section (3.3.2.10).
+
+## LuCI app 1.5.5.21
+
+- Removed: the Auto Distance settings (Games I play, Extra ports, wait, Radius and Ping Catch under Auto Distance), the Update game list and Report these ports buttons, and the "auto distance" Mode summary, in both themes.
+
+## LuCI app 1.5.5.20
+
+- Changed: QoS-Ex has one look, Pro, with the colour sets from 1.5.5.19. The QoS-Ex and LuCI themes are removed, with their theme picker, their pages under `view/qos-ex/stock/`, their CSS and the `ui_theme` call. A router whose config still says `theme 'default'` or `'luci'` simply shows Pro (the old key is ignored, nothing to migrate), in the Original colours unless another was picked. The shared pages that Pro reuses (Lag Monitor and others without a Pro page) are unchanged. Reverting this release restores the old themes.
+
+## LuCI app 1.5.5.19
+
+- Added: **System → Theme → Colour** (Pro theme): Original (the QoS-Ex greys with teal, the default), Navy (the old Pro colours), Ember (charcoal and orange) and Violet. A pick is saved at once for every browser (`settings.colour`, through the new `ui_colour` call) and the page recolours without a reload. Every Pro colour in `qos-ex.css` is now a `--px-*` variable, so a colour set is one block of variables. Layout and options are the same in every set; green for good and the other state colours do not change.
+
+## LuCI app 1.5.5.18
+
+- Changed: the Pro theme's colours are now the original QoS-Ex greys with the teal accent, in place of the dark navy. The layout, gaming look and every Pro option are unchanged; only the colours moved (panels, lines, text, the radar and the theme picker's Pro preview). The QoS-Ex and LuCI themes are untouched.
+
+## LuCI app 1.5.5.17
+
+- Fixed: Pro theme layout tidy. Overview → Best servers: every row is the same height, with the place on top and the address (and "in play") under it, so the ping bars start in one column (they stepped left and right before); on a phone the bar drops under the name instead of the name being cut off. Ping Filter → Settings → Tools: the buttons, notes and result box no longer touch the card edge. Setup → Devices on a phone: the device name and address sit above the Normal / Gaming / Low priority buttons instead of being squeezed to a few letters. Ping Filter Dashboard → Now playing: the server table fits the card, so Allow and Block are no longer cut off (Last seen is left out there). Maintenance → Download settings is styled like the buttons beside it (Pro and default).
+
+## LuCI app 1.5.5.14
+
+- Changed: Lag Monitor's Game ping and Game, UDP tiles are now one **Game queue** tile (and chart line, Overview module and Prime Time): the wait of game packets in the Gaming queue, in ms (shaper 3.3.2.11). Older spikes keep their figures.
+
+## Shaper 3.3.2.11
+
+- Changed: Lag Monitor no longer sends anything into the Gaming class (1:10 / CAKE's Voice tin), so that class carries game packets only. The game ping and the small UDP query are gone. It now reads the Gaming queue's own wait: HFSC / HTB, 1:10's backlog over the line rate (at least what a packet waits); CAKE, the Voice tin's peak delay. A spike opens when that wait stays `thr_ms` over its lowest of the last hour. The gateway ping now goes in the Video class (AF41, 1:12). `lagmon.udp_host` is no longer used.
+- Lost: no round-trip time for the game class, so lag out on the internet that does not queue in your router is not seen as a Gaming spike. The Ping Filter's server ping goes in the default class, so Lag Monitor does not use it to open spikes.
+
+## LuCI app 1.5.5.13
+
+- Added: six more Overview modules in the Pro theme (System → Theme): Lag Monitor (game and browsing ping, the latest lag spike), Top devices (the busiest devices now), Last speed test, Health, Ping Filter and Updates. A new install, or one that never picked modules, still shows the original six; the new ones are off until switched on. The modules picked have a weight budget (the Radar counts as three, the others one, at most eight in all: what the original six come to), so the Overview never grows taller than it was. Pro theme only.
+
+## LuCI app 1.5.5.11
+
+- Fixed: Pro theme layout tidy. The Overview's radar / gaming flow / best servers row sat flush against Traffic by class (now the usual gap). On Maintenance the button rows wrap with a gap and keep clear of the text under them, and the Danger zone's labels, buttons and rules line up. On System → Theme the module cards centre their text and the tick box uses the accent colour. Pro theme only; no change to the other themes.
+
+## LuCI app 1.5.5.12
+
+- Fixed: Maintenance → Diagnostics keeps its size when a debug report is generated, and the report scrolls inside the box. Before, the box grew with the report (the Pro theme stretched the Auto Setup box beside it too). All themes.
+
+## Ping Filter 2.2.0.5
+
+- Added: a port recorder, observe only. For each play (a server and its port, quiet for 30 s ends it; at least 20 s and 200 packets to count) it keeps the server port, the console's port, seconds, packets, packets a second and whether a port of `auto_distance_ports` was one of them. No address is kept. Nothing it holds changes a block or a mode. `/usr/sbin/qos-ex-pf.sh ports` shows the last 200 plays and what is being played now; it is copied to flash with the other lists. It is to see which ports real games use before any learning or game list is built.
+
+## Shaper 3.3.2.10
+
+- Added: the debug report has a "game ports seen" section (the recorder's plays).
+
+## Ping Filter 2.2.0.4
+
+- Fixed: Auto Distance let the first server through when a game started. A server that reached game rate in the 2-3 s before the switch counted as being played, and the session guard kept it (to be blocked after the match). At the switch to distance, a server whose flow was first seen in the last 15 s is now graded at once, so it is cut if it is outside the radius. A flow older than that, or of unknown age (one first seen within 15 s of the daemon starting, so after a restart), keeps the session guard: a match running over a switch back to watch and again to distance is not cut. The way back to watch is unchanged.
+
+## LuCI app 1.5.5.10
+
+- Fixed: the Pro theme's Settings → Mode had no Auto Distance switch, ports or wait (only the standard page had them). The Mode tab's summary reads "auto distance" when it is on.
+- Fixed: the Radius and Ping Catch settings Auto Distance uses were hidden while Block by is Ping; they now show when Auto Distance is on (both themes).
+
+## Shaper 3.3.2.9
+
+- Fixed: Auto Setup picked CAKE and cut the rates (1431 down, 1248 up on a line that carried 2290 and 2004) after a speed test whose queue checks never filled the upload rate. The queue check's own upload load (8 streams) carried only about 1.1 Gbit whatever queue it ran through, with the busiest core at 21-32% and nothing dropped, so CAKE, HFSC and HTB all looked equally short and CAKE won on `fit_cake_margin`. Two changes: the queue check runs its load unshaped first and doubles its streams (to 32) until it fills the rate; and a direction where every queue measured falls short with a core to spare and nothing dropped is taken as the load's fault, not a queue's: it neither picks the queue nor cuts the rate, and the page says so.
+- Added: `tools/test-fitq.sh` replays that run's queue-check results (and an earlier good one) through the queue choice; CI runs it.
+
+## Shaper 3.3.2.8
+
+- Changed: speedtest-go is on by default: Auto Setup uses it for the main download and upload readings whenever it is installed, with no setting to turn on (`autosetup.speedtest_go 0` turns it off). A router without it, or a run it cannot read, uses the built-in test as before. An update from an older shaper moves a saved `speedtest_go 0` to `1` once. speedtest.net's terms for unofficial clients are not confirmed.
+- Changed: the download queue checks (CAKE, HFSC, HTB) load the line from LibreSpeed from the first, not Cloudflare, which answered the repeats with HTTP 429. The upload queue checks stay on the test server (a LibreSpeed server can refuse a large upload: HTTP 413). A check that gets nothing from LibreSpeed runs from the test server once instead.
+
+## Ping Filter 2.2.0.3
+
+- Added: **Auto Distance** (`pingfilter.auto_distance`, off by default). From watch only (Block by Ping, limit 0), traffic of 3 or more packets a second on the listed UDP ports (`auto_distance_ports`, default 3074, on either end of the console's flow) switches the filter to distance, and it goes back to watch after `auto_distance_wait` s without it (default 60), even if another game is running. The switch is in memory only (UCI keeps your mode) and the re-grade keeps the server being played. A mode picked by hand wins until the next idle.
+
+## LuCI app 1.5.5.9
+
+- Added: Settings → Mode: the Auto Distance switch, its ports and its wait.
+
+## Installer
+
+- Changed: the installer also tries to add `speedtest-go` and `jsonfilter` (Auto Setup's speed test engine, on by default) when 16 MB of the writable flash is free. They are not dependencies of `qos-ex`: speedtest-go is built only for some targets, and a router whose feed lacks it must still install. A miss is only noted, and Auto Setup uses its built-in test.
+
+## Shaper 3.3.2.7
+
+- Added: an optional speed test engine (with its own loaded ping, so the bufferbloat grade stays). With `autosetup.speedtest_go` set to `1` and the `speedtest-go` and `jsonfilter` packages installed, Auto Setup's main download and upload readings come from speedtest-go, and the queue checks load the line from LibreSpeed instead of Cloudflare (whose HTTP 429 cut a queue check short). Off by default; only the two speed fields of its result are read and the rest (IP, place) is deleted unread. A run with no usable reading falls back to the built-in test.
+
+## Shaper 3.3.2.6
+
+- Fixed: Auto Setup's speed test could read a direction far below the line and call it "line" limit: 8 streams of short Cloudflare uploads read 993 Mbit up on a router that carried 1780. A reading held by neither the WAN port nor the router's CPU is now measured again with twice the streams (twice at most, up to 32), and a reading that rose by 15% or more is kept. The stream count that read highest is used for the queue checks. Cost: one or two extra 10 s runs in a direction that was not at the port or CPU limit.
+
+## Shaper 3.3.2.5
+
+- Fixed: Lag Monitor logged a lag spike that was open when shaping stopped (a restart, Ping Filter only) as one spike lasting the whole stop. Such a spike is now dropped.
+- Fixed: after QoS-Ex's service was stopped (or during an upgrade), Live → Lag Monitor kept old readings and said it was starting. It now says it is waiting.
+- Fixed: a lag spike only the UDP reading saw is put down to the router's CPU, not the ISP, when the router's busiest core was busy (the UDP reading is a small program run each time, which a busy CPU holds back).
+- Fixed: the busiest device of a spike is found on every LAN-side network of the router (guest networks, any subnet size), not only the LAN's /24.
+- Fixed: out-of-range `lagmon` values (`interval`, `thr_ms`, `full_pct`, `bad_n`, `good_n`) are taken as the nearest allowed; `bad_n 0` opened a spike on the first high reading, `full_pct 0` called every spike "line full".
+
+## LuCI app 1.5.5.8
+
+- Changed: the Overview's Download and Upload gauges name their share of the shaped rate in one unit ("<1% of 855 Mbit/s") instead of mixing kbit/s with Mbps.
+- Changed: Overview: the Now playing figures sit centred in their card, and the Gaming traffic tile keeps a baseline for its sparkline while it has no samples.
+- Changed: Overview's Gaming flow table keeps ports apart from the next address and shows them in the muted colour.
+- Changed: the banner's settings (qdisc, mode, rate) are plain text so the state pills read first; the branch name shows what it is on hover.
+- Changed: the Gaming devices, Ping Filter, Health and Updates rows share the same label and link columns.
+- Changed: Live → Flows: Max rows has a label beside the refresh selector.
+- Fixed: under the QoS-Ex Pro theme the Download / Upload figures were drawn over the gauge arc; they now sit inside it (and smaller on a phone). The same gauge caption, Gaming flow port spacing and Flows "rows" label apply to the Pro and LuCI-look pages.
+- Fixed: muted text on a theme that does not define its own now meets WCAG AA contrast (it was 3.9:1 on white); the Pro theme's dimmest text is lighter.
+
+## LuCI app 1.5.5.7
+
+- Fixed: the Ping Filter's controls (sliders, mode cards, ×, Always allow / block, Try first, on / off) answered a second late every time; they answer as soon as the router is done again.
+- Fixed: an × or Always allow / block that is still running after 15 s (the Ping Filter was busy with a scan) no longer shows ✓; the page says it is still working, and the server's row changes when it is done.
+- Fixed: the QoS-Ex Pro Auto Setup page has the **Line type** list too, shows MPU by name, and marks a suggested Headroom.
+- Fixed: Auto Setup's **Line type** list is greyed while a speed test runs.
+
+## LuCI app 1.5.5.6
+
+- Lag Monitor says it is waiting when nothing is shaped (Ping Filter only, or the shaper stopped).
+
+## Shaper 3.3.2.4
+
+- Lag Monitor runs only while QoS-Ex shapes the line: with both rates 0 (Ping Filter only), or the shaper stopped, it waits and starts again with the shaper.
+
+## LuCI app 1.5.5.5
+
+- New: Lag Monitor shows a **Game, UDP** tile and a dashed line on its chart: a small UDP query in the Gaming class, beside the game ping. A lag spike the UDP reading caught shows its figures in the Ping column, marked UDP.
+
+## Shaper 3.3.2.3
+
+- New: Lag Monitor also times a small UDP query (a DNS lookup to 1.1.1.1, one an interval) in the Gaming class. Some lines let ping through a queue that holds everything else, so the pings alone could read flat while a game lagged. A spike now opens when the game ping or the UDP reading stays over its lowest of the last hour; a spike only the UDP reading saw is put down to the ISP's network.
+- New setting: `lagmon.udp_host` (default `1.1.1.1`, `off` = none).
+
+## LuCI app 1.5.5.4
+
+- Fixed: Auto Setup's **Bufferbloat, unshaped** grade could read A+ on a line with heavy bufferbloat, where the line lets ping through its queue. It now grades the larger rise of the ping and of small web requests, and says "web requests" when that is the one shown.
+
+## Shaper 3.3.2.2
+
+- Fixed: the speed test also times small web requests to the test server, idle and under load (`lat_idle`, `lat_down`, `lat_up` in the result, half a request's time so it reads like a ping). Some lines let ping through while everything else waits, so the ping alone could show no bufferbloat.
+- Fixed: Auto Setup no longer says a line keeps its ping under full load (and offers **Ping Filter only**) when its web requests rose under load.
 
 ## Shaper 3.3.2.1
 

@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Logs (System > Theme > QoS-Ex Pro): the default Logs page; each log
+// QoS-Ex Pro Logs: the Logs page; each log
 // card also counts its error and warning lines in the title.
 'require view';
 'require uci';
@@ -59,8 +59,8 @@ return view.extend({
 		// One log card: title with a line-count picker, the text, and the
 		// scroll position kept across refreshes unless it sat at the bottom.
 		function logCard(src, title, sub) {
-			var pre = E('pre', { 'class': 'qos-ex-pre', 'id': 'qos-ex-log-' + src,
-				'style': 'max-height:420px;overflow:auto;margin:0' }, '');
+			var pre = E('pre', { 'class': 'qos-ex-pre pro-logpre', 'id': 'qos-ex-log-' + src,
+				'style': 'overflow:auto;margin:0' }, '');
 			view.el['qos-ex-log-' + src] = pre;
 			var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto',
 				'change': function(ev) {
@@ -126,7 +126,8 @@ return view.extend({
 	put: function(src, r) {
 		var pre = document.getElementById('qos-ex-log-' + src) || this.el['qos-ex-log-' + src];
 		if (!pre || !r || r._err) return;
-		var atEnd = !pre.scrollTop || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+		var atEnd = !pre._qxSeen || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+		pre._qxSeen = true;
 		(this.last = this.last || {})[src] = r;
 		var t = r.output || _('(log empty)');
 		var lv = this.lvl || 'all', isE = function(l) { return /\[ERR|\bERROR\b|\bFAILED\b/.test(l); }, isW = function(l) { return /\[WARN|\bwarn(ing)?\b/i.test(l); };

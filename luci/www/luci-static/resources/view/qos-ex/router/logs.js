@@ -2,9 +2,7 @@
 'require view';
 'require view.qos-ex._helpers as h';
 
-// Router for logs: opens the page of the saved theme (h.routeView).
-// QoS-Ex (default) is logs, unchanged. The QoS-Ex Pro page goes
-// in here, as its name under view/qos-ex/pro/, when it is built.
+// Menu entry for logs: opens the Pro page (h.routeView).
 return view.extend({
-	__init__: function() { return h.routeView('logs', 'logs'); }
+	__init__: function() { return h.routeView('pro.logs'); }
 });

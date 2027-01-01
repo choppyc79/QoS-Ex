@@ -6,10 +6,11 @@
 'require ui';
 'require view.qos-ex._helpers as h';
 
-// Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router pings its
-// gateway and the internet in the Gaming class (what a game feels) and the
-// internet in the Bulk class (what big downloads feel) and the default class
-// (what browsing and streaming feel), and logs each lag
+// Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router reads the
+// Gaming class's own queue (what game packets wait: nothing of Lag Monitor's
+// goes in that class), pings its gateway (Video class) and the internet in
+// the Bulk class (what big downloads feel) and the default class (what
+// browsing and streaming feel), and logs each lag
 // spike with its cause. The data comes from the shim's `lagmon` method, which
 // reads the ring files of the lagmon procd instance (the shaper's LAGMON
 // block); the columns are those of its samples / events / hourly files.
@@ -40,21 +41,17 @@ function curve(pts, move) {
 }
 
 // The lines: [ label, sample column, colour class ].
-var LINES = [ [ _('Game'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ], [ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
+// Col 2 is the Gaming queue's wait in ms (shaper 3.3.2.11: no game ping).
+var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
+	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
 
-var CAUSE = {
-	cpu:   _('Router CPU'),
-	queue: _('QoS-Ex queue'),
-	full:  _('Line full'),
-	isp:   _('ISP network'),
-	net:   _('Past the ISP')
-};
+// Col 11: the busiest core's softirq share in % (shaper 3.3.2.16), drawn
+// over the whole height of the chart, 100% at the top.
+var CPU_COL = 11;
+
+var CAUSE = h.lagCause, when = h.lagWhen;
 
 function ms(v) { return (v == null) ? '\u2014' : v < 0 ? _('lost') : v + ' ms'; }
-function when(ts) {
-	var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
-	return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
 function last(S, k) {
 	for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k];
 	return null;
@@ -68,6 +65,33 @@ function tile(label, value, sub) {
 	]);
 }
 
+// Is shaping working: what game packets gain in delay while the line is busy
+// (either way over full_pct of its shaped rate), over the readings held since
+// the shaper started. The Gaming queue's wait plus the gateway ping's rise over
+// its lowest: rates set too high queue in the modem, past the router's own
+// queue. A gateway that does not answer: the browsing ping stands in (it waits
+// in its own class too, so it can only read worse). null = no rates, n = busy
+// readings (under 6 is no grade yet).
+function shapeGrade(d) {
+	var dl = d.dl | 0, ul = d.ul | 0, full = (+uci.get('qos-ex', 'lagmon', 'full_pct') || 60) / 100;
+	if (!(dl > 0 || ul > 0)) return null;
+	var S = (d.samples || []).filter(function(s) { return s[0] >= (d.since || 0); });
+	var busy = S.filter(function(s) { return (dl > 0 && s[4] >= dl * full) || (ul > 0 && s[5] >= ul * full); });
+	var vals = function(R, k) { return R.map(function(s) { return s[k]; }).filter(function(v) { return v != null && v >= 0; }); };
+	var avg = function(a) { return a.reduce(function(t, v) { return t + v; }, 0) / a.length; };
+	var rise = function(k) { var b = vals(busy, k); return b.length ? avg(b) - Math.min.apply(null, vals(S, k)) : null; };
+	var r = { n: busy.length, int: d.int || 5 };
+	if (r.n < 6) return r;
+	var q = vals(busy, 2), line = rise(1);
+	r.web = line == null;
+	if (r.web) line = rise(9);
+	if (line == null) return r;
+	r.game = Math.round((q.length ? avg(q) : 0) + line);
+	r.bulk = rise(3) == null ? null : Math.round(rise(3));
+	r.g = h.riseGrade(r.game);
+	return r;
+}
+
 // The 5-minute chart: one line a stream, newest on the right.
 function makeChart(H) {
 	var svg = svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + H + 'px', 'viewBox': '0 0 680 ' + H });
@@ -77,8 +101,9 @@ function makeChart(H) {
 		node: E('div', { 'class': 'qos-ex-chart-wrap' }, [
 			E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Last 5 minutes')), ' ',
 				E('span', { 'class': 'qos-ex-muted' }, LINES.map(function(l) {
-					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), ' ', l[0] ]);
-				})) ]),
+					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) + (l[3] ? ';opacity:.55' : '') }), ' ', l[0] ]);
+				}).concat([ E('span', { 'class': 'qx-lm-key', 'title': _('The busiest core\'s softirq share; the chart\'s full height is 100%') },
+					[ E('i', { 'class': 'sw', 'style': 'background:currentColor;opacity:.5' }), ' ', _('Router CPU') ]) ])) ]),
 			E('div', { 'class': 'qos-ex-ch-plot' }, [ svg ])
 		]) };
 }
@@ -116,8 +141,18 @@ function paintChart(ch, S, base, thr) {
 			seg = [];
 		}
 		if (d) g.appendChild(svgEl('path', { 'd': d, 'fill': 'none', 'stroke': h.classColor(l[2]),
-			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round' }));
+			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round',
+			'stroke-dasharray': l[3] ? '4 3' : null }));
 	});
+	// Router CPU: the busiest core's softirq %, on its own 0-100 scale.
+	var cseg = [], cd = '', ci, cv;
+	for (ci = 0; ci <= n; ci++) {
+		cv = ci < n ? S[ci][CPU_COL] : null;
+		if (cv != null && cv >= 0 && now - S[ci][0] <= WIN) { cseg.push([ X(S[ci][0]), PAD_T + ph * (1 - Math.min(100, cv) / 100) ]); continue; }
+		if (cseg.length > 1) cd += curve(cseg, true);
+		cseg = [];
+	}
+	if (cd) g.appendChild(svgEl('path', { 'class': 'qos-ex-ch-cpu', 'd': cd }));
 	if (ref > 0 && ref <= sc.max) {
 		y = Y(ref).toFixed(1);
 		g.appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
@@ -130,7 +165,7 @@ function paintChart(ch, S, base, thr) {
 }
 
 // Prime Time: average Gaming-class ping by hour of the day.
-// Prime Time: the average game ping for each hour of the day over the last
+// Prime Time: the average Gaming-queue wait for each hour of the day over the last
 // DAYS days, drawn W px wide (the card's width: no stretched text).
 function primeTime(hourly, days, W) {
 	var from = Date.now() / 1000 - days * 86400, sum = [], cnt = [], i;
@@ -181,7 +216,7 @@ function primeTime(hourly, days, W) {
 			(best < 10 ? '0' : '') + best, Math.round(avg[best]), (worst < 10 ? '0' : '') + worst, Math.round(avg[worst]));
 	var sw = function(c, txt) { return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw pt' + c }), ' ', txt ]); };
 	var head = E('div', { 'class': 'qx-lm-pthead' }, [
-		E('span', { 'class': 'qos-ex-muted' }, _('Average game ping for each hour of the day, last %d days. Lower is better.').format(days)),
+		E('span', { 'class': 'qos-ex-muted' }, _('Average wait in the Gaming queue for each hour of the day, last %d days. Lower is better.').format(days)),
 		E('span', {}, [ sw(' best', _('Best hour')), sw(' worst', _('Worst hour')), sw('', _('Other hours')) ])
 	]);
 	return [ head, svg, E('div', { 'class': 'qos-ex-chart-note' }, note) ];
@@ -348,6 +383,14 @@ return view.extend({
 			]));
 			return;
 		}
+		// On, but the shaper is not running (Ping Filter only, or stopped).
+		if (d.enabled && d.shaping === 0) {
+			dom.content(view.root, E('div', { 'class': 'cbi-section qos-ex-card' }, [
+				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is waiting')),
+				E('p', {}, _('Nothing is shaped (Ping Filter only, or the shaper is stopped): Lag Monitor runs only while QoS-Ex shapes the line.'))
+			]));
+			return;
+		}
 		if (!d.enabled) {
 			kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is off')),
@@ -363,15 +406,26 @@ return view.extend({
 		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
 		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
 			if (S[si][8] != null) { sms = S[si][8]; break; }
+		var gr = shapeGrade(d), ok = gr && gr.g;
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
-			tile(_('Game ping'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('lost %d').format(lost.game || 0)),
+			tile(_('Shaping grade'), ok ? E('span', { 'class': 'qx-lm-gr ' + gr.g.band }, gr.g.grade) : '\u2014',
+				ok ? _('games +%d ms on a busy line').format(gr.game) : _('needs a busy line')),
+			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
+			tile(_('Router CPU'), last(S, CPU_COL) != null ? last(S, CPU_COL) + '%' : '\u2014', _('busiest core, softirq')),
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
 		]));
 		if (!d.running) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Starting\u2026 the first readings come within a few seconds.')));
 		kids.push(view.chart.node);
+
+		if (gr) kids.push(E('p', { 'class': 'qx-lm-sum' }, !ok
+			? _('Shaping grade: start a big download for about a minute and it shows here.')
+			: [ _('Shaping grade %s: with the line busy, game packets took %d ms longer').format(gr.g.grade, gr.game) +
+				(gr.bulk != null ? _(' and downloads %d ms').format(gr.bulk) : '') +
+				_(', from %d s of busy line.').format(gr.n * gr.int) + (gr.web ? ' ' + _('The gateway does not answer, so the browsing ping was used.') : '') + ' ',
+				gr.game >= 60 ? E('a', { 'href': L.url('admin/network/qos-ex/setup') + '#line' }, _('Try lower rates')) : '' ]));
 
 		// 24 hours in one line.
 		var day = Date.now() / 1000 - 86400, n = 0, by = {}, top = null;
@@ -383,11 +437,14 @@ return view.extend({
 
 		var rows = ev.slice(0, 50).map(function(e) {
 			var dev = view.names[e[11]];
+			// The UDP query's rise when it was larger (shaper 3.3.2.3: cols 13-14).
+			var udp = e[13] != null && e[14] != null && (e[14] - e[13]) > (e[3] - (e[2] != null ? e[2] : e[3]));
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td' }, when(e[0])),
-				E('td', { 'class': 'td right' }, (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
+				E('td', { 'class': 'td right' }, udp ? e[13] + ' \u2192 ' + e[14] + ' ms UDP'
+					: (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms'),
 				E('td', { 'class': 'td right' }, Math.max(0, e[1] - e[0]) + ' s'),
-				E('td', { 'class': 'td' }, [ CAUSE[e[9]] || e[9] ]),
+				E('td', { 'class': 'td' }, [ (CAUSE[e[9]] || e[9]) + (e[9] === 'cpu' && e[15] != null ? ' (' + e[15] + '% softirq)' : '') ]),
 				E('td', { 'class': 'td' }, [ dev ? dev.name : (e[11] && e[11] !== '-' ? e[11] : '\u2014') ]),
 				E('td', { 'class': 'td' }, e[10] === 1 ? _('yes') : e[10] === 0 ? _('no') : '\u2014'),
 				E('td', { 'class': 'td' }, [ view.fix(e) ])

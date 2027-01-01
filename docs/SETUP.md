@@ -62,7 +62,10 @@ adds the feed and its key to the router's package manager (`apk` on 25.12,
 package manager refuses a package the key did not sign. It also shows
 QoS-Ex on **System → Software**.
 
-QoS-Ex is installed **switched off**. Nothing is shaped until you set it up.
+QoS-Ex is installed **switched off**, and a fresh install starts blank: the
+WAN, line speeds, queue, rule set, link layer, overhead and Ping Filter Lite
+stay empty until Auto Setup applies (or Manual setup takes the defaults).
+Nothing is shaped until you set it up.
 
 **Already on QoS-Ex 1.x?** **Update now** (or the same line) moves it to
 the package by itself: settings and the Ping Filter's server list stay,
@@ -307,6 +310,15 @@ changed restarts: a new shaper restarts shaping, a new Ping Filter only
 the Ping Filter, a new web app nothing (LuCI logs out once). A failed
 update says why on **System → Logs** (Update log).
 
+**Signed updates.** The manifest (`SHA256SUMS`) is signed: `SHA256SUMS.sig`,
+made on `dev` after each merge. When the router has the public key at
+`/etc/qos-ex/usign.pub` and `usign` is installed, an update needs that
+signature to verify before the installer is trusted; a missing or wrong one
+stops it, with the reason in the update log. A router without the key gets it
+(kept at that path) only from a branch whose manifest verifies, so a branch
+that is not signed yet never takes a router's updates away. Without `usign`
+the signature is not checked.
+
 **Test the dev branch.** **System → Maintenance → Versions & updates →
 Advanced → Update branch** → `dev`, then **Switch to dev**: the package
 comes from the `dev` feed from then on. Pick `main` and **Switch to main**
@@ -484,6 +496,11 @@ update check with `settings.update_check`.
 All settings live in `/etc/config/qos-ex`. After a change with `uci`, run
 `uci commit qos-ex` and `qos-ex.sh reload`. A value out of range is
 replaced when the shaper starts, usually by its default.
+On a fresh install (or after **Reset to defaults**) `settings.wan`,
+`download_kbps`, `upload_kbps`, `qdisc`, `nft_mode`, `linklayer`, `overhead`
+and `pingfilter.lite` are unset until Auto Setup applies or Manual setup is
+chosen; the defaults below are what the shaper uses for a value that is
+missing.
 The Ping Filter's `pingfilter` section is in
 [PINGFILTER.md](PINGFILTER.md#settings-reference).
 
@@ -492,7 +509,7 @@ The Ping Filter's `pingfilter` section is in
 | Option | Default | Meaning |
 |---|---|---|
 | `enabled` | `0` | Master switch |
-| `wan` | the default-route device (with two lines, the one with the lower metric), else `eth0` | WAN device: the one `ip route get 1.1.1.1` names (`pppoe-wan`, not the port under it). A switch's CPU port (DSA conduit) is refused |
+| `wan` | the default-route device (with two lines, the one with the lower metric), else `eth0`. Blank on a fresh install until Auto Setup applies | WAN device: the one `ip route get 1.1.1.1` names (`pppoe-wan`, not the port under it). A switch's CPU port (DSA conduit) is refused |
 | `download_kbps` / `upload_kbps` | `100000` | Line speed in kbit/s, as measured. `0` = do not shape that direction; both `0` = the Ping Filter only, nothing shaped |
 | `bw_headroom` | `90` | Shaped rate as a % of line speed, 50–100 (`100` = off); out of range = 90. With `hfsc` or `htb` keep it at 90 or lower: they charge a burst of merged packets (GRO) as one, 3–5% under the wire for bulk TCP |
 | `qdisc` | `cake` | `cake`, `hfsc` or `htb` |
@@ -503,7 +520,7 @@ The Ping Filter's `pingfilter` section is in
 | `overhead` | `44` | Per-packet link overhead in bytes, 0–256: Ethernet 38, +8 for PPPoE, +4 for a VLAN; VDSL (PTM) 22; ADSL (ATM) 44. The same for every queue type (on an Ethernet WAN, HFSC / HTB take off the 14-byte header the kernel already counts, as CAKE does) |
 | `linklayer` | `ethernet` | `atm` for ADSL: each packet is padded to 53-byte cells (every queue type) |
 | `wash_up` / `wash_down` | `yes` | Clear DSCP marks on traffic leaving to the WAN / arriving from it |
-| `ack_filter` | `auto` | Thin pure TCP ACKs on very asymmetric lines: `auto` (on when the shaped download is over 14 × the shaped upload), `on`, `off`. A segment carrying data is never thinned |
+| `ack_filter` | `auto` | Thin pure TCP ACKs on very asymmetric lines: `auto` (on when the shaped download is over 14 × the shaped upload), `on`, `off`. A segment carrying data is never thinned. CAKE uses its own ack-filter; with HFSC or HTB a flow's ACKs pass at 25% over the slow rate, 5% over the fast rate and 0.5% over the extra-fast rate. Needs a shaped upload |
 | `bw_max_ratio` | `auto` | HFSC / HTB: cap download at upload × ratio. `auto`, `off` or 1–99 |
 | `mss` | `auto` | TCP MSS clamp on a slow direction: `auto`, `off` or 536–1460 |
 | `mss_max_kbps` | `3000` | A direction below this rate is clamped |
@@ -516,6 +533,7 @@ The Ping Filter's `pingfilter` section is in
 |---|---|---|
 | `game_pct` | `15` | Gaming class rate, % of each direction (5–50) |
 | `game_floor` | `400` | kbit added to that rate (0–10000) |
+| `game_max` | `50` | Mbit ceiling on the Gaming class rate (0–100000; 0 = none). Only a shaped rate over about 330 Mbit reaches it. On HTB it is a hard limit |
 | `game_burst` | `10` | HFSC: short burst allowance, as a multiple of the gaming rate (1–20) |
 | `voice_rt` | `yes` | HFSC only: Voice also gets a small real-time rate (5%, at least 200 kbit), with a short burst at twice that |
 | `game_qdisc` | `sfq` | Queue inside the Gaming class: `pfifo`, `bfifo`, `sfq` or `fq_codel`. With sfq each flow gets its turn, so a second stream from a gaming device cannot crowd out the game |
@@ -532,7 +550,7 @@ pfifo or bfifo gaming queue is sized from the gaming rate; `def_fq_*` /
 
 **Gaming class (HFSC and HTB).** Gaming (1:10) is inside the shaped rate, as
 in SimpleHFSCgamerscript: `game_pct` % of the rate plus `game_floor`, never
-more than 85% of it. HFSC gives it a real-time curve, which is served first;
+more than 85% of it or `game_max`. HFSC gives it a real-time curve, which is served first;
 HTB gives it rate = ceil at the highest priority, and the other five classes
 share what is left; Voice (1:11) may borrow up to a quarter of the shaped rate,
 the others up to all of it. With the Adaptive rules a gaming flow keeps EF while it
@@ -638,6 +656,7 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `ping_host` | `1.1.1.1` | Pinged idle and during the test; a host name or address |
 | `fallback` | `1` | When the test server refuses (an HTTP error), cannot be reached (its fetches keep failing, even with other traffic on the line) or sends almost nothing, that part of the speed test runs again from a LibreSpeed server, over plain HTTP. `0` = off |
 | `fallback_list` | `https://librespeed.org/backend-servers/servers.php` | LibreSpeed's server list: the nearest server that sends 1 MB without redirecting is used |
+| `speedtest_go` | `1` | On: when the `speedtest-go` and `jsonfilter` packages are installed (the installer adds them when its feed has them and 16 MB of flash is free), the speed test's main download and upload readings come from speedtest-go (speedtest.net's servers, plain HTTP, bound to the WAN's address). `0` = always the built-in test. Without the packages, or when a run gives no usable reading or one above the WAN port's speed, the built-in test runs. The loaded ping to `ping_host` runs while it transfers. Only its two speed fields are read; its result (which holds your IP and place) is deleted at once and never logged. The queue checks load the line from LibreSpeed either way. speedtest.net's terms for unofficial clients are not confirmed |
 | `fallback_url` | (not set) | One LibreSpeed server to use instead of the list: the folder that holds `garbage.php` and `empty.php`, for example `http://speedtest.example.net/backend` |
 | `cpu_busy_pct` | `90` | A core this busy in the test means the router, not the line, set the speed. Auto Setup then says the line may be faster and asks for its speeds; with no queue check it also suggests a queue one step lighter than the rating's (CAKE → HFSC, HFSC → HTB); the rule set stays the rating's |
 | `fit_check` | `1` | The queue check with the speed test: the download, then the upload, again through CAKE, HFSC and HTB, each at the shaped rate. `0` = off (the queue is then picked by the rating) |
@@ -651,21 +670,29 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `cake_max_mbit` | `500` | With no queue check, on a router that is not x86, a line faster than this many Mbit (either way) gets HFSC instead of CAKE: CAKE shapes each direction on one CPU core. `0` = off |
 | `steady_pct` / `jumpy_pct` | `5` / `15` | After a speed test, a line whose speed moved this % or less from second to second (the larger of the two directions) gets `headroom_steady` suggested; this % or more gets `headroom_jumpy` |
 | `headroom_steady` / `headroom_jumpy` / `headroom_mobile` | `95` / `85` / `80` | The Headroom Auto Setup suggests for a steady line, a line whose speed moved, and a mobile or satellite line |
-| `bloat_ok_ms` | `5` | After a speed test, a line whose ping rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
+| `bloat_ok_ms` | `5` | After a speed test, a line whose ping and web requests rose less than this many ms each way, measured at the line's own speed (not held by the WAN port or the CPU), gets **Ping Filter only** offered beside the settings. `0` = never |
 | `rules_low` / `rules_mid` / `rules_high` | `simple` / `adaptive` / `adaptive` | The rule set suggested for each kind of router: `simple`, `advanced` or `adaptive` |
 
 ### `lagmon` — Lag Monitor
 
 | Option | Default | Meaning |
 |---|---|---|
-| `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex is on |
+| `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex shapes the line, not in Ping Filter only |
 | `interval` | `5` | Seconds between readings: 1, 2, 5, 10 or 30. Auto Setup sets 1 on a high-end router, 5 on a mid-range one |
 | `target` | *(empty)* | The internet address to ping; empty = `autosetup.ping_host` (1.1.1.1) |
-| `thr_ms` | `30` | A lag spike: the game ping this many ms over its lowest of the last hour |
+| `thr_ms` | `30` | A lag spike: the wait in the Gaming queue this many ms over its lowest of the last hour |
 | `full_pct` | `60` | A spike counts as "line full" when the line carried this % of the shaped rate |
 | `bad_n` / `good_n` | `3` / `5` | Readings over the line that start a spike / normal readings that end it |
 
-It pings the gateway and the internet in the Gaming class, and the internet
-in the default and Bulk classes, so the page shows what a game, browsing
-and a big download each feel. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
+A value out of range is taken as the nearest one allowed: `interval` 1-60,
+`thr_ms` 1-1000, `full_pct` 1-100, `bad_n` / `good_n` 1-60.
+
+It sends nothing into the Gaming class: only game packets are there. It
+reads the Gaming queue's own wait (HFSC / HTB: 1:10's backlog; CAKE: the
+Voice tin's delay), pings the gateway in the Video class, and pings the
+internet in the default and Bulk classes, so the page shows what a game,
+browsing and a big download each feel. Each reading also records the busiest
+core's softirq share (packet work, in %): the **Router CPU** tile and dotted
+line on the page, and the figure beside a spike the router's CPU caused. `udp_host` (the old UDP query) is no
+longer used. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
 hour (30 days).

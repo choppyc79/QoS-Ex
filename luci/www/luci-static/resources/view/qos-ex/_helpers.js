@@ -501,7 +501,6 @@ return baseclass.extend({
 	callState:     cacheTap('state', rpc.declare({ object: 'qos-ex', method: 'state' })),
 	callCounters:  rpc.declare({ object: 'qos-ex', method: 'counters' }),
 	callLive:      rpc.declare({ object: 'qos-ex', method: 'live' }),
-	callNfterr:    cacheTap('nfterr', rpc.declare({ object: 'qos-ex', method: 'nfterr' })),
 	callLogdump:   rpc.declare({ object: 'qos-ex', method: 'logdump',   params: [ 'lines', 'src' ] }),
 	// System > Logs in one call: the three logs (lines each, 0 = left out)
 	// and both nft errors.
@@ -512,13 +511,23 @@ return baseclass.extend({
 	callHostHints: rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } }),
 	callNetDevices: rpc.declare({ object: 'luci-rpc', method: 'getNetworkDevices', expect: { '': {} } }),
 	callAction:    rpc.declare({ object: 'qos-ex', method: 'action',    params: [ 'verb' ] }),
-	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status'  })),
-	// peek = 1 (LuCI's Status tile): the answer without telling the daemon
-	// a page is watching.
+	// peek = 1 (LuCI's Status tile, Maintenance, Settings): the answer without
+	// telling the daemon a page is watching.
+	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status', params: [ 'peek' ] })),
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
 	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly' ] }),
-	callPfAction:  rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
+	// pending: still running when the router stopped waiting (an x or a
+	// list pin waits on a Ping Filter scan): said once here, for every page;
+	// the next poll shows the result.
+	callPfActionRaw: rpc.declare({ object: 'qos-ex', method: 'pf_action', params: [ 'verb', 'ip', 'ms' ] }),
+	callPfAction:  function(verb, ip, ms) {
+		var self = this;
+		return this.callPfActionRaw(verb, ip, ms).then(function(r) {
+			if (r && r.ok && r.pending) self.notifyOk(_('Still working \u2014 the Ping Filter shows it when it is done'));
+			return r;
+		});
+	},
 	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ] }),
 	// pf_run is pf_text's mutating half. Same {"output":"..."} shape, but it
 	// is granted under the ACL's write section because these verbs change
@@ -540,8 +549,9 @@ return baseclass.extend({
 	callUpdateCheckNow: rpc.declare({ object: 'qos-ex', method: 'update_check_now', params: [ 'inst' ] }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
-	callUiTheme:     rpc.declare({ object: 'qos-ex', method: 'ui_theme', params: [ 'theme' ] }),
+	callUiColour:    rpc.declare({ object: 'qos-ex', method: 'ui_colour', params: [ 'colour' ] }),
 	callUiModules:   rpc.declare({ object: 'qos-ex', method: 'ui_modules', params: [ 'modules' ] }),
+	callUiLayout:    rpc.declare({ object: 'qos-ex', method: 'ui_layout', params: [ 'layout' ] }),
 	callUpdateRun:   rpc.declare({ object: 'qos-ex', method: 'update_run' }),
 	callUpdateLog:   rpc.declare({ object: 'qos-ex', method: 'update_log' }),
 	callUninstallRun: rpc.declare({ object: 'qos-ex', method: 'uninstall_run' }),
@@ -763,12 +773,18 @@ return baseclass.extend({
 		var self = this;
 		self._uciBusy = (self._uciBusy || 0) + 1;
 		uci.unload('qos-ex');
-		return uci.load('qos-ex').catch(function() { return null; }).then(function(r) {
-			self._uciBusy--;
+		// A failed load is tried once more; if it fails again the config is
+		// not loaded, and uciBusy() stays true until a later reload works, so
+		// a paint does not draw the defaults in its place.
+		return uci.load('qos-ex').catch(function() { return uci.load('qos-ex'); }).then(function(r) {
+			self._uciBusy--; self._uciFail = false;
 			return r;
+		}, function() {
+			self._uciBusy--; self._uciFail = true;
+			return null;
 		});
 	},
-	uciBusy: function() { return (this._uciBusy || 0) > 0; },
+	uciBusy: function() { return (this._uciBusy || 0) > 0 || !!this._uciFail; },
 
 	// The Ping Filter mode settings from UCI, in the pf_servers reply's
 	// shape. Each mode keeps its own number there; the daemon ignores the
@@ -1019,14 +1035,22 @@ return baseclass.extend({
 		return { ping: Math.min(60, Math.max(0, s.ping - 10) * 0.6),
 			jitter: Math.min(20, Math.max(0, jit - 5)), stutter: Math.min(15, gpm * 5), gpm: gpm };
 	},
+	// A ping rise under load in ms, graded as line tests grade bufferbloat:
+	// A+ under 5 ms, A 30, B 60, C 200, D 400, else F.
+	riseGrade: function(x) {
+		return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
+			band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor' };
+	},
+	// Lag Monitor's causes in words, and the day and time of a spike.
+	lagCause: { cpu: _('Router CPU'), queue: _('QoS-Ex queue'), full: _('Line full'),
+		isp: _('ISP network'), net: _('Past the ISP') },
+	lagWhen: function(ts) {
+		var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
+		return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+	},
 	scoreTxt: function(v) { return v < 0 ? '\u2014' : String(v); },
 
-	// Score colour bands: green great, amber ok, red poor. 80 / 60 put
-	// the Competitive (40 ms) and Casual (80 ms) limits near the band edges.
-	scoreColor: function(v) {
-		return v < 0 ? 'inherit' : v >= 80 ? '#33cc66' : (v >= 60 ? '#e0a800' : '#e04545');
-	},
-	// Same bands as a pill class (qos-ex.css .label.pf-score.good/ok/poor).
+	// Score bands (green 80+, amber 60+, red below) as a pill class (qos-ex.css .label.pf-score.good/ok/poor).
 	scoreBand: function(v) {
 		return v < 0 ? '' : v >= 80 ? 'good' : (v >= 60 ? 'ok' : 'poor');
 	},
@@ -1498,8 +1522,6 @@ return baseclass.extend({
 		return 'qos_ex_adaptive';
 	},
 
-	clampN:     function(n, lo, hi) { return (n < lo) ? lo : (n > hi) ? hi : n; },
-
 	// A port list as the backends read it (the shaper's _port_list_raw,
 	// Ping Filter's _pf_ports_norm): ports or lo-hi ranges in 1-65535,
 	// comma or space separated. Both drop a bad entry with only a log line.
@@ -1593,70 +1615,125 @@ return baseclass.extend({
 			}
 			return 1;
 		}
-		function set() {
+		var set = this.qxDark = function() {
 			if (lum(document.getElementById('maincontent') || document.body) < 0.45) root.setAttribute('data-qx-dark', '');
 			else root.removeAttribute('data-qx-dark');
-		}
+		};
 		document.body.classList.add('qx-app');
-		set();
 		this.qxLook();
+		set();
 		if (window.matchMedia && !this.qxWatch) {
 			this.qxWatch = true;
 			var mq = window.matchMedia('(prefers-color-scheme: dark)');
 			if (mq.addEventListener) mq.addEventListener('change', function() { window.setTimeout(set, 50); });
 		}
 	},
-	// The look of the QoS-Ex pages (System > Theme): qos-ex.settings.theme,
-	// default, pro or luci, as data-qx-theme on <html>; qos-ex.css restyles from
-	// it. A page's first paint has no config yet, so the last name seen in
-	// this browser is used until the config answers (pageHead runs this
-	// again once it has). Default sets no attribute.
-	THEMES: [ 'default', 'pro', 'luci' ],
-	// The Pro Overview's modules, in the order they sit on the page. The
-	// user picks MOD_MIN to MOD_MAX of them (settings.pro_modules); unset = all.
-	MODULES: [ 'bloat', 'traffic', 'radar', 'flows', 'servers', 'queue' ],
-	MOD_MIN: 3, MOD_MAX: 6,
+	// The Pro Overview's cards (modules), as System > Theme lists them. Every card can be
+	// switched off and at least MOD_MIN stay on. Each has a size by what it takes up at
+	// its default place (small 1, mid 2, large 3 points) and the picks may add up to
+	// MOD_BUDGET, so the page stays about one and a half screens; switch one off to add another.
+	// The choice is settings.pro_mods; a router that saved the older settings.pro_modules
+	// (before Now playing and Shaper could be switched off) keeps it, with those two on.
+	// A saved choice over the budget is kept as it is (nothing more can be added until it is
+	// under). Keep the names in step with the shim's ui_modules.
+	MODULES: [ 'now', 'bloat', 'ctl', 'traffic', 'radar', 'flows', 'servers', 'queue',
+		'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ],
+	MOD_SIZE: { now: 2, ctl: 2, traffic: 2, flows: 2, queue: 2, radar: 3, servers: 3 },
+	MOD_DEFAULT: [ 'now', 'ctl', 'radar', 'flows', 'pfact', 'queue' ],
+	MOD_MIN: 3, MOD_MAX: 8, MOD_BUDGET: 12,
+	canAdd: function(l, m) { return l.length < this.MOD_MAX && this.modWeight(l) + this.modPoints(m) <= this.MOD_BUDGET; },
+	modPoints: function(m) { return this.MOD_SIZE[m] || 1; },
+	modWeight: function(l) { var self = this; return l.reduce(function(n, m) { return n + self.modPoints(m); }, 0); },
 	proModules: function() {
-		var v = '', self = this;
-		try { v = String(uci.get('qos-ex', 'settings', 'pro_modules') || ''); } catch (e) { v = ''; }
-		var l = v.split(/\s+/).filter(function(m) { return self.MODULES.indexOf(m) >= 0; });
-		return (l.length >= this.MOD_MIN && l.length <= this.MOD_MAX) ? l : this.MODULES.slice();
+		var v = '', old = false, self = this;
+		var get = function(k) { try { return String(uci.get('qos-ex', 'settings', k) || ''); } catch (e) { return ''; } };
+		v = get('pro_mods');
+		if (!v) { v = get('pro_modules'); old = !!v; }
+		var l = v.split(/\s+/).filter(function(m, i, a) { return self.MODULES.indexOf(m) >= 0 && a.indexOf(m) === i; });
+		if (old) [ 'now', 'ctl' ].forEach(function(m) { if (l.indexOf(m) < 0) l.push(m); });
+		l = this.MODULES.filter(function(m) { return l.indexOf(m) >= 0; });
+		return l.length >= this.MOD_MIN ? l : this.MOD_DEFAULT.slice();
 	},
-	themeName: function() {
-		var t = null, s = null;
-		try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
-		if (s && typeof s === 'object') {
-			// The config is loaded: an unset option is the default.
-			t = this.THEMES.indexOf(s.theme) < 0 ? 'default' : s.theme;
-			try { window.localStorage.setItem('qosex:theme', t); } catch (e) {}
-		} else {
-			try { t = window.localStorage.getItem('qosex:theme'); } catch (e) { t = null; }
+	// How the picked modules sit on the Pro Overview (settings.pro_layout, "name:w:r:mh" each
+	// in page order): w = columns of 12 (3 to 12), r = rows spanned (1 to 3), mh = least
+	// height in px (0 = fit the content). The picks above still cap how many modules there are;
+	// this only moves and sizes them. Keep the limits in step with the shim's ui_layout.
+	LAY_W: [ 3, 12 ], LAY_R: [ 1, 3 ], LAY_MH: 600,
+	layDefault: function(mods) {
+		var on = function(m) { return mods.indexOf(m) >= 0; }, rad = on('radar'), out = [];
+		var minis = [ 'lag', 'devices', 'speed', 'health', 'pfact', 'pfpk', 'updates' ].filter(on);
+		var mw = minis.length >= 3 ? 4 : minis.length === 2 ? 6 : 12;
+		var side = [ 'flows', 'servers' ].filter(on), bl = on('bloat');
+		if (rad && on('pfact')) { side.push('pfact'); minis = minis.filter(function(m) { return m !== 'pfact'; }); }
+		if (on('now')) out.push({ m: 'now', w: bl ? 5 : 8, r: 1, mh: 0 });
+		if (bl) out.push({ m: 'bloat', w: 3, r: 1, mh: 0 });
+		if (on('ctl')) out.push({ m: 'ctl', w: 4, r: 1, mh: 0 });
+		if (on('traffic')) out.push({ m: 'traffic', w: 12, r: 1, mh: 0 });
+		if (rad) out.push({ m: 'radar', w: side.length ? 5 : 12, r: side.length ? 2 : 1, mh: 0 });
+		side.forEach(function(m) { out.push({ m: m, w: rad ? 7 : 12, r: 1, mh: 0 }); });
+		if (on('queue')) out.push({ m: 'queue', w: 12, r: 1, mh: 0 });
+		minis.forEach(function(m) { out.push({ m: m, w: mw, r: 1, mh: 0 }); });
+		return out;
+	},
+	proLayout: function(mods) {
+		var v = '', self = this, seen = {}, out = [];
+		try { v = String(uci.get('qos-ex', 'settings', 'pro_layout') || ''); } catch (e) { v = ''; }
+		var n = function(x, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(+x) || lo)); };
+		v.split(/\s+/).forEach(function(t) {
+			var a = t.split(':'), m = a[0] === 'cls' ? 'queue' : a[0];
+			if (!(m in { now: 1, ctl: 1, bloat: 1, traffic: 1, radar: 1, flows: 1, servers: 1, queue: 1, lag: 1, devices: 1, speed: 1, health: 1, pfact: 1, pfpk: 1, updates: 1 }) || seen[m] || mods.indexOf(m) < 0) return;
+			seen[m] = 1;
+			out.push({ m: m, w: n(a[1], self.LAY_W[0], self.LAY_W[1]), r: n(a[2], self.LAY_R[0], self.LAY_R[1]),
+				mh: Math.max(0, Math.min(self.LAY_MH, Math.round(+a[3]) || 0)) });
+		});
+		if (!out.length) return this.layDefault(mods);
+		// Now playing, Bufferbloat and Shaper (new in this layout) go first if the saved one lacks them;
+		// any other module switched on since it was saved goes last, at its default size.
+		var def = this.layDefault(mods), head = [];
+		def.forEach(function(d) { if (!seen[d.m]) (d.m === 'now' || d.m === 'bloat' || d.m === 'ctl' || d.m === 'traffic' ? head : out).push(d); });
+		return head.concat(out);
+	},
+	layString: function(l) { return l.map(function(x) { return x.m + ':' + x.w + ':' + x.r + ':' + x.mh; }).join(' '); },
+	// QoS-Ex has one look, Pro, as data-qx-theme on <html>; qos-ex.css restyles
+	// from it. A config still saying theme default or luci (the looks before
+	// 1.5.5.20) is ignored, so nothing needs migrating.
+	qxLook: function() {
+		document.documentElement.setAttribute('data-qx-theme', 'pro');
+		this.qxColour();
+	},
+	// The theme (System > Theme; stored as settings.colour): settings.colour,
+	// as data-qx-colour on <html>: original = QoS-Ex colours (sets none), luci = the
+	// LuCI theme's own colours, and the default while none is saved.
+	// Read from the config, else the last one seen in this browser.
+	COLOURS: [ 'original', 'luci' ],
+	colourName: function(pick) {
+		var c = pick || null, s = null;
+		if (!c) {
+			try { s = uci.get('qos-ex', 'settings'); } catch (e) { s = null; }
+			if (s && typeof s === 'object') c = s.colour;
+			else { try { c = window.localStorage.getItem('qosex:colour'); } catch (e) { c = null; } }
 		}
-		return this.THEMES.indexOf(t) < 0 ? 'default' : t;
+		return this.COLOURS.indexOf(c) < 0 ? 'luci' : c;
 	},
-	qxLook: function(name) {
-		var root = document.documentElement, t = name || this.themeName();
-		if (name) { try { window.localStorage.setItem('qosex:theme', name); } catch (e) {} }
-		if (t === 'default') root.removeAttribute('data-qx-theme');
-		else root.setAttribute('data-qx-theme', t);
+	qxColour: function(name) {
+		var root = document.documentElement, c = this.colourName(name);
+		try { window.localStorage.setItem('qosex:colour', c); } catch (e) {}
+		if (c === this.COLOURS[0]) root.removeAttribute('data-qx-colour');
+		else root.setAttribute('data-qx-colour', c);
+		if (this.qxDark) this.qxDark();
 	},
-	// One page, three looks (System > Theme). Every menu entry opens a router
-	// (view/qos-ex/router/<page>.js), which opens the page of the saved
-	// theme: QoS-Ex (default) is the page of that name, QoS-Ex Pro the page
-	// under view/qos-ex/pro/ and LuCI Theme the page under view/qos-ex/stock/
-	// once built (a page with none shows the default page, styled by
-	// qos-ex.css for the theme). LuCI wants a view for a menu entry, and a
-	// view starts itself when it is loaded: the router is one whose start is
-	// this call, and the page it loads starts as it would on its own, with
-	// its own load, render, footer and handlers.
+	// Every menu entry opens a router (view/qos-ex/router/<page>.js), which
+	// opens its page: a Pro page under view/qos-ex/pro/ ('pro.<page>'), or
+	// the shared page of that name (Lag Monitor has no Pro page). LuCI wants
+	// a view for a menu entry, and a view starts itself when it is loaded: the
+	// router is one whose start is this call, and the page it loads starts as
+	// it would on its own, with its own load, render, footer and handlers.
 	// The install token ('__VTOK__' is filled in on the router; empty when
 	// the files are not tokenised) is part of every module name.
-	routeView: function(page, pro, stock) {
-		var self = this, seen = ROUTED;
+	routeView: function(page) {
+		var seen = ROUTED;
 		return uci.load('qos-ex').catch(function() { return null; }).then(function() {
-			var t = self.themeName(), name = 'view.qos-ex.' + page;
-			if (t === 'pro' && pro) name = 'view.qos-ex.pro.' + pro;
-			else if (t === 'luci' && stock) name = 'view.qos-ex.stock.' + stock;
+			var name = 'view.qos-ex.' + page;
 			var mod = VTOK ? name + '_' + VTOK : name;
 			// L.require makes a view page once and keeps it: the first visit draws
 			// the page as it loads, a later visit (a tab clicked after another,
@@ -1686,7 +1763,7 @@ return baseclass.extend({
 			return bar;
 		}
 		var pills = E('span', { 'class': 'qos-ex-hdr-pills' }), sig = null;
-		var ver = E('span', { 'class': 'qos-ex-hdr-tools qos-ex-muted' });
+		var ver = E('span', { 'class': 'qos-ex-hdr-tools qos-ex-muted', 'title': _('GitHub branch the last update installed') });
 		var page = E('span', { 'class': 'qx-hdr-page' }, MAIN[seg] || '');
 		page.hidden = !MAIN[seg];
 		// The release installed, beside the name: shown once a feed brings one.
@@ -1770,6 +1847,7 @@ return baseclass.extend({
 				// its colours would reach LuCI's own pages (the QoS-Ex box on
 				// Status -> Overview). pageHead puts it back on return.
 				document.documentElement.removeAttribute('data-qx-theme');
+				document.documentElement.removeAttribute('data-qx-colour');
 				document.documentElement.removeAttribute('data-qx-dark');
 			});
 			mo.observe(host, { childList: true });
@@ -1954,7 +2032,7 @@ return baseclass.extend({
 		if (ctl) ctl.after = o.after || null;
 		self.tabCtlPlace(bar, ctl || (o.tabctl ? self.tabCtl(bar, o.tabctl[0], o.tabctl[1], o.tabctl[2]) : null), row);
 		function pill(text, tip) {
-			return E('span', { 'class': 'label pf-pill', 'title': tip }, [ text ]);
+			return E('span', { 'class': 'label pf-pill info', 'title': tip }, [ text ]);
 		}
 		function paint(st) {
 			var out = [];
@@ -1980,59 +2058,6 @@ return baseclass.extend({
 		bar.qosExSubs = [ paint ];
 		var st0 = self.parseState((cacheGet('state', true) || {}).output || '').state;
 		if (st0.version != null) paint(st0);
-		return row;
-	},
-
-	// Service controls laid out exactly like System -> Startup: an
-	// Enabled/Disabled toggle, then Start / Restart / Reload / Stop. Each
-	// button is enabled only when it can do something, and row.qosExSync()
-	// re-applies that from every poll, so the row follows the service.
-	//   cfg.toggle(want) -> Promise; resolves false to keep the old state
-	//   cfg.start / restart / reload / stop -> Promise
-	svcControls: function(cfg) {
-		var on = !!cfg.enabled, up = !!cfg.running, busy = false;
-		var tgl = E('button', {});
-		function btn(label, fn) {
-			var b = E('button', { 'class': 'btn cbi-button-action' }, label);
-			b.addEventListener('click', function() {
-				if (b.disabled || busy) return;
-				busy = true; paint(); b.textContent = '…';
-				Promise.resolve(fn()).catch(function() {}).then(function() {
-					busy = false; b.textContent = label; paint();
-				});
-			});
-			return b;
-		}
-		var bStart = btn(_('Start'), cfg.start), bRestart = btn(_('Restart'), cfg.restart),
-		    bReload = btn(_('Reload'), cfg.reload), bStop = btn(_('Stop'), cfg.stop);
-		function paint() {
-			tgl.className = 'btn cbi-button-' + (on ? 'positive' : 'negative');
-			if (!busy) tgl.textContent = on ? _('Enabled') : _('Disabled');
-			tgl.disabled = busy;
-			bStart.disabled   = busy || !on || up;
-			bRestart.disabled = busy || !on;
-			bReload.disabled  = busy || !on || !up;
-			bStop.disabled    = busy || !up;
-			var off = on ? '' : _('Enable first');
-			bStart.title = off || (up ? _('Already running') : '');
-			bRestart.title = off;
-			bReload.title = off || (up ? _('Rebuild the nft rules only') : _('Not running'));
-			bStop.title = up ? '' : _('Not running');
-		}
-		tgl.addEventListener('click', function() {
-			if (busy) return;
-			var want = !on;
-			busy = true; paint(); tgl.textContent = '…';
-			Promise.resolve(cfg.toggle(want)).then(function(ok) {
-				if (ok !== false) on = want;
-			}).catch(function() {}).then(function() { busy = false; paint(); });
-		});
-		paint();
-		var row = E('div', { 'class': 'qos-ex-svc' }, [ tgl, bStart, bRestart, bReload, bStop ]);
-		row.qosExSync = function(en, run) {
-			if (busy || (on === !!en && up === !!run)) return;
-			on = !!en; up = !!run; paint();
-		};
 		return row;
 	},
 
@@ -2263,8 +2288,8 @@ return baseclass.extend({
 	// limit), Distance (radius, Ping Catch, Set on Map) and Watch only.
 	// A pick acts at once (pf_action) and keeps the other
 	// mode's number. A number commits on change, 500 ms later, so one edit
-	// is one reload. Try first (Ping, Distance) grades as that mode and
-	// blocks nothing until Block now. The cards are disabled while a call
+	// is one reload. A pick of Ping or Distance tries it first: graded as that
+	// mode, nothing blocked until Block now. The cards are disabled while a call
 	// runs, then repaint from a fresh UCI. o.done runs after each change;
 	// o.map: on the Map; o.reply() gives the pf_servers reply the trying box
 	// counts from. node.qxPaint() repaints from UCI (only when it changed).
@@ -2308,13 +2333,12 @@ return baseclass.extend({
 		}
 		// The card in use shows no line of its own: the line above the cards
 		// (the Dashboard's pfModeText) says what runs. The others say what
-		// a click gives, and Ping and Distance have Try first (tryIt).
-		function card(on, label, sub, pick, ctl, tryIt) {
+		// a click gives. Picking Ping or Distance (or Casual / Competitive) tries
+		// it first: graded, nothing blocked, until Block now.
+		function card(on, label, sub, pick, ctl) {
 			return E('div', { 'class': 'qx-mode' + (on ? ' on' : '') }, [
 				E('button', { 'type': 'button', 'class': 'qx-mode-hd', 'aria-pressed': on ? 'true' : 'false',
 					'disabled': busy ? '' : null, 'click': on ? null : pick }, [ E('b', {}, label), on ? '' : E('span', {}, sub) ]),
-				!on && tryIt ? E('button', { 'type': 'button', 'class': 'btn cbi-button qx-try', 'disabled': busy ? '' : null,
-					'title': _('Grades servers as this mode and blocks nothing'), 'click': tryIt }, _('Try first')) : '',
 				on && ctl ? E('div', { 'class': 'qx-mode-ctl' }, ctl) : '' ]);
 		}
 		// While a mode is tried: what it would block, from o.reply() (servers
@@ -2331,7 +2355,7 @@ return baseclass.extend({
 			return E('div', { 'class': 'qx-try-box' }, [
 				E('div', {}, [ E('b', {}, _('Trying: nothing is blocked.')), ' ',
 					!j ? '' : would.length ? _('Would block %d servers.').format(would.length) : _('Would block no server so far.') ]),
-				use.length ? E('div', { 'class': 'qos-ex-warn-text' }, _('In use now: %s').format(names)) : '',
+				use.length ? E('div', { 'class': 'qos-ex-warn-text' }, [ _('In use now: %s').format(names) ]) : '',
 				E('div', { 'class': 'qx-try-btns' }, [
 					E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-action', 'disabled': busy ? '' : null,
 						'title': _('Blocks with this mode now, servers in use too'),
@@ -2360,28 +2384,26 @@ return baseclass.extend({
 				return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-pre' + (pre === add ? ' sel' : ''),
 					'aria-pressed': pre === add ? 'true' : 'false', 'disabled': busy ? '' : null,
 					'title': _('Measures your base ping, then sets the limit'),
-					'click': function() { act(tr ? 'try' : 'profile', prof, 0); } },
+					'click': function() { act('try', prof, 0); } },
 					[ E('b', {}, label), E('span', {}, _('base ping + %d ms').format(add)) ]);
 			}
 			dom.content(box, [
 				card(cur === 'ping', _('Ping'), thr > 0 ? _('Block servers over %d ms').format(thr) : _('Block servers over a ping limit'),
 					// Back to its own limit, or Casual when it has none.
-					function() { if (thr > 0) act('mode', 'ping', 0); else act('profile', 'casual', 0); },
+					function() { act('try', thr > 0 ? 'ping' : 'casual', 0); },
 					[ preset(80, 'casual', _('Casual')), preset(40, 'competitive', _('Competitive')),
 						num('threshold', 1, 5000, 'ms', _('Ping limit'), 'threshold'),
 						pre === 40 ? E('div', { 'class': 'qos-ex-warn-text qx-pre-note' },
 							_('Tight: games with few servers this close may find no match. If matchmaking fails, pick Casual.')) : '',
 						pre && !(base > 0) ? E('div', { 'class': 'qos-ex-muted qx-pre-note' },
 							_('Base ping not measured: pick again to measure it.')) : '',
-						tr ? tryBox() : '' ],
-					function() { act('try', thr > 0 ? 'ping' : 'casual', 0); }),
+						tr ? tryBox() : '' ]),
 				card(cur === 'distance', _('Distance'), _('Block servers outside %d km').format(km) +
 						(ctc > 0 ? ' · ' + _('Ping Catch ≤ %d ms').format(ctc) : ''),
-					function() { act('mode', 'distance', 0); },
+					function() { act('try', 'distance', 0); },
 					[ num('home_radius_km', 50, 20000, 'km', _('Radius'), 'radius'), num('ping_catch', 0, 250, 'ms', _('Ping Catch'), 'catch'),
 						o.map ? '' : self.go([ 'pingfilter', 'map' ], _('Set on Map')),
-						tr ? tryBox() : '' ],
-					function() { act('try', 'distance', 0); }),
+						tr ? tryBox() : '' ]),
 				card(cur === 'watch', _('Watch only'), _('Find and grade servers, no ping limit'),
 					function() { act('profile', 'observe', 0); }, null)
 			]);
@@ -2570,7 +2592,7 @@ return baseclass.extend({
 		function pin(r, verb, label, title) {
 			var on = r.state === verb;
 			return E('button', { 'class': 'btn cbi-button pf-actbtn qx-pin' + (on ? ' sel' : ''), 'data-v': verb,
-				'title': on ? _('Unpin (grade it by ping or distance again)') : title,
+				'title': on ? _('Unpin: forgets the server, so it is judged by ping or distance again from scratch') : title,
 				'click': function(ev) {
 					ev.preventDefault();
 					var b = ev.currentTarget; b.disabled = true;
@@ -2607,13 +2629,18 @@ return baseclass.extend({
 			var loc = [ r.city, r.country ].filter(Boolean).join(', ') ||
 				(r._list ? _('not seen yet') : self.pfLocated(r) ? '—' : _('not located yet'));
 			var age = r.ts > 0 ? self.fmtAge(r.ts) : '—';
+			// Packets the filter has stopped (or, while a mode is tried, would
+			// have stopped) from this server since the filter started.
+			var dropTxt = (r.drop_pk | 0) > 0 ? [ ' ', E('span', { 'class': 'qos-ex-muted', 'title': r.state === 'would'
+				? _('Packets that would have been blocked since the filter started')
+				: _('Packets blocked since the filter started') }, _('%s pkts').format((r.drop_pk | 0).toLocaleString())) ] : [];
 			var open = !!o.open;
 			var sig = [ r.state, conn ? 1 : 0, playing ? 1 : 0, sc, nSess, caught ? 1 : 0, r.geo_suspect ? 1 : 0,
-				pingTxt, loc, km, r.fam || '', age, open ? 1 : 0, r.gname || '' ].join('\u0001');
+				pingTxt, loc, km, r.fam || '', age, open ? 1 : 0, r.gname || '', r.drop_pk | 0 ].join('\u0001');
 			return { k: r.ip, cls: 'pf-row' + (open ? ' open' : ''), sig: sig, cells: function() {
 				return [
 					E('td', {}, [ conn ? E('span', { 'class': 'pf-badge-connected' + (playing ? ' pf-live' : ''),
-						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags)),
+						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags, dropTxt)),
 					E('td', {}, [ E('code', {}, [ r.ip ]),
 						r.gname ? E('span', { 'class': 'qos-ex-muted' }, [ ' \u00b7 ' + r.gname ]) : '',
 						r.fam === 'v6' ? E('span', { 'class': 'label pf-fam6', 'title': _('IPv6 server') }, 'v6') : '' ]),

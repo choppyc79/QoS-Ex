@@ -116,6 +116,7 @@ config hfsc 'hfsc'
 	option game_pct '15'
 	option game_burst '10'
 	option game_floor '400'
+	option game_max '50'
 	option voice_rt 'yes'
 	option def_tune_mode 'auto'
 	option def_fq_limit '10240'
@@ -206,6 +207,7 @@ config autosetup 'autosetup'
 	option headroom_mobile '80'
 	option fallback '1'
 	option fallback_list 'https://librespeed.org/backend-servers/servers.php'
+	option speedtest_go '1'
 	option rules_low 'simple'
 	option rules_mid 'adaptive'
 	option rules_high 'adaptive'
@@ -271,7 +273,8 @@ uci_migrate() {
 	# later stays.
 	for _o in pingfilter.max_servers:200:250:3160 \
 		pingfilter.persist_interval:900:3600:3160 advanced.tcp_new_cap_mbit:250:80:3160 \
-		autosetup.rules_low:adaptive:simple:3195 autosetup.rules_mid:simple:adaptive:3195; do
+		autosetup.rules_low:adaptive:simple:3195 autosetup.rules_mid:simple:adaptive:3195 \
+		autosetup.speedtest_go:0:1:3328; do
 		_isnum "$_v" && [ "$_v" -lt "${_o##*:}" ] || continue
 		_mv=${_o#*:}; _mv=${_mv%:*}
 		[ "$(uci -q get "$UCI_CFG.${_o%%:*}")" = "${_mv%:*}" ] || continue
@@ -471,7 +474,7 @@ install_uci() {
 	fi
 	# Render, then move: a partial write (full /overlay) would parse as
 	# missing defaults rather than fail.
-	local _cfgtmp _w _m=""
+	local _cfgtmp
 	_cfgtmp=$(mktemp "/etc/config/.$UCI_CFG.XXXXXX" 2>/dev/null) || {
 		ui_bad "settings: could not create a temp file in /etc/config"; return 1; }
 	if emit_uci_config > "$_cfgtmp" 2>/dev/null; then
@@ -484,15 +487,11 @@ install_uci() {
 		ui_bad "settings: could not write /etc/config/$UCI_CFG"
 		return 1
 	fi
-	# A fresh config carries wan=eth0: point it at the default-route device
-	# when there is one. Only on a config this run created.
-	_w=$(_wan_live)
-	case "$_w" in
-		''|eth0|*[!A-Za-z0-9._-]*) ;;
-		*) uci -q set "$UCI_CFG.settings.wan=$_w" && uci -q commit "$UCI_CFG" \
-			&& _m=", WAN interface $_w (the default route)" ;;
-	esac
-	ui_ok "settings: /etc/config/$UCI_CFG created (defaults)$_m"
+	# As after Reset to defaults: the settings Auto Setup picks start blank
+	# (WAN, speeds, queue, ...), so its result is the setup, not a preset.
+	# Manual setup or a skip fills them (_as_fill).
+	autosetup_blank
+	ui_ok "settings: /etc/config/$UCI_CFG created (Auto Setup pending)"
 }
 
 ### procd init: the shaper setup is one-shot in start_service; procd
@@ -1644,6 +1643,38 @@ _as_ping() {
 		awk 'NR == 1 { printf "%.0f\n", $1 }'
 }
 
+# One small web request to $1: how long it took in hundredths of a second
+# (/proc/uptime's clock); false when it failed. A line can let ping
+# through a queue that holds everything else (seen on a fibre line: ping
+# 23 ms under load, a web test 316 ms of bloat), so the test also times
+# what waits in it: a connect and a request, two round trips.
+_as_req() {
+	local _a _b _c
+	read -r _a _b < /proc/uptime
+	uclient-fetch -4 -q -T 2 -O /dev/null "$1" </dev/null >/dev/null 2>&1 6>&- || return 1
+	read -r _c _b < /proc/uptime
+	echo $((${_c%.*}${_c#*.} - ${_a%.*}${_a#*.}))
+}
+
+# Requests to $2, one a second, until $1 (the stop file) shows or $3 are
+# done: their times, one a line.
+_as_lat_loop() {
+	local _n=0
+	while [ ! -e "$1" ] && [ "$_n" -lt "$3" ] && kill -0 "$$" 2>/dev/null; do
+		_as_req "$2"
+		_n=$((_n + 1))
+		sleep 1
+	done
+}
+
+# Half the median request time in file $1, in ms (a request is two round
+# trips, so the figure reads like a ping; hundredths x 10 / 2); empty when
+# none came back.
+_as_latms() {
+	sort -n "$1" 2>/dev/null |
+		awk '{ v[NR] = $1 } END { if (!NR) exit; m = NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2; printf "%.0f\n", m * 5 }'
+}
+
 # kbps -> Mbit, one decimal.
 _as_mbit() { awk -v k="$1" 'BEGIN { printf "%.1f\n", k / 1000 }'; }
 
@@ -1953,6 +1984,7 @@ autosetup_again() { _as_done 0; }
 _as_save() {
 	printf '%s\n' "phase=$AS_PHASE" "progress=${AS_PROG:-0}" "now_kbps=${AS_NOW:-0}" \
 		"down_kbps=$AS_DN" "up_kbps=$AS_UP" "ping_idle=$AS_P0" "ping_down=$AS_PD" "ping_up=$AS_PU" \
+		"lat_idle=$AS_L0" "lat_down=$AS_LTD" "lat_up=$AS_LTU" \
 		"cpu_down=$AS_CD" "sirq_down=$AS_SD" "sirqmax_down=$AS_MD" "drops_down=$AS_RD" \
 		"cpu_up=$AS_CU" "sirq_up=$AS_SU" "sirqmax_up=$AS_MU" "drops_up=$AS_RU" \
 		"limit_down=$AS_LD" "limit_up=$AS_LU" "fit_rate=$AS_FR" "fit_now=$AS_FN" \
@@ -2037,7 +2069,7 @@ _as_ifx() { _IFX=""; { read -r _IFX < "/sys/class/net/$AS_WAN/ifindex"; } 2>/dev
 # was made again meanwhile (a PPPoE redial: its counters start at 0) ends
 # the part with nothing measured.
 _as_dir() {
-	local _ctr _i=0 _n=0 _bs=0 _b0="" _now _prev _u0 _u1 _cap _pp="" _c _ix _gone=0 _dd="$1"
+	local _ctr _i=0 _n=0 _bs=0 _b0="" _now _prev _u0 _u1 _cap _pp="" _lp="" _c _ix _gone=0 _dd="$1"
 	# IPv4 only: _as_bind routes the test out through AS_WAN, and IPv6 can
 	# run on another line. The test server's URLs, or a LibreSpeed server's
 	# once _as_ls_use has moved that direction.
@@ -2048,7 +2080,7 @@ _as_dir() {
 		_ctr="/sys/class/net/$AS_WAN/statistics/tx_bytes"
 		set -- -4 --post-file="$AS_TMP/up" "$AS_ULU"
 	fi
-	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/fail" "$AS_TMP/rate"
+	rm -f "$AS_TMP/stop" "$AS_TMP/ping" "$AS_TMP/lat" "$AS_TMP/fail" "$AS_TMP/rate"
 	AS_PIDS=""
 	# A LibreSpeed server from the list is looked up again by every fetch:
 	# checked again before each part, so a name that now answers with a LAN
@@ -2058,7 +2090,7 @@ _as_dir() {
 		case "$_dd:$AS_DLU:$AS_ULU" in
 			"down:$AS_LSDL:"*|"up:"*":$AS_LSUL")
 				if ! _as_pub "$AS_LSH"; then
-					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_NOW=0; AS_VAR=""
+					AS_KBPS=0; AS_CPU=0; AS_SIRQ=0; AS_SQMAX=0; AS_DROP=0; AS_PING=""; AS_LAT=""; AS_NOW=0; AS_VAR=""
 					AS_FAIL="the LibreSpeed server $AS_LSH no longer has only internet addresses"
 					AS_FCNT=$((AS_STREAMS * 3))
 					return 0
@@ -2095,6 +2127,13 @@ _as_dir() {
 			# held by a ping still running (_as_end stops it as well).
 			ping -q -c "$AS_SECS" -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1 6>&- &
 			_pp=$!; AS_PP=$_pp
+			# The web requests too, to the test server (not in the queue check:
+			# its own ping reads the router's queue; fewer requests to it).
+			case "$AS_PHASE" in
+				fit*) ;;
+				*) ( exec 6>&-; _as_lat_loop "$AS_TMP/stop" "$AS_LATU" "$AS_SECS" > "$AS_TMP/lat" ) &
+				   _lp=$!; AS_LP=$_lp ;;
+			esac
 		fi
 		# Each second after the warm-up, for the spread (AS_VAR).
 		[ "$_i" -gt 2 ] && echo "$AS_NOW" >> "$AS_TMP/rate"
@@ -2123,6 +2162,10 @@ _as_dir() {
 	fi
 	AS_PP=""
 	AS_PING=$(_as_ping "$AS_TMP/ping")
+	# The stop file is there: the loop ends after its request (2 s at most).
+	[ -n "$_lp" ] && wait "$_lp" 2>/dev/null
+	AS_LP=""
+	AS_LAT=$(_as_latms "$AS_TMP/lat")
 	AS_FAIL=""; AS_FCNT=0
 	if [ -s "$AS_TMP/fail" ]; then
 		AS_FAIL=$(tail -n 1 "$AS_TMP/fail")
@@ -2206,6 +2249,71 @@ _as_unbind() {
 	AS_BOUND=""
 }
 
+### speedtest-go: the main reading of a direction from speedtest.net's
+### servers when the package is installed (autosetup.speedtest_go 0 turns it
+### off; on by default, though speedtest.net's terms for unofficial clients
+### are not settled). Its JSON holds the user's IP and place, so only the two speed
+### fields are read, the file is deleted at once, and nothing of it is logged.
+
+_as_sgo_on() { [ "$(_as_num speedtest_go 1)" = 1 ] && command -v speedtest-go >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; }
+
+# One direction ($1 = down | up): AS_KBPS from dl_speed / ul_speed (bytes a
+# second in its JSON, so kbit/s = x * 8 / 1000; 0 and -1 are no result), the
+# busiest core and the packet drops over the whole run (its set-up counts: a
+# fast run reads a little lower than the built-in test's own window). False
+# with no usable reading: no WAN address, a run over 120 s, no number, or one
+# above the WAN port's speed. The spread is left empty.
+_as_sgo() {
+	local _src _f="$AS_TMP/sgo" _k _x _v _i=0 _c _t _ctr _a _b _pp=""
+	_src=$(ip -4 -o addr show dev "$AS_WAN" 2>/dev/null | awk '{ sub(/\/.*/, "", $4); if ($4 != "") { print $4; exit } }')
+	[ -n "$_src" ] || return 1
+	if [ "$1" = down ]; then _x=--no-upload; _k=dl_speed; else _x=--no-download; _k=ul_speed; fi
+	_t=$AS_STREAMS; [ "$_t" -gt 8 ] && _t=8
+	rm -f "$_f" "$AS_TMP/stop" "$AS_TMP/ping"
+	if [ "$1" = down ]; then _ctr="/sys/class/net/$AS_WAN/statistics/rx_bytes"; else _ctr="/sys/class/net/$AS_WAN/statistics/tx_bytes"; fi
+	{ read -r _a < "$_ctr"; } 2>/dev/null; _a=${_a:-0}
+	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu0"
+	cat /proc/net/softnet_stat > "$AS_TMP/sn0" 2>/dev/null
+	speedtest-go --json "$_x" --source "$_src" -t "$_t" > "$_f" 2>/dev/null 6>&- </dev/null &
+	AS_PIDS=$!
+	while [ "$_i" -lt 120 ] && kill -0 "$AS_PIDS" 2>/dev/null; do
+		sleep 1
+		_i=$((_i + 1))
+		# Its set-up (server list, its own pings) carries almost nothing: the
+		# loaded ping starts when the direction carries 20 Mbit/s, and runs
+		# to the end (SIGINT: ping prints its summary).
+		{ read -r _b < "$_ctr"; } 2>/dev/null; _b=${_b:-$_a}
+		if [ -z "$_pp" ] && [ "$(_as_kbps "$_a" "$_b" 100)" -ge 20000 ]; then
+			ping -q -c 100 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1 6>&- &
+			_pp=$!; AS_PP=$_pp
+		fi
+		_a=$_b
+		AS_PROG=$((_i * 100 / 120))
+		_as_save
+	done
+	if [ -n "$_pp" ]; then
+		kill -INT "$_pp" 2>/dev/null
+		wait "$_pp" 2>/dev/null
+	fi
+	AS_PP=""
+	grep '^cpu[0-9]' /proc/stat > "$AS_TMP/cpu1"
+	cat /proc/net/softnet_stat > "$AS_TMP/sn1" 2>/dev/null
+	# shellcheck disable=SC2086  # a PID
+	_as_kill $AS_PIDS
+	_v=$(jsonfilter -i "$_f" -e "@.servers[0].$_k" 2>/dev/null)
+	rm -f "$_f"
+	AS_KBPS=$(awk -v v="$_v" 'BEGIN { if (v + 0 > 0) printf "%.0f\n", v * 8 / 1000; else print 0 }')
+	[ "$AS_KBPS" -ge 100 ] || return 1
+	[ "$AS_SPEED" -gt 0 ] && [ "$AS_KBPS" -gt $((AS_SPEED * 1050)) ] && return 1
+	_c=$(_as_cpu_peak "$AS_TMP/cpu0" "$AS_TMP/cpu1")
+	AS_CPU=${_c%% *}; _c=${_c#* }; AS_SIRQ=${_c% *}; AS_SQMAX=${_c#* }
+	AS_DROP=$(($(_as_drops "$AS_TMP/sn1") - $(_as_drops "$AS_TMP/sn0")))
+	[ "$AS_DROP" -ge 0 ] || AS_DROP=0
+	AS_PING=""; [ -z "$_pp" ] || AS_PING=$(_as_ping "$AS_TMP/ping")
+	AS_LAT=""; AS_VAR=""; AS_FAIL=""; AS_FCNT=0; AS_NOW=0
+	return 0
+}
+
 ### LibreSpeed: the test server (test_url, Cloudflare's) first. A part of
 ### the test that gets almost nothing from it runs again from a LibreSpeed
 ### server, and that direction stays there for the rest of the test.
@@ -2236,10 +2344,10 @@ _as_why() {
 # server $2 (the test server's host, or librespeed).
 _as_take() {
 	if [ "$1" = down ]; then
-		AS_DN=$AS_KBPS; AS_CD=$AS_CPU; AS_SD=$AS_SIRQ; AS_PD=$AS_PING; AS_FD=$AS_FAIL; AS_FCD=$AS_FCNT
+		AS_DN=$AS_KBPS; AS_CD=$AS_CPU; AS_SD=$AS_SIRQ; AS_PD=$AS_PING; AS_LTD=$AS_LAT; AS_FD=$AS_FAIL; AS_FCD=$AS_FCNT
 		AS_MD=$AS_SQMAX; AS_RD=$AS_DROP; AS_LD=$(_as_limit "$AS_DN" "$AS_CD"); AS_SDN=$2; AS_VD=$AS_VAR
 	else
-		AS_UP=$AS_KBPS; AS_CU=$AS_CPU; AS_SU=$AS_SIRQ; AS_PU=$AS_PING; AS_FU=$AS_FAIL; AS_FCU=$AS_FCNT
+		AS_UP=$AS_KBPS; AS_CU=$AS_CPU; AS_SU=$AS_SIRQ; AS_PU=$AS_PING; AS_LTU=$AS_LAT; AS_FU=$AS_FAIL; AS_FCU=$AS_FCNT
 		AS_MU=$AS_SQMAX; AS_RU=$AS_DROP; AS_LU=$(_as_limit "$AS_UP" "$AS_CU"); AS_SUP=$2; AS_VU=$AS_VAR
 	fi
 }
@@ -2251,6 +2359,13 @@ _as_take() {
 # traffic).
 _as_half() {
 	local _k _c
+	if _as_sgo_on; then
+		if _as_sgo "$1"; then
+			_as_take "$1" speedtest-go
+			return 0
+		fi
+		msg "speed test: speedtest-go gave no usable ${1}load reading: the built-in test"
+	fi
 	_as_dir "$1"
 	_as_take "$1" "$AS_SRVH"
 	if _as_bad && _as_ls_use "$1" "the ${1}load" "$(_as_why)"; then
@@ -2260,6 +2375,37 @@ _as_half() {
 			_as_take "$1" librespeed
 		fi
 	fi
+	_as_sweep "$1"
+	return 0
+}
+
+# A reading that neither the port nor the router's CPU held is called the
+# line's, and may be the test's own limit (8 streams of short requests read
+# 993 Mbit up on a line that carried 1780). So the part runs again with
+# twice the streams, twice at most and up to 32: a reading that rose by 15%
+# or more is kept and tried again; one that did not shows the last was the
+# plateau. The count the kept reading used stays for the queue checks. Not
+# after a part whose fetches failed (that reading is no line's).
+_as_sweep() {
+	local _n0 _best _src _lim _fail _step=0
+	if [ "$1" = down ]; then _best=$AS_DN; _src=$AS_SDN; _lim=$AS_LD; _fail=$AS_FD
+	else _best=$AS_UP; _src=$AS_SUP; _lim=$AS_LU; _fail=$AS_FU; fi
+	[ "$_best" -ge 100 ] && [ -z "$_fail" ] || return 0
+	while [ "$_lim" = line ] && [ "$_step" -lt 2 ] && [ $((AS_STREAMS * 2)) -le 32 ]; do
+		_step=$((_step + 1))
+		_n0=$AS_STREAMS
+		AS_STREAMS=$((AS_STREAMS * 2))
+		msg "speed test: ${1}load read $(_as_mbit "$_best") Mbit with $_n0 streams, held by neither the port nor the CPU: again with $AS_STREAMS streams"
+		_as_dir "$1"
+		if ! _as_bad && [ $((AS_KBPS * 100)) -ge $((_best * 115)) ]; then
+			_best=$AS_KBPS
+			_as_take "$1" "$_src"
+			if [ "$1" = down ]; then _lim=$AS_LD; else _lim=$AS_LU; fi
+		else
+			AS_STREAMS=$_n0
+			break
+		fi
+	done
 	return 0
 }
 
@@ -2383,6 +2529,22 @@ _as_ls_use() {
 ### line (PPPoE, VLAN) on the router's own traffic; forwarding's nft and NAT
 ### work is not in it.
 
+# The check's load, unshaped, with the streams it will use: under fit_min_pct
+# of the rate $2 (kbps) it is the load that falls short, not a queue, so the
+# streams double (to 32) until it fills it. A speed test whose reading came
+# from speedtest-go never tuned the built-in load: 8 streams of uploads read
+# 1.0-1.1 Gbit on a line that carried 1.9. Needs _mn. $1 = down | up.
+_as_fit_fill() {
+	while :; do
+		_as_dir "$1"
+		[ "$AS_KBPS" -ge 100 ] && ! _as_dead "$AS_FCNT" || return 0
+		[ $((AS_KBPS * 100)) -lt $(($2 * _mn)) ] || return 0
+		[ $((AS_STREAMS * 2)) -le 32 ] || return 0
+		AS_STREAMS=$((AS_STREAMS * 2))
+		msg "speed test: queue check - the ${1}load carried $(_as_mbit "$AS_KBPS") of $(_as_mbit "$2") Mbit with no queue: again with $AS_STREAMS streams"
+	done
+}
+
 # The check's path for direction $3 (down | up): queue $1 at $2 kbps
 # (shaped). down: on the IFB a start would use for AS_WAN, whatever
 # download_on says (the router's own download never leaves by the LAN
@@ -2462,6 +2624,14 @@ _as_fit() {
 	if [ "$_d" = up ]; then AS_FUR=$_kb; AS_PHASE=fitu; else AS_FR=$_kb; AS_PHASE=fit; fi
 	# Half the test's time a queue (5 s at least), after the 2 s warm-up.
 	AS_SECS=$(((_s + 1) / 2)); [ "$AS_SECS" -lt 5 ] && AS_SECS=5
+	# Each queue loads the line again, three times a direction. The
+	# download from LibreSpeed from the first, not the test server (Cloudflare
+	# answers the repeats with HTTP 429). The upload stays on the test server:
+	# a LibreSpeed server may refuse a large POST (HTTP 413). A part that gets
+	# nothing from LibreSpeed runs on the test server once instead (below).
+	[ "$_d" = down ] && _as_ls_use down "the queue check" "each queue loads the line again"
+	# The load must fill the rate before a queue is blamed for falling short.
+	_as_fit_fill "$_d" "$_kb"
 	for _q in cake hfsc htb; do
 		_r=""
 		if ! _as_kmod "sch_$_q"; then
@@ -2490,9 +2660,16 @@ _as_fit() {
 				else
 					msg "speed test: queue check - $_q $_r: $(_as_mbit "$AS_KBPS") of $(_as_mbit "$_kb") Mbit ($((AS_KBPS * 100 / _kb))%), busiest core ${AS_SQMAX}% packet work, $AS_DROP dropped, ping ${AS_PING:-?} ms"
 				fi
-				if [ "$_r" = nodata ] && [ -z "$_t" ] &&
-					_as_ls_use "$_d" "the queue check" "$_y"; then
-					_t=1; continue
+				if [ "$_r" = nodata ] && [ -z "$_t" ]; then
+					_t=1
+					if _as_ls_use "$_d" "the queue check" "$_y"; then
+						continue
+					elif [ "$_d" = up ] && [ -n "$AS_LSUL" ] && [ "$AS_ULU" = "$AS_LSUL" ] ||
+					     [ "$_d" = down ] && [ -n "$AS_LSDL" ] && [ "$AS_DLU" = "$AS_LSDL" ]; then
+						if [ "$_d" = up ]; then AS_ULU="$AS_URL/__up"; else AS_DLU="$AS_URL/__down?bytes=90000000"; fi
+						msg "speed test: queue check - ${_d}load from $AS_SRVH again: LibreSpeed gave nothing${AS_FAIL:+ ($AS_FAIL)}"
+						continue
+					fi
 				fi
 				break
 			done
@@ -2521,7 +2698,8 @@ _as_end() {
 	# shellcheck disable=SC2086  # a PID list
 	[ -n "$AS_PIDS" ] && _as_kill $AS_PIDS
 	[ -n "${AS_PP:-}" ] && kill "$AS_PP" 2>/dev/null
-	AS_PP=""
+	[ -n "${AS_LP:-}" ] && kill "$AS_LP" 2>/dev/null
+	AS_PP=""; AS_LP=""
 	_as_fit_clear
 	[ -n "$AS_TMP" ] && rm -rf "$AS_TMP"
 	AS_TMP=""
@@ -2569,7 +2747,7 @@ autosetup_speedtest() {
 	# Its host, and its URLs: 90 MB a request (Cloudflare refuses 100 MB):
 	# fewer requests, and Cloudflare limits how many one address may make.
 	AS_SRVH=${AS_URL#*://}; AS_SRVH=${AS_SRVH%%/*}; AS_SRVH=${AS_SRVH%:*}
-	AS_DLU="$AS_URL/__down?bytes=90000000"; AS_ULU="$AS_URL/__up"
+	AS_DLU="$AS_URL/__down?bytes=90000000"; AS_ULU="$AS_URL/__up"; AS_LATU="$AS_URL/__down?bytes=0"
 	AS_PING_HOST=$(uci -q get "$UCI_CFG.autosetup.ping_host")
 	case "$AS_PING_HOST" in ''|-*|*[!A-Za-z0-9.:-]*) AS_PING_HOST=1.1.1.1 ;; esac
 	AS_SECS=$(_as_num test_secs 10)
@@ -2584,7 +2762,7 @@ autosetup_speedtest() {
 	[ "$_kb" -lt 256 ] && _kb=256
 	[ "$_kb" -gt 16384 ] && _kb=16384
 	AS_PHASE=start; AS_PROG=0; AS_NOW=0; AS_MSG=""; AS_PIDS=""; AS_BOUND=""
-	AS_DN=""; AS_UP=""; AS_P0=""; AS_PD=""; AS_PU=""
+	AS_DN=""; AS_UP=""; AS_P0=""; AS_PD=""; AS_PU=""; AS_L0=""; AS_LTD=""; AS_LTU=""; AS_LAT=""; AS_LP=""
 	AS_CD=""; AS_SD=""; AS_CU=""; AS_SU=""; AS_LD=""; AS_LU=""
 	AS_MD=""; AS_RD=""; AS_MU=""; AS_RU=""; AS_FD=""; AS_FU=""; AS_FCD=0; AS_FCU=0; AS_FCNT=0
 	AS_FR=""; AS_FN=""; AS_FCAKE=""; AS_FHFSC=""; AS_FHTB=""; AS_FITB=0
@@ -2615,6 +2793,9 @@ autosetup_speedtest() {
 	fi
 	ping -q -c 5 -W 2 "$AS_PING_HOST" > "$AS_TMP/ping" 2>&1
 	AS_P0=$(_as_ping "$AS_TMP/ping")
+	: > "$AS_TMP/lat"
+	for _k in 1 2 3 4 5; do _as_req "$AS_LATU" >> "$AS_TMP/lat" || break; done
+	AS_L0=$(_as_latms "$AS_TMP/lat")
 	msg "speed test: download${AS_BOUND:+ through $AS_WAN}, $AS_STREAMS streams, ${AS_SECS} s ($AS_URL)"
 	AS_PHASE=down
 	_as_half down
@@ -2634,7 +2815,7 @@ autosetup_speedtest() {
 			_as_fit down
 		fi
 	fi
-	AS_PHASE=done; AS_PROG=100
+	AS_PHASE="done"; AS_PROG=100
 	# Under 100 kbit either way: the test did not reach the server, or this
 	# is not the device the line is on. Fetches that kept failing: what
 	# crossed the WAN was other traffic. A download under 1/50 of the upload
@@ -2664,7 +2845,7 @@ autosetup_speedtest() {
 	fi
 	_as_save
 	_as_end
-	[ "$AS_PHASE" = done ] || { err "speed test: $AS_MSG"; return 1; }
+	[ "$AS_PHASE" = "done" ] || { err "speed test: $AS_MSG"; return 1; }
 	msg "speed test: download $(_as_mbit "$AS_DN") Mbit ($AS_LD limit, busiest core ${AS_CD}%), upload $(_as_mbit "$AS_UP") Mbit ($AS_LU limit, ${AS_CU}%)"
 	msg "speed test: ping ${AS_P0:-?} ms idle, ${AS_PD:-?} ms downloading, ${AS_PU:-?} ms uploading"
 	[ -z "$AS_MSG" ] || msg "speed test: $AS_MSG"
@@ -2734,6 +2915,23 @@ _as_fit_mb() {
 	printf '%s Mbit\n' "$_t"
 }
 
+# Direction $1 (down | up): two queues or more were measured and every one
+# fell short with a core to spare (under fit_sirq_pct) and nothing dropped.
+# That is the check's load not filling the rate, not a limit of any queue:
+# the direction says nothing about them. Needs _th.
+_as_fit_load() {
+	local _p=fit _f _r _t _sq _dr _n=0
+	[ "$1" = up ] && _p=fitu
+	for _f in cake hfsc htb; do
+		_r=$(_as_kv "${_p}_$_f" "$AS_RUN")
+		case "$_r" in ''|missing) continue ;; fail,*) ;; *) return 1 ;; esac
+		_t=${_r#*,}; _t=${_t#*,}; _sq=${_t%%,*}; _t=${_t#*,}; _dr=${_t%%,*}
+		_isnum "$_sq" && _isnum "$_dr" && [ "$_sq" -lt "$_th" ] && [ "$_dr" -eq 0 ] || return 1
+		_n=$((_n + 1))
+	done
+	[ "$_n" -ge 2 ]
+}
+
 # What queue $1 holds in direction $2 (down | up) when $3 kbps is needed,
 # from the speed test's queue check, into _H (kbps, $3 at most); empty when
 # that direction was not measured. A pass holds the rate it ran at (a faster
@@ -2779,18 +2977,24 @@ _as_fit_held() {
 # while none measured holds it: _fstop, and the rating picks.
 _as_fitq() {
 	local _f _n _hd _hu _sc _best=-1 _bq="" _bn="" _bhd="" _bhu="" _csc="" _chd="" _chu=""
-	local _mg _th _mn _H _seen="" _unk="" _sum
+	local _mg _th _mn _H _seen="" _unk="" _sum _ld="" _lu=""
 	[ "$(_as_kv phase "$AS_RUN")" = "done" ] && _as_fresh || return 0
 	[ "$(_as_kv wan "$AS_RUN")" = "$AS_WAN" ] || return 0
 	_as_fit_th; _as_fit_mn
+	if [ "$1" -gt 0 ] && _as_fit_load down; then
+		_ld=1; _as_note "The download queue check never filled the rate with any queue (a core to spare, nothing dropped): its load fell short, so it is not used to pick a queue or cut the rate."
+	fi
+	if [ "$2" -gt 0 ] && _as_fit_load up; then
+		_lu=1; _as_note "The upload queue check never filled the rate with any queue (a core to spare, nothing dropped): its load fell short, so it is not used to pick a queue or cut the rate."
+	fi
 	_mg=$(_as_num fit_cake_margin 10)
 	[ "$_mg" -le 100 ] || _mg=10
 	for _f in cake hfsc htb; do
 		case "$_f" in cake) _n=CAKE ;; hfsc) _n=HFSC ;; *) _n=HTB ;; esac
 		[ "$(_as_kv "fit_$_f" "$AS_RUN")" = missing ] && continue
 		_hd=""; _hu=""
-		if [ "$1" -gt 0 ]; then _as_fit_held "$_f" down "$1"; _hd=$_H; fi
-		if [ "$2" -gt 0 ]; then _as_fit_held "$_f" up "$2"; _hu=$_H; fi
+		if [ "$1" -gt 0 ] && [ -z "$_ld" ]; then _as_fit_held "$_f" down "$1"; _hd=$_H; fi
+		if [ "$2" -gt 0 ] && [ -z "$_lu" ]; then _as_fit_held "$_f" up "$2"; _hu=$_H; fi
 		if [ -z "$_hd$_hu" ]; then [ -n "$_unk" ] || _unk=$_f; continue; fi
 		# Per cent of the rate needed, the worse direction.
 		_sc=100
@@ -2831,7 +3035,7 @@ _as_fitq() {
 
 _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	local _hr _dn="" _up="" _src="" _v _q _w _oh _ll _lim="" _busy=0 _mgr _why _qsel _mx=0 _cm _st=0 _ln _ls
-	local _fcapd="" _fcapu="" _fnone="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo _tn _nd=0 _nu=0 _cp
+	local _fcapd="" _fcapu="" _fnone="" _fstop="" _cpu _qw _l0 _fw _pw _sw _bo _tn _nd=0 _nu=0 _cp _li _ld _lu
 	# Line rates are the line's speed: the shaper takes Headroom off them.
 	_hr=$(uci -q get "$UCI_CFG.settings.bw_headroom")
 	_isnum "$_hr" && [ "$_hr" -ge 50 ] && [ "$_hr" -le 100 ] || _hr=90
@@ -2842,7 +3046,7 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 	# Line rates: typed, else a fresh speed test, else the DSL sync rate.
 	if _isnum "${1:-}" && _isnum "${2:-}"; then
 		_dn=$1; _up=$2; _src="the speeds given"
-	elif [ "$(_as_kv phase "$AS_RUN")" = done ] && _as_fresh; then
+	elif [ "$(_as_kv phase "$AS_RUN")" = "done" ] && _as_fresh; then
 		_dn=$(_as_kv down_kbps "$AS_RUN"); _up=$(_as_kv up_kbps "$AS_RUN"); _src="the speed test"
 		for _v in limit_down limit_up; do
 			[ "$(_as_kv "$_v" "$AS_RUN")" = router ] && _lim=router
@@ -3165,10 +3369,15 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 		_v=$(_as_kv ping_idle "$AS_RUN")
 		_q=$(_as_kv ping_down "$AS_RUN"); _w=$(_as_kv ping_up "$AS_RUN")
 		_isnum "$_v" && _as_note "Ping unshaped: $_v ms idle, ${_q:-?} ms downloading, ${_w:-?} ms uploading."
+		_li=$(_as_kv lat_idle "$AS_RUN")
+		_ld=$(_as_kv lat_down "$AS_RUN"); _lu=$(_as_kv lat_up "$AS_RUN")
+		_isnum "$_li" && _as_note "Web requests unshaped (half a request, as a ping): $_li ms idle, ${_ld:-?} ms downloading, ${_lu:-?} ms uploading."
 		# The Ping Filter only may be all this line needs (LuCI offers it with
 		# a button): no queue keeps up with it on this router, or it keeps its
 		# ping under full load unshaped, each direction measured at the line's
 		# own limit (not the port's or the CPU's) with under bloat_ok_ms of rise.
+		# The rise is the larger of the ping's and the web requests' (a line
+		# can let ping through its queue).
 		if [ -n "$_fnone" ]; then
 			_as_alt "No queue keeps up with this line on this router: the Ping Filter only keeps its full speed, with nothing shaped."
 		elif _isnum "$_v" && _isnum "$_q" && _isnum "$_w" &&
@@ -3176,6 +3385,10 @@ _as_suggest() {   # $1 $2 = line download / upload, kbps (optional)
 			_bo=$(_as_num bloat_ok_ms 5)
 			if [ "$_q" -gt "$_v" ]; then _q=$((_q - _v)); else _q=0; fi
 			if [ "$_w" -gt "$_v" ]; then _w=$((_w - _v)); else _w=0; fi
+			if _isnum "$_li"; then
+				_isnum "$_ld" && [ $((_ld - _li)) -gt "$_q" ] && _q=$((_ld - _li))
+				_isnum "$_lu" && [ $((_lu - _li)) -gt "$_w" ] && _w=$((_lu - _li))
+			fi
 			[ "$_q" -lt "$_bo" ] && [ "$_w" -lt "$_bo" ] &&
 				_as_alt "Your line kept its ping under full load without shaping (+$_q ms downloading, +$_w ms uploading): shaping gains little latency here, though its classes still put the game first. The Ping Filter only would also do."
 		fi

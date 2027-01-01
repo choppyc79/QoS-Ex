@@ -55,6 +55,27 @@ YOxwXpVzhZoJ1GGIXT4PUwqXL/R1h5UpwaL8GwkDG4I73+jjq110Jri72A==
 OPKG_KEY='untrusted comment: QoS-Ex feed key
 RWRWe0CgZGABnbNqNt1Q4MB3Wqh/n1rVcLlitDQQXdo+cM1w6zUckn6P'
 
+# The manifest's signature (SHA256SUMS.sig, usign). A router that has the key
+# (/etc/qos-ex/usign.pub) holds the manifest to it: no good signature, no
+# install. One without it gets the key (the feed's, above) only when this
+# branch's manifest verifies with it, so a branch that is not signed yet
+# never takes a router's updates away. Needs usign (opkg routers have it).
+SIG_KEY="/etc/qos-ex/usign.pub"
+_sig_check() {
+	if ! command -v usign >/dev/null 2>&1; then
+		[ -r "$SIG_KEY" ] && _warn "manifest signature not checked: usign is not installed"
+		return 0
+	fi
+	_sk="$SIG_KEY"; [ -r "$_sk" ] || { _sk="$TMP/usign.pub"; printf '%s\n' "$OPKG_KEY" > "$_sk"; }
+	if _get SHA256SUMS.sig "$TMP/SHA256SUMS.sig" && usign -V -q -m "$TMP/SHA256SUMS" -p "$_sk" -x "$TMP/SHA256SUMS.sig" >/dev/null 2>&1; then
+		[ "$_sk" = "$SIG_KEY" ] && return 0
+		mkdir -p "${SIG_KEY%/*}" && cp "$_sk" "$SIG_KEY" && _ok "manifest signature verified, key kept for later updates"
+		return 0
+	fi
+	[ "$_sk" = "$SIG_KEY" ] || return 0
+	die "the manifest on '$REF' has no good signature (${GET_ERR:-does not verify against $SIG_KEY}) - nothing changed. A merge is probably being signed: try again in a few minutes"
+}
+
 # $1 level (INFO / "ERR "), $2 text: the shaper's log line format.
 _log() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] update: $2" 2>/dev/null >> "$LOG"
@@ -86,28 +107,32 @@ _vv() { if [ -n "$1" ] && [ "$1" != "$2" ]; then echo "v$1 -> v$2"; else echo "v
 # Without one, raw.githubusercontent.com: the API allows only 60 anonymous
 # calls an hour per internet address; raw has no such limit, but may serve
 # a file up to 5 min old after a push, and the manifest check refuses that.
-# wget first (uclient-fetch, BusyBox or GNU), then curl. The token goes to
-# them as a header argument, so it shows in the process list while a
-# download runs. $3 = attempts (default 2). On failure GET_ERR is the
-# downloader's last line.
+# curl first, its headers read from a file (curl -H @file), so the token is
+# not in the process list. wget (uclient-fetch, BusyBox or GNU) takes headers
+# only as arguments, so it is the fallback: used when curl is missing or
+# failed, and then the token does show in the process list for that request.
+# $3 = attempts (default 2). On failure GET_ERR is the downloader's last line.
 _get() {
 	case "$AUTH" in
 	Authorization*) _u="https://api.github.com/repos/$REPO/contents/$1?ref=$REF" ;;
 	*) _u="https://raw.githubusercontent.com/$REPO/$REF/$1" ;;
 	esac
 	_acc="Accept: application/vnd.github.raw"; GET_ERR=""; _try=0
+	_hf="$TMP/.hdr"
+	( umask 077; { [ -n "$AUTH" ] && printf '%s\n' "$AUTH"; printf '%s\n' "$_acc"; } > "$_hf" )
 	while [ "$_try" -lt "${3:-2}" ]; do
 		[ "$_try" -gt 0 ] && sleep 2
 		_try=$((_try + 1))
-		if [ -n "$HAVE_WGET" ]; then
-			wget -T 20 -O "$2" --header="$AUTH" \
-				--header="$_acc" "$_u" 2>"$TMP/.err" && return 0
-		fi
 		if [ -n "$HAVE_CURL" ]; then
 			curl -fsSL --connect-timeout 10 --max-time 120 -o "$2" \
-				-H "$AUTH" -H "$_acc" "$_u" 2>"$TMP/.err" && return 0
+				-H "@$_hf" "$_u" 2>"$TMP/.err" && { rm -f "$_hf"; return 0; }
+		fi
+		if [ -n "$HAVE_WGET" ]; then
+			wget -T 20 -O "$2" --header="$AUTH" \
+				--header="$_acc" "$_u" 2>"$TMP/.err" && { rm -f "$_hf"; return 0; }
 		fi
 	done
+	rm -f "$_hf"
 	GET_ERR=$(tail -n 1 "$TMP/.err" 2>/dev/null | tr -d '\r')
 	return 1
 }
@@ -316,6 +341,7 @@ _check_script() {
 # now.
 _end_sessions() {
 	if [ "${QOS_EX_KEEP_SESSIONS:-0}" = 1 ]; then : > /var/run/qos-ex-logout; return 0; fi
+	ubus -t 5 wait_for session >/dev/null 2>&1
 	ubus call session list 2>/dev/null |
 		sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]\{32\}\)".*/\1/p' |
 		while read -r _sid; do
@@ -421,6 +447,8 @@ main() {
 	if [ -z "$_want" ] || [ "$_want" != "$(sha256sum "$TMP/QoS-Ex-install.sh" | cut -d' ' -f1)" ]; then
 		die "QoS-Ex-install.sh does not match the release manifest - an update is probably being published. Nothing changed; try again in a few minutes"
 	fi
+
+	_sig_check
 
 	# Run as a file, this is the installer of the last update: hand over to
 	# the one just fetched, once (QOS_EX_REEXEC), the token in the environment.
@@ -562,6 +590,20 @@ main() {
 	if ! command -v tcpdump >/dev/null 2>&1; then
 		_pm_run "tcpdump-mini added (the Ping Filter's jitter readings)" "$ADD" tcpdump-mini ||
 			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
+	fi
+	# speedtest-go (with jsonfilter) is Auto Setup's optional speed test
+	# engine, off until autosetup.speedtest_go is 1. Not a dependency of the
+	# package: it is built only for some targets, and a router without it in
+	# its feed must still install. Tried once, quietly, when 16 MB of the
+	# writable flash is free; a miss is only noted, and Auto Setup uses its
+	# built-in test.
+	if ! command -v speedtest-go >/dev/null 2>&1 &&
+	   [ "$(df -k /overlay 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')" -ge 16384 ] 2>/dev/null; then
+		if $_ss "$PM" "$ADD" speedtest-go jsonfilter > "$TMP/.sgo" 2>&1 </dev/null 8>&-; then
+			_ok "speedtest-go added (Auto Setup's optional speed test engine)"
+		else
+			_info "speedtest-go is not in this feed or did not install: Auto Setup uses its built-in speed test"
+		fi
 	fi
 	_keep_self
 	_check_script

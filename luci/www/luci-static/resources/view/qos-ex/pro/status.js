@@ -1,6 +1,6 @@
 'use strict';
-// QoS-Ex Pro Status (System > Theme > QoS-Ex Pro): the default Status page with
-// Health first, a big verdict over the checks laid out as an LED grid.
+// QoS-Ex Pro Status: the Status page with
+// the tiles first, then Health: a verdict over the checks laid out as an LED grid.
 'require view';
 'require uci';
 'require poll';
@@ -57,7 +57,7 @@ function row(rows, label, value) {
 }
 
 function card(title, rows, extra) {
-	return E('div', { 'class': 'cbi-section qos-ex-card' }, [
+	return E('div', { 'class': 'cbi-section qos-ex-card qx-st-card' }, [
 		E('h3', { 'class': 'qos-ex-card-title' }, title),
 		E('div', { 'class': 'qos-ex-grid' }, rows)
 	].concat(extra || []));
@@ -157,9 +157,9 @@ return view.extend({
 
 		// The Ping Filter only (both rates 0): running, nothing shaped.
 		var pfo = st.pf_only === '1';
-		var tiles = E('div', { 'class': 'qos-ex-tiles' }, [
-			tile(_('Service'), svcUp ? _('Running') : pfo ? _('Ping Filter only') : _('Stopped'), svcUp || pfo ? 'ok' : 'bad',
-				st.enabled === '1' ? _('enabled') : _('disabled')),
+		var tiles = E('div', { 'class': 'qos-ex-tiles qx-st-tiles' }, [
+			tile(_('Service'), E([], [ E('span', { 'class': 'qx-st-dot' }), svcUp ? _('Running') : pfo ? _('Ping Filter only') : _('Stopped') ]),
+				svcUp || pfo ? 'ok' : 'bad', st.enabled === '1' ? _('enabled') : _('disabled')),
 			upTile,
 			tile(_('Shaper'), h.qdiscDisplay(qd), null,
 				qd === 'cake'
@@ -167,7 +167,7 @@ return view.extend({
 					: h.nftModeDisplay(st.nft_mode || 'adaptive')),
 			tile(_('Shaped'), E([], [ h.fmtMbps(st.dl_kbps_eff || '0'), ' / ', h.fmtMbps(st.ul_kbps_eff || '0') ]),
 				null, _('Mbps ↓ / ↑')),
-			tile(_('Path'), (st.wan || '?') + ' → ' + (st.ifb || '?'))
+			tile(_('Path'), st.wan || '?', null, E([], [ '→ ', E('code', {}, [ st.ifb || '?' ]) ]))
 		]);
 
 		// --- installed components ------------------------------------------
@@ -401,15 +401,18 @@ return view.extend({
 			warns.push([ E('code', {}, [ st.ct_mark_users ]), _(' also uses the conntrack mark; QoS-Ex overwrites it.') ]);
 		if (st.pf_geo_down === '1')
 			warns.push([ _('Ping Filter: no location service answers; check ad blockers.') ]);
-		var health = E('div', { 'class': 'cbi-section qos-ex-card' + ((on && (bad || warns.length)) ? ' qx-alert' : '') }, [
+		var health = E('div', { 'class': 'cbi-section qos-ex-card qx-st-health' + ((on && (bad || warns.length)) ? ' qx-alert' : '') }, [
 			E('h3', { 'class': 'qos-ex-card-title pro-health-t' }, [ _('Health'),
 				!on ? E('span', { 'class': 'label pf-pill' }, _('shaper off'))
 				: (bad || warns.length) ? E('span', { 'class': 'label pf-pill off' }, _('%d issue(s)').format(bad + warns.length))
 				: E('span', { 'class': 'label pf-pill on' }, _('all good')) ]),
 			E('div', { 'class': 'qos-ex-checks pro-leds' }, dots)
-		].concat(warns.map(function(w) { return E('div', { 'class': 'qos-ex-warn-text qx-warn' }, w); })));
+		].concat(warns.map(function(w) { return E('div', { 'class': 'qos-ex-warn-text qx-warn qx-st-warn' }, w); })));
 
-		return [ health, tiles, topRow, queueCard, nftCard ];
+		// Without class rates (CAKE) the tc card is short: nft sits beside it.
+		var lower = cRows.length ? [ queueCard, nftCard ]
+			: [ E('div', { 'class': 'qos-ex-cols qx-st-pair' }, [ qCard, nftCard ]) ];
+		return [ tiles, health, topRow ].concat(lower);
 	},
 
 	// Every card is rebuilt from each poll, like LuCI's own Status page.
@@ -438,9 +441,8 @@ return view.extend({
 	// UCI commit) and once a minute regardless.
 	poll: function() {
 		var view = this;
-		uci.unload('qos-ex');
 		return Promise.all([
-			uci.load('qos-ex').catch(function() { return null; }),
+			h.uciReload(),
 			h.rpcSafe(h.callState())
 		]).then(function(r) {
 			if (r[1]._err) return;
@@ -469,6 +471,8 @@ return view.extend({
 	},
 
 	paint: function() {
+		// The config is being read again: the paint after it draws.
+		if (h.uciBusy()) return;
 		var st = h.parseState(this.stOut).state, keep = {};
 		Object.keys(st).forEach(function(k) { if (k !== 'uptime_s') keep[k] = st[k]; });
 		var sig = JSON.stringify([ keep,

@@ -1,5 +1,5 @@
 'use strict';
-// QoS-Ex Pro Stats (System > Theme > QoS-Ex Pro): the default Stats page with a
+// QoS-Ex Pro Stats: the Stats page with a
 // hero row of big figures per direction (rate in use, peak, gaming delay, drops),
 // and a segment meter of its rate against its own peak on each class card.
 'require view';
@@ -349,6 +349,8 @@ return view.extend({
 
 	render: function(loaded) {
 		var view = this;
+		if (loaded[1] && loaded[1]._err) return E([], [ h.pageHead(_('Stats')),
+			E('div', { 'class': 'cbi-section' }, _('The router did not answer (%s). Reload the page to try again.').format(String(loaded[1]._err))) ]);
 		var cs = h.parseCounters(loaded[1].output || '');
 		var qdiscv = cs.meta.qdisc || h.qdiscCfg();
 		// Either direction's root, as the Status include: upload unshaped

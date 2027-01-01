@@ -6,7 +6,7 @@
 'require poll';
 'require view.qos-ex._helpers as h';
 
-// QoS-Ex Pro Servers (the page for System > Theme > QoS-Ex Pro): the default
+// QoS-Ex Pro Servers: the
 // page's data and actions as a server lobby: a state mark on every row (a
 // dot, a dashed ring or a cross, so state reads without colour) and a ping bar.
 //
@@ -165,7 +165,7 @@ return view.extend({
 	act: function(verb, ip) {
 		var view = this;
 		return h.callPfAction(verb, ip, 0).then(function(r) {
-			if (r && r.ok) { h.notifyOk('✓ ' + (ip || verb)); return view.refetch().then(function() { return true; }); }
+			if (r && r.ok) { if (!r.pending) h.notifyOk('✓ ' + (ip || verb)); return view.refetch().then(function() { return true; }); }
 			h.notifyErr(_('Action failed') + (ip ? ': ' + ip : ''));
 			return false;
 		}).catch(function() { h.notifyErr(_('Action failed')); return false; });

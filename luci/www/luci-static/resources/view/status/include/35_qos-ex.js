@@ -5,8 +5,10 @@
 
 // The QoS-Ex tile on LuCI's Status -> Overview: state pills like the
 // banner's and the headline figures (rates, gaming devices, Ping Filter,
-// Now playing), in the System -> Status tile markup (the helpers module
-// brings the stylesheet; h.cssCopy() is the tile's own copy where a theme
+// Now playing) in soft rounded boxes like the app's Overview modules. No
+// link back to the app: the menu has it. The boxes take the theme's own
+// colours (qx-st-* in qos-ex.css): this page never gets the app's dark
+// palette (the helpers module brings the stylesheet; h.cssCopy() is the tile's own copy where a theme
 // switched that one off).
 // LuCI calls load() and render() again on every poll, so the last counter
 // sample is kept on the instance: a rate needs two. The update check is
@@ -21,6 +23,7 @@ return baseclass.extend({
 		// and every call below would be refused: the rejection is passed on,
 		// so LuCI leaves the tile out (it skips an include whose load fails)
 		// and nothing else is asked.
+		uci.unload('qos-ex');
 		return uci.load('qos-ex').then(function() {
 			var now = Date.now(), pf = self.pf;
 			if (!self.updT || now - self.updT > 3600000) { self.updT = now; self.updP = h.updAvail(); }
@@ -47,10 +50,10 @@ return baseclass.extend({
 		function n(k) { return L.toArray(g('ips', k)).filter(function(v) { return String(v || '').trim(); }).length; }
 		function pill(cls, text) { return E('span', { 'class': 'label pf-pill ' + cls }, [ text ]); }
 		function tile(label, value, sub) {
-			return E('div', { 'class': 'qos-ex-tile' }, [
-				E('div', { 'class': 'qos-ex-tile-l' }, [ label ]),
-				E('div', { 'class': 'qos-ex-tile-v' }, [ value ]),
-				E('div', { 'class': 'qos-ex-tile-sub' }, [ sub || '' ]) ]);
+			return E('div', { 'class': 'qx-st-tile' }, [
+				E('div', { 'class': 'qx-st-l' }, [ label ]),
+				E('div', { 'class': 'qx-st-v' }, [ value ]),
+				E('div', { 'class': 'qx-st-sub' }, [ sub || '' ]) ]);
 		}
 		var running = /^(cake|hfsc|htb)$/.test(m.qd_up || '') || /^(cake|hfsc|htb)$/.test(m.qd_down || '');
 		// The Ping Filter only (both rates 0): nothing shaped, QoS-Ex running.
@@ -92,9 +95,8 @@ return baseclass.extend({
 					(act === 'active' ? '\u29bf ' + _('active') : act === 'matchmaking' ? '\u29be ' + _('matchmaking') : '\u2299 ' + _('idle'))),
 				!upd.length ? '' : E('a', { 'href': L.url('admin/network/qos-ex/system/maintenance'),
 					'class': 'qos-ex-warn-text', 'style': 'margin-left:auto' }, '\u2b06 ' + _('Update available')),
-				E('a', { 'href': L.url('admin/network/qos-ex'), 'style': upd.length ? '' : 'margin-left:auto' }, _('Overview') + ' \u2192')
 			]),
-			E('div', { 'class': 'qos-ex-tiles', 'style': 'margin:0' }, [
+			E('div', { 'class': 'qx-st-tiles' }, [
 				tile(_('Download now'), dn[0], dn[1]),
 				tile(_('Upload now'), up[0], up[1]),
 				tile(_('Gaming devices'), String(n('gaming_mac') + n('gaming_ipv4') + n('gaming_ipv6')), _('priority')),

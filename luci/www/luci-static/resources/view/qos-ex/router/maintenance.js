@@ -2,9 +2,7 @@
 'require view';
 'require view.qos-ex._helpers as h';
 
-// Router for maintenance: opens the page of the saved theme (h.routeView).
-// QoS-Ex (default) is maintenance, unchanged. The QoS-Ex Pro page goes
-// in here, as its name under view/qos-ex/pro/, when it is built.
+// Menu entry for maintenance: opens the Pro page (h.routeView).
 return view.extend({
-	__init__: function() { return h.routeView('maintenance', 'maintenance'); }
+	__init__: function() { return h.routeView('pro.maintenance'); }
 });

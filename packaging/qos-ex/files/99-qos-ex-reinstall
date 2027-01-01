@@ -18,15 +18,20 @@ logger -t QoS-Ex "packages missing after a sysupgrade - reinstalling from the fe
 	while [ "$n" -lt 600 ] && [ -z "$(ip route show default 2>/dev/null)$(ip -6 route show default 2>/dev/null)" ]; do
 		sleep 10; n=$((n + 10))
 	done
+	# A private folder from mktemp, not a fixed name in /tmp that another
+	# process could create first. The copy is made as a new file, so it keeps
+	# this script's mode (the executable bit uci-defaults needs).
+	d=$(mktemp -d /tmp/qos-ex-reinstall.XXXXXX) || exit 0
+	t=$d/hook
 	# The package brings its own copy of this file: none may be in the way
 	# (apk keeps an unowned file under /etc and writes .apk-new beside it).
-	cp "$h" /tmp/.qos-ex-reinstall 2>/dev/null && rm -f "$h"
+	cp "$h" "$t" 2>/dev/null && rm -f "$h"
 	if sh /root/QoS-Ex-install.sh >/dev/null 2>&1; then
 		logger -t QoS-Ex "reinstalled after the sysupgrade"
 	else
-		cp /tmp/.qos-ex-reinstall "$h" 2>/dev/null
+		[ -f "$t" ] && cp "$t" "$h" 2>/dev/null
 		logger -t QoS-Ex "reinstall after the sysupgrade failed - run: sh /root/QoS-Ex-install.sh"
 	fi
-	rm -f /tmp/.qos-ex-reinstall
+	rm -rf "$d"
 ) </dev/null >/dev/null 2>&1 &
 exit 1
