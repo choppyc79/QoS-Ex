@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.45**. For installing and first
+changes. It is written for LuCI app **1.5.5.46**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -440,6 +440,14 @@ Under them, three tiles:
   packets have been stopped (or would be);
 - **Servers seen** — the size of the server list over the last 10 minutes.
 
+**Last match** (**This match so far** while you play) sums up your last
+stretch of play on one server: where it was, when and for how long, the
+average, lowest and highest ping, jitter and stutters, and the lag spikes
+[Lag Monitor](#lag-monitor) logged during it, with their causes (the newest
+five are listed). It appears once a server has been played on long enough to
+be graded. Spikes need Lag Monitor on; the card says so when it is off. A
+match that moves to another server starts a new card.
+
 **Mode cards.** Click one to switch mode. Each mode keeps its own number. The
 Ping Filter card says what is running; the card in use shows only its
 controls, the others what a click gives you.
@@ -703,11 +711,21 @@ Bulk class (what a big download feels). The Gaming queue is read from the
 router, so it has no round-trip time: it shows waiting inside your router,
 not delay out on the internet.
 
-- **Tiles**: Game queue, Browsing ping, Downloads ping, Gateway, **Router
+- **Tiles**: Shaping grade (below), Game queue, Browsing ping, Downloads ping, Gateway, **Router
   CPU** (the busiest core's softirq share, the newest reading, or a dash
   when there is none) and the server you are playing on (from the Ping
   Filter, during a match). The busiest device of a spike can be on any
   LAN-side network (a guest network too).
+- **Shaping grade** — is QoS-Ex helping? While the line is busy (a direction
+  over 60% of its shaped rate), it adds the wait in the Gaming queue to the
+  rise of the gateway ping over its lowest, and grades the sum as line tests
+  grade bufferbloat: A+ under 5 ms, A under 30, B under 60, C under 200, D
+  under 400, else F. Downloads are shown beside it: they should be the ones
+  that wait. It uses the readings of about the last 25 minutes (at the
+  default 5 s interval), starts again when the shaper restarts, and needs
+  about 30 seconds of busy line: start a big download to get one. At 60 ms
+  or more it links to Setup → Line to try lower rates. If the gateway does
+  not answer ping, the browsing ping is used, which can only read worse.
 - **Last 5 minutes**: the pings and the Gaming queue, with the line a
   spike has to cross, and a dotted **Router CPU** line on its own scale:
   0 to 100% of the chart's height, whatever the ms scale is.

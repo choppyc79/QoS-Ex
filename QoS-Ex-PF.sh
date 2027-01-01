@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.10"
+VERSION="2.2.0.11"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -688,7 +688,7 @@ _pf_geo4() {
 _pf_purge_ip_runtime() {
 	rm -f "$PF_TELE_PREFIX$1" "$PF_RUN_DIR/.ctr-$1" "$PF_RUN_DIR/.samp-$1" \
 		"$PF_RUN_DIR/stats-$1" "$PF_TELE_ACC_PREFIX$1" "$PF_RUN_DIR/.play-$1" \
-		"$PF_RUN_DIR/.ipr-$1" \
+		"$PF_RUN_DIR/.ipr-$1" "$PF_RUN_DIR/.ipm-$1" \
 		"$PF_RUN_DIR/.rtry-$1" "$PF_RUN_DIR/.trttsil-$1" \
 		"$PF_RUN_DIR/.trtt-$1" "$PF_RUN_DIR/.trttrun-$1" \
 		"$PF_RUN_DIR/.sus-$1" "$PF_RUN_DIR/.fage-$1" 2>/dev/null
@@ -3517,6 +3517,12 @@ pf_tele_poll() {
 		if [ "${_rms:-0}" -gt 0 ] 2>/dev/null; then
 			lv=$_rms
 			printf '%s\n' "$_rms" >> "$PF_RUN_DIR/.ipr-$ip" 2>/dev/null
+			# This segment's readings for the play history: count sum low high.
+			local _mn=0 _ms=0 _ml="$_rms" _mh="$_rms" _mf="$PF_RUN_DIR/.ipm-$ip"
+			[ -s "$_mf" ] && IFS=' ' read -r _mn _ms _ml _mh < "$_mf"
+			[ "$_rms" -lt "$_ml" ] && _ml=$_rms
+			[ "$_rms" -gt "$_mh" ] && _mh=$_rms
+			echo "$((_mn + 1)) $((_ms + _rms)) $_ml $_mh" > "$_mf" 2>/dev/null
 			if _pf_reading "$ip" "$_rms" "${_rsrc:-icmp}" 0 1; then
 				if [ "$_V" = "blocked" ] && [ "$_V_OLD" = "allowed" ]; then
 					pf_note "INFO" "ping filter: blocked $ip on its in-play ping (${_rms}ms via ${_rsrc})"
@@ -3690,7 +3696,7 @@ pf_tele_clear() {
 		rm -f "$PF_LIVE_TSV" "$PF_RUN_DIR"/.ctr-* "$PF_RUN_DIR"/.samp-* \
 			"$PF_RUN_DIR"/stats-* "$PF_RUN_DIR"/tele-* "$PF_TELE_ACC_PREFIX"* \
 			"$PF_RUN_DIR"/trtt-* "$PF_RUN_DIR"/.trtt-* "$PF_RUN_DIR"/.trttrun-* \
-			"$PF_RUN_DIR"/.trttsil-* "$PF_RUN_DIR"/.samprun-* "$PF_RUN_DIR"/.ipr-* \
+			"$PF_RUN_DIR"/.trttsil-* "$PF_RUN_DIR"/.samprun-* "$PF_RUN_DIR"/.ipr-* "$PF_RUN_DIR"/.ipm-* \
 			"$PF_RUN_DIR"/.play-* "$PF_RUN_DIR/.sess" "$PF_RUN_DIR"/.due-* \
 			"$PF_RUN_DIR"/.rtry-* "$PF_RUN_DIR"/.sus-* "$PF_RUN_DIR"/.fage-* \
 			"$PF_RUN_DIR/.fsweep" 2>/dev/null
@@ -3818,7 +3824,9 @@ pf_tele_finalize() {
 	local a_since a_last a_njit a_sjit a_mjit a_gaps a_ticks a_stall a_spps a_sbps
 	IFS=' ' read -r a_since a_last a_njit a_sjit a_mjit a_gaps a_ticks a_stall a_spps a_sbps < "$afile"
 	case "$a_sbps" in (''|*[!0-9]*) a_sbps=0 ;; esac
-	rm -f "$afile" 2>/dev/null
+	local m_n=0 m_sum=0 m_lo=0 m_hi=0
+	[ -s "$PF_RUN_DIR/.ipm-$ip" ] && IFS=' ' read -r m_n m_sum m_lo m_hi < "$PF_RUN_DIR/.ipm-$ip"
+	rm -f "$afile" "$PF_RUN_DIR/.ipm-$ip" 2>/dev/null
 	[ "$2" = end ] && _pf_play_grade "$ip"
 	local dur=$(( ${a_last:-0} - ${a_since:-0} ))
 	# Duration gate, with an evidence escape: a short segment with a full
@@ -3846,7 +3854,8 @@ pf_tele_finalize() {
 	fi
 	pf_tele_hist_update "$ip" "$dur" "$jit_avg" "${a_mjit:-0}" "${a_gaps:-0}" "${a_stall:-0}" "$pps_avg"
 	msg "ping filter session graded: $ip dur=${dur}s jitter=${jit_avg}ms (n=${a_njit})"
-	pf_sess_log "$ip" "${a_since:-0}" "${a_last:-0}" "$dur" "$jit_avg" "${a_gaps:-0}" "$pps_avg"
+	pf_sess_log "$ip" "${a_since:-0}" "${a_last:-0}" "$dur" "$jit_avg" "${a_gaps:-0}" "$pps_avg" \
+		"${m_n:-0}" "${m_sum:-0}" "${m_lo:-0}" "${m_hi:-0}"
 
 	# Measured jitter into the cache row (col 11): the display score uses real
 	# UDP data. Col 12 (the handshake's connects) is kept.
@@ -3870,8 +3879,9 @@ pf_tele_finalize() {
 # Add a graded segment to the play history. A segment that starts within 45 s
 # of the last line's end on the same server extends that line (a match is
 # graded in segments), so one line is one stretch of play. The line carries
-# the server's name (owner.tsv).
-pf_sess_log() {   # ip start end dur jitter gaps pps
+# the server's name (owner.tsv), then its in-play readings (count, sum,
+# lowest, highest: 0 = none) and when the stretch began.
+pf_sess_log() {   # ip start end dur jitter gaps pps readings sum low high
 	local ex tmp="$PF_SESS_TSV.$$" _lk gn=""
 	ex=$(pf_cache_get "$1")
 	[ -s "$PF_OWNER_TSV" ] && gn=$(awk -F'\t' -v ip="$1" '$1 == ip { print $2; exit }' "$PF_OWNER_TSV" 2>/dev/null)
@@ -3880,7 +3890,8 @@ pf_sess_log() {   # ip start end dur jitter gaps pps
 	[ -f "$PF_SESS_TSV" ] || : > "$PF_SESS_TSV"
 	_pf_side_lock
 	PF_UP_CO="$PF_C_CO" PF_UP_CI="$PF_C_CI" PF_UP_GN="$gn" awk -F'\t' -v OFS='\t' -v ip="$1" -v st="$2" -v en="$3" \
-	    -v dur="$4" -v jit="$5" -v gaps="$6" -v pps="$7" -v ping="${PF_C_PING:-0}" '
+	    -v dur="$4" -v jit="$5" -v gaps="$6" -v pps="$7" -v ping="${PF_C_PING:-0}" \
+	    -v rn="${8:-0}" -v rs="${9:-0}" -v rl="${10:-0}" -v rh="${11:-0}" '
 		{ L[NR] = $0 }
 		END {
 			n = NR; m = 0
@@ -3889,11 +3900,15 @@ pf_sess_log() {   # ip start end dur jitter gaps pps
 				if (f[2] == ip && st - f[1] <= 45) {
 					d = f[3] + dur
 					j = (d > 0) ? int((f[5] * f[3] + jit * dur) / d + 0.5) : jit
-					L[n] = en OFS ip OFS d OFS (ping + 0) OFS j OFS (f[6] + gaps) OFS pps OFS f[8] OFS f[9] OFS (f[10] != "" ? f[10] : ENVIRON["PF_UP_GN"])
+					if (f[11] > 0) {
+						rl = (rn > 0 && rl + 0 < f[13] + 0) ? rl : f[13]
+						rh = (rh + 0 > f[14] + 0) ? rh : f[14]
+					}
+					L[n] = en OFS ip OFS d OFS (ping + 0) OFS j OFS (f[6] + gaps) OFS pps OFS f[8] OFS f[9] OFS (f[10] != "" ? f[10] : ENVIRON["PF_UP_GN"]) OFS (f[11] + rn) OFS (f[12] + rs) OFS (rl + 0) OFS (rh + 0) OFS (f[15] != "" ? f[15] : f[1] - f[3])
 					m = 1
 				}
 			}
-			if (!m) L[++n] = en OFS ip OFS dur OFS (ping + 0) OFS jit OFS gaps OFS pps OFS ENVIRON["PF_UP_CO"] OFS ENVIRON["PF_UP_CI"] OFS ENVIRON["PF_UP_GN"]
+			if (!m) L[++n] = en OFS ip OFS dur OFS (ping + 0) OFS jit OFS gaps OFS pps OFS ENVIRON["PF_UP_CO"] OFS ENVIRON["PF_UP_CI"] OFS ENVIRON["PF_UP_GN"] OFS rn OFS rs OFS rl OFS rh OFS st
 			for (i = (n > 200 ? n - 199 : 1); i <= n; i++) print L[i]
 		}' "$PF_SESS_TSV" > "$tmp" 2>/dev/null && mv "$tmp" "$PF_SESS_TSV" 2>/dev/null
 	rm -f "$tmp" 2>/dev/null
@@ -3915,8 +3930,9 @@ pf_sessions_json() {
 		END {
 			for (i = n; i >= 1; i--) {
 				split(L[i], f, "\t")
-				printf "%s{\"ts\":%d,\"ip\":\"%s\",\"dur\":%d,\"ping\":%d,\"jitter\":%d,\"gaps\":%d,\"pps\":%d,\"country\":\"%s\",\"city\":\"%s\",\"gname\":\"%s\"}",
-					(i < n ? "," : ""), f[1], f[2], f[3], f[4], f[5], f[6], f[7], jesc(f[8]), jesc(f[9]), jesc(f[10])
+				printf "%s{\"ts\":%d,\"ip\":\"%s\",\"dur\":%d,\"ping\":%d,\"jitter\":%d,\"gaps\":%d,\"pps\":%d,\"country\":\"%s\",\"city\":\"%s\",\"gname\":\"%s\",\"start\":%d,\"avg\":%d,\"low\":%d,\"high\":%d}",
+					(i < n ? "," : ""), f[1], f[2], f[3], f[4], f[5], f[6], f[7], jesc(f[8]), jesc(f[9]), jesc(f[10]),
+					(f[15] > 0 ? f[15] : f[1] - f[3]), (f[11] > 0 ? f[12] / f[11] + 0.5 : 0), f[13], f[14]
 			}
 		}' "$PF_SESS_TSV" 2>/dev/null
 	printf ']}\n'

@@ -49,19 +49,9 @@ var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 // over the whole height of the chart, 100% at the top.
 var CPU_COL = 11;
 
-var CAUSE = {
-	cpu:   _('Router CPU'),
-	queue: _('QoS-Ex queue'),
-	full:  _('Line full'),
-	isp:   _('ISP network'),
-	net:   _('Past the ISP')
-};
+var CAUSE = h.lagCause, when = h.lagWhen;
 
 function ms(v) { return (v == null) ? '\u2014' : v < 0 ? _('lost') : v + ' ms'; }
-function when(ts) {
-	var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
-	return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
 function last(S, k) {
 	for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k];
 	return null;
@@ -73,6 +63,33 @@ function tile(label, value, sub) {
 		E('div', { 'class': 'qos-ex-tile-v' }, [ value ]),
 		E('div', { 'class': 'qos-ex-tile-sub' }, [ sub || '' ])
 	]);
+}
+
+// Is shaping working: what game packets gain in delay while the line is busy
+// (either way over full_pct of its shaped rate), over the readings held since
+// the shaper started. The Gaming queue's wait plus the gateway ping's rise over
+// its lowest: rates set too high queue in the modem, past the router's own
+// queue. A gateway that does not answer: the browsing ping stands in (it waits
+// in its own class too, so it can only read worse). null = no rates, n = busy
+// readings (under 6 is no grade yet).
+function shapeGrade(d) {
+	var dl = d.dl | 0, ul = d.ul | 0, full = (+uci.get('qos-ex', 'lagmon', 'full_pct') || 60) / 100;
+	if (!(dl > 0 || ul > 0)) return null;
+	var S = (d.samples || []).filter(function(s) { return s[0] >= (d.since || 0); });
+	var busy = S.filter(function(s) { return (dl > 0 && s[4] >= dl * full) || (ul > 0 && s[5] >= ul * full); });
+	var vals = function(R, k) { return R.map(function(s) { return s[k]; }).filter(function(v) { return v != null && v >= 0; }); };
+	var avg = function(a) { return a.reduce(function(t, v) { return t + v; }, 0) / a.length; };
+	var rise = function(k) { var b = vals(busy, k); return b.length ? avg(b) - Math.min.apply(null, vals(S, k)) : null; };
+	var r = { n: busy.length, int: d.int || 5 };
+	if (r.n < 6) return r;
+	var q = vals(busy, 2), line = rise(1);
+	r.web = line == null;
+	if (r.web) line = rise(9);
+	if (line == null) return r;
+	r.game = Math.round((q.length ? avg(q) : 0) + line);
+	r.bulk = rise(3) == null ? null : Math.round(rise(3));
+	r.g = h.riseGrade(r.game);
+	return r;
 }
 
 // The 5-minute chart: one line a stream, newest on the right.
@@ -389,7 +406,10 @@ return view.extend({
 		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
 		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
 			if (S[si][8] != null) { sms = S[si][8]; break; }
+		var gr = shapeGrade(d), ok = gr && gr.g;
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
+			tile(_('Shaping grade'), ok ? E('span', { 'class': 'qx-lm-gr ' + gr.g.band }, gr.g.grade) : '\u2014',
+				ok ? _('games +%d ms on a busy line').format(gr.game) : _('needs a busy line')),
 			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
@@ -399,6 +419,13 @@ return view.extend({
 		]));
 		if (!d.running) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Starting\u2026 the first readings come within a few seconds.')));
 		kids.push(view.chart.node);
+
+		if (gr) kids.push(E('p', { 'class': 'qx-lm-sum' }, !ok
+			? _('Shaping grade: start a big download for about a minute and it shows here.')
+			: [ _('Shaping grade %s: with the line busy, game packets took %d ms longer').format(gr.g.grade, gr.game) +
+				(gr.bulk != null ? _(' and downloads %d ms').format(gr.bulk) : '') +
+				_(', from %d s of busy line.').format(gr.n * gr.int) + (gr.web ? ' ' + _('The gateway does not answer, so the browsing ping was used.') : '') + ' ',
+				gr.game >= 60 ? E('a', { 'href': L.url('admin/network/qos-ex/setup') + '#line' }, _('Try lower rates')) : '' ]));
 
 		// 24 hours in one line.
 		var day = Date.now() / 1000 - 86400, n = 0, by = {}, top = null;
