@@ -7,6 +7,10 @@ is bumped.
 
 Current: **LuCI app 1.5.5.46 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
 
+## Installer
+
+- Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried once more after the package lists are read again.
+
 ## LuCI app 1.5.5.46
 
 - Added: Ping Filter → Dashboard has a **Last match** card (**This match so far** while you play): the server, when and how long, average, lowest and highest ping, jitter, stutters, and the lag spikes Lag Monitor logged during it with their causes. The ping range needs Ping Filter 2.2.0.11; older matches show the server's ping only.
