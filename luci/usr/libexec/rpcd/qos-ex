@@ -608,7 +608,7 @@ case "$1" in
 	"pf_status":    { "peek": false },
 	"pf_servers":   { "peek": false },
 	"pf_telemetry": { "ip": "" },
-	"lagmon":       { "hourly": false },
+	"lagmon":       { "hourly": false, "day": false },
 	"pf_action":    { "verb": "", "ip": "", "ms": 0 },
 	"pf_text":      { "verb": "", "ip": "" },
 	"pf_run":       { "verb": "", "ip": "" },
@@ -1185,9 +1185,13 @@ EOL
 				# backend run. Numbers or null; "x" (lost) is -1; words are
 				# checked, anything else reads "-". The hourly lines (30 days)
 				# only when asked: the page asks now and then, not each poll.
+				# So with day, the last 24 hours: the per-minute lines in steps of
+				# 5 minutes, the highest minute of each, in the samples' columns.
 				read_params
 				json_get_var _hy hourly 2>/dev/null
 				_lm=/var/run/qos-ex-lagmon
+				json_get_var _dy day 2>/dev/null
+				_df=/dev/null; case "$_dy" in 1|true) _df="$_lm/minutes" ;; esac
 				_hf=/dev/null; case "$_hy" in 1|true) _hf="$_lm/hourly" ;; esac
 				_le=$(uci -q get qos-ex.lagmon.enabled)
 				_st=""; { read -r _st < "$_lm/status"; } 2>/dev/null
@@ -1197,17 +1201,23 @@ EOL
 					_dl=$(sed -n 's/^DL=//p' "$_sp" 2>/dev/null); _ul=$(sed -n 's/^UL=//p' "$_sp" 2>/dev/null)
 					_sa=$(date -r "$_sp" +%s 2>/dev/null || echo 0)
 				fi
-				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_hf"; } 2>/dev/null |
-				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" -v dl="$_dl" -v ul="$_ul" -v sa="$_sa" '
+				{ tail -n 300 "$_lm/samples"; echo "@@E"; cat "$_lm/events"; echo "@@H"; cat "$_hf"; echo "@@D"; cat "$_df"; } 2>/dev/null |
+				awk -v st="$_st" -v en="${_le:-0}" -v now="$(date +%s)" -v hy="$_hf" -v dy="$_df" -v dl="$_dl" -v ul="$_ul" -v sa="$_sa" '
 					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
 					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
+					function top(k, v) { if (v ~ /^[0-9]+$/ && (D[k] == "" || v + 0 > D[k])) D[k] = v + 0 }
+					function put(  i, r) { if (B == "") return; r = B; for (i = 1; i < 12; i++) r = r "," (D[i] == "" ? "null" : D[i]); d = d (d != "" ? "," : "") "[" r "]"; split("", D) }
 					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
 					function row(t,   s, i) { s = "["; for (i = 1; i <= NF; i++) s = s (i > 1 ? "," : "") ((i in t) ? w($i) : n($i)); return s "]" }
 					BEGIN { sec = "s"; S[8] = 1; E[10] = 1; E[12] = 1; X[0] = 0 }
 					$0 == "@@E" { sec = "e"; next }
 					$0 == "@@H" { sec = "h"; next }
+					$0 == "@@D" { sec = "d"; next }
 					sec == "s" { s = s (s != "" ? "," : "") row(S); next }
 					sec == "e" && NF >= 12 { e = e (e != "" ? "," : "") row(E); next }
+					sec == "d" && $1 >= now - 86400 {
+						b = $1 - $1 % 300; if (b != B) { put(); B = b }
+						top(1, $5); top(2, $4); top(3, $6); top(4, $7); top(5, $8); top(6, $9); top(9, $10); top(11, $13); next }
 					sec == "h" { h = h (h != "" ? "," : "") row(X); next }
 					END {
 						it = kv("int") + 0; ts = kv("ts") + 0
@@ -1215,7 +1225,8 @@ EOL
 						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,\"shaping\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0, (kv("noshape") != "1")
 						printf "\"dl\":%d,\"ul\":%d,\"since\":%d,", dl, ul, sa
 						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp")
-						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]"
+						put()
+						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s,\"day\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]", (dy == "/dev/null") ? "null" : "[" d "]"
 					}'
 				;;
 			pf_telemetry)

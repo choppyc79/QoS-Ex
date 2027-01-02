@@ -5,12 +5,25 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.48 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
+Current: **LuCI app 1.5.5.49 · Ping Filter 2.2.0.11 · shaper 3.3.2.17**
 
 ## Installer
 
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.49
+
+- Added: Live → Lag Monitor's chart has a **24 h** button. It shows the last 24 hours the router already keeps, one point every 5 minutes (the highest minute in each). A reboot clears it.
+- Fixed: **Prime Time** was empty. It drew the Gaming queue's wait, which is 0 ms in nearly every hour; it now draws the browsing ping of each hour, from the history already saved.
+- Added: the lag spike log, the Overview module and the Last match card name the new causes **Connection lost** and **Internet lost**, and show the browsing ping when that is what rose (shaper 3.3.2.17).
+
+## Shaper 3.3.2.17
+
+- Added: Lag Monitor logs lag outside the router. A spike also opens when the browsing ping stays `thr_ms` over its lowest of the last hour and either the gateway's ping rose with it or the line is under `full_pct` of its shaped rate (on a full line the browsing ping can wait behind your own traffic, which a game does not). Before, only a wait in the Gaming queue opened one, so lag at the ISP or past it was never logged.
+- Added: Lag Monitor logs a lost connection: both internet pings unanswered for `bad_n` readings after they had answered. **Connection lost** = the gateway did not answer either; **Internet lost** = it did.
+- Fixed: a spike in which the Gaming queue itself waited could be put down to the ISP; it now reads **QoS-Ex queue**.
+- No new pings, and nothing goes in the Gaming class. Not router-tested.
 
 ## LuCI app 1.5.5.48
 

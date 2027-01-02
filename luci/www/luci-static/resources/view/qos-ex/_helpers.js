@@ -652,7 +652,7 @@ return baseclass.extend({
 	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status', params: [ 'peek' ] })),
 	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
 	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
-	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly' ] }),
+	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly', 'day' ] }),
 	// pending: still running when the router stopped waiting (an x or a
 	// list pin waits on a Ping Filter scan): said once here, for every page;
 	// the next poll shows the result.
@@ -1179,7 +1179,17 @@ return baseclass.extend({
 	},
 	// Lag Monitor's causes in words, and the day and time of a spike.
 	lagCause: { cpu: _('Router CPU'), queue: _('QoS-Ex queue'), full: _('Line full'),
-		isp: _('ISP network'), net: _('Past the ISP') },
+		isp: _('ISP network'), net: _('Past the ISP'), down: _('Connection lost'), nonet: _('Internet lost') },
+	// How far one of Lag Monitor's spikes rose: the Gaming queue's wait, or the
+	// stream that rose more, the browsing ping (col 16 its low, shaper 3.3.2.17)
+	// or the old UDP query (cols 13-14, shaper 3.3.2.3).
+	lagRise: function(e) {
+		if (e[9] === 'down' || e[9] === 'nonet') return _('no reply');
+		var g = e[3] - (e[2] != null ? e[2] : e[3]);
+		if (e[16] != null && e[12] - e[16] > g) return e[16] + ' \u2192 ' + e[12] + ' ms';
+		if (e[13] != null && e[14] != null && e[14] - e[13] > g) return e[13] + ' \u2192 ' + e[14] + ' ms UDP';
+		return (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms';
+	},
 	lagWhen: function(ts) {
 		var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
 		return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());

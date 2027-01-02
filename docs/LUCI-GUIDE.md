@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.48**. For installing and first
+changes. It is written for LuCI app **1.5.5.49**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -728,11 +728,18 @@ not delay out on the internet.
   about 30 seconds of busy line: start a big download to get one. At 60 ms
   or more it links to Setup → Line to try lower rates. If the gateway does
   not answer ping, the browsing ping is used, which can only read worse.
-- **Last 5 minutes**: the pings and the Gaming queue, with the line a
-  spike has to cross, and below them **Router CPU** in a strip of its own,
-  0 to 100%. Point at either one to read both.
-- **Lag spikes**: when the wait in the Gaming queue stays 30 ms over its
-  lowest of the last hour. Each one shows its cause and a fix:
+- **Last 5 minutes** or **24 hours** (the buttons beside the title): the
+  pings and the Gaming queue, with the line the Gaming queue has to cross for
+  a spike, and below them **Router CPU** in a strip of its own, 0 to 100%.
+  Point at either one to read both.
+  The 24 hours have a point every 5 minutes, the highest minute in each, and
+  a break where nothing was measured. They are kept in memory: a reboot
+  clears them.
+- **Lag spikes**: when the wait in the Gaming queue, or the browsing ping,
+  stays 30 ms over its lowest of the last hour, or the internet stops
+  answering. A browsing ping that rises only because your own traffic fills
+  the line is not logged: games do not wait there. Each one shows its cause
+  and a fix:
   - **Router CPU**: the router could not keep up. The Cause column adds the
     busiest core's softirq share, for example **Router CPU (88% softirq)**
     (spikes logged before the figure was recorded show the cause alone).
@@ -743,7 +750,11 @@ not delay out on the internet.
     the busiest device down (it asks first; QoS-Ex reloads its rules).
   - **ISP network** (the gateway rose too) or **Past the ISP**: outside your home;
     nothing to change here.
-- **Prime Time**: the average Gaming-queue wait by hour of the day over 7 or 30
+  - **Connection lost** (the gateway stopped answering too) or **Internet
+    lost** (the gateway still answered): no reply from the internet. Very
+    short drops are missed: it takes about 20 seconds at a 5 s interval,
+    5 seconds at 1 s.
+- **Prime Time**: the average browsing ping by hour of the day over 7 or 30
   days, with the best and the worst hour to play. Each bar is one hour
   (lower is better); hover a bar for its average and how many days it
   comes from.
