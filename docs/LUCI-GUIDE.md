@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.57**. For installing and first
+changes. It is written for LuCI app **1.5.5.58**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -665,16 +665,17 @@ the shaper is not running, the page says so and offers the switch or
 **Restart**.
 
 - **Class cards** — one per class, or per tin under CAKE: the rate now,
-  drops and backlog. A class that is dropping packets or holding a backlog
-  is outlined in red.
-- **Throughput** — the last 5 minutes, the classes stacked with Gaming (or
-  Voice) at the bottom, and the shaped rate as a line: nothing can go past
-  it. Under it, the game class again on its own scale, so a small game
-  stream shows beside a big download.
+  the drops of the last 5 minutes and the bytes waiting. Drops in Bulk or
+  Default are normal: that is how a big download is slowed to fit. Only a
+  drop in the game's class (Gaming, or Voice under CAKE) is shown in red.
+- **Throughput** — the total, with the shaped rate as a line: nothing can go
+  past it. Under it, a graph for each class on its own scale, so a small
+  game stream shows as well as a big download. The graphs open a minute wide
+  and widen to the last 5 minutes.
 - **Queue delay** — how long packets wait in each class. This is the chart
   that shows shaping working: start a big download, and Bulk or Default
   rises while Gaming stays flat. Under HFSC / HTB the delay is estimated
-  from the backlog.
+  from the backlog. Grey marks along the top are drops or ECN marks.
 - **Per-class counters** — rate, peak, share, drops, backlog and totals,
   with the delay (CAKE) or ECN marks (HFSC / HTB).
 - **CAKE tins** or **Queue details** — the full table from the queue for
@@ -729,7 +730,9 @@ not delay out on the internet.
   runs), Browsing ping, Downloads ping, Gateway, **Router
   CPU** (the busiest core's softirq share, the newest reading, or a dash
   when there is none) and the server you are playing on (from the Ping
-  Filter, during a match). The busiest device of a spike can be on any
+  Filter, during a match). Under the browsing, downloads and gateway pings
+  are the typical one of the last 5 minutes (the median) and the figure that
+  95 in 100 stayed within. The busiest device of a spike can be on any
   LAN-side network (a guest network too).
 - **Shaping grade** — is QoS-Ex helping? While the line is busy (a direction
   over 60% of its shaped rate), it adds the wait in the Gaming queue to the

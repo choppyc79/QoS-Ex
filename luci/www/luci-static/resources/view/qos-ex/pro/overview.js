@@ -919,17 +919,17 @@ return view.extend({
 		var LT = view.lt;
 		[ [ 'down', 'dn', 'dl_kbps', dlEff ], [ 'up', 'up', 'ul_kbps', ulEff ] ].forEach(function(p) {
 			var S = LT.S[p[0]], s = S[S.length - 1], sh = (+LT.meta[p[2]] || 0) * 1000;
-			h.setText(tv[p[1]], s ? h.fmtRate(s.r) : '—');
+			h.setText(tv[p[1]], s ? h.chRate(s.r) : '—');
 			var pk = 0; S.forEach(function(x) { if (x.r > pk) pk = x.r; });
 			var pc = s && sh ? s.r / sh : 0;
 			h.setText(tv[p[1] + 's'], pfo ? _('not shaped') : !running ? _('shaper off') : p[3] === '0' ? _('not shaped')
-				: sh ? _('%s of %s Mbit/s').format(pc < 0.01 ? '<1%' : Math.round(pc * 100) + '%', h.fmtMbps(sh / 1000)) + (pk ? ' \u00b7 ' + _('peak %s').format(h.fmtRate(pk)) : '') : '');
+				: sh ? _('%s of %s Mbit/s').format(pc < 0.01 ? '<1%' : Math.round(pc * 100) + '%', h.fmtMbps(sh / 1000)) + (pk ? ' \u00b7 ' + _('peak %s').format(h.chRate(pk)) : '') : '');
 			view.gq[p[1]].set(s && sh ? s.r / sh : 0);
 		});
 		var G = LT.G, gl = G[G.length - 1];
-		h.setText(tv.gm, gl ? h.fmtRate(gl.dn + gl.up) : '—');
+		h.setText(tv.gm, gl ? h.chRate(gl.dn + gl.up) : '—');
 		h.setText(tv.gms, pfo ? _('not shaped') : !running ? _('shaper off') : !gl ? _('measuring…')
-			: '↓ ' + h.fmtRate(gl.dn) + ' · ↑ ' + h.fmtRate(gl.up) + ' · EF');
+			: '↓ ' + h.chRate(gl.dn) + ' · ↑ ' + h.chRate(gl.up) + ' · EF');
 		var gsig = G.length + ':' + (gl ? gl.t : 0);
 		if (tv.gmm.__sig !== gsig) { tv.gmm.__sig = gsig; dom.content(tv.gmm, rateSpark(G)); }
 

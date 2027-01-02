@@ -9,15 +9,15 @@
 'require view.qos-ex._helpers as h';
 
 // Stats (Network > QoS-Ex > Live > Stats): the queues live, on two tabs,
-// Download (ingress, IFB) and Upload (egress, WAN). Each has throughput
-// stacked by class, the game class on its own scale, a queue delay chart, the per-class (CAKE: per-tin)
+// Download (ingress, IFB) and Upload (egress, WAN). Each has the total against
+// the shaped rate, a graph a class to its own peak, a queue delay chart, the per-class (CAKE: per-tin)
 // counters and tc's own queue details, sampled at the refresh picked in the
 // tab bar. A stopped shaper gets a card that says so instead.
 
-// Rolling window in wall-clock time: five minutes whatever the refresh rate,
+// Rolling window in wall-clock time: up to five minutes whatever the refresh rate,
 // long enough to see a download start and the game class hold through it.
 var WIN = 300;
-// Stack (bottom up), strip and table order, front first: the game class is never
+// Graph, card and table order, front first: the game class is never
 // hidden behind Bulk.
 var RANK = [ 'Gaming', 'Voice', 'Video', 'Default', 'Best Effort', 'Low', 'Bulk' ];
 function rank(n) {
@@ -130,6 +130,9 @@ function ago(t, now) {
 	return s < 1 ? _('now') : s < 60 ? s + 's ' + _('ago') : Math.floor(s / 60) + 'm ' + (s % 60) + 's ' + _('ago');
 }
 function rateOf(s, nm) { return s.r[nm] || 0; }
+// The class that carries the game: Gaming, or CAKE's Voice tin. Its drops are
+// the ones that matter: the other classes drop to slow a download down.
+function gameOf(ord) { return ord.indexOf('Gaming') >= 0 ? 'Gaming' : ord.indexOf('Voice') >= 0 ? 'Voice' : ''; }
 function delayOf(s, nm) { return s.dl && s.dl[nm] != null ? s.dl[nm] : null; }
 
 // Queue delay per class from the tc snapshot. CAKE reports it per tin;
@@ -254,33 +257,34 @@ return view.extend({
 			return s ? a : null;
 		}
 		// ---- one direction: the charts, the counters table -------------
-		// Per-class cards: the headline strip over the charts. Rate now, drops
-		// (total, and the window's rise) and backlog per class, keyed by the
-		// class colour; idle classes dim, a class dropping or holding a
-		// backlog gets the red edge. Hovering one focuses the charts, as the
+		// Per-class cards: the headline strip over the charts. Rate now, the
+		// window's drops and the backlog per class, keyed by the class colour;
+		// idle classes dim, a game class that dropped gets the red edge. Hovering one focuses the charts, as the
 		// chips do (same data-cls contract).
 		function clsCards(d) {
-			var S = view.samp[d], s = S[S.length - 1], foc = view.focus[d];
+			var S = view.samp[d], s = S[S.length - 1], foc = view.focus[d], game = gameOf(view.order[d]);
 			return view.rowsNow[d].map(function(row) {
 				var nm = row.name, r = s ? rateOf(s, nm) : 0, pk = 0;
 				S.forEach(function(x) { if (rateOf(x, nm) > pk) pk = rateOf(x, nm); });
-				var w = (S.length && S[0].dr[nm] != null) ? Math.max(0, row.drops - S[0].dr[nm]) : 0;
-				var hot = w > 0 || row.backlog > 0;
+				var w = dropsIn(S, row), hot = nm === game && w > 0;
 				var cls = 'qx-cc' + (hot ? ' hot' : pk <= 0 ? ' idle' : '') + (foc && foc !== nm ? ' dim' : '');
 				return E('div', { 'class': cls, 'data-cls': nm, 'style': '--qx-cc:' + h.classColor(nm) }, [
 					E('div', { 'class': 'qx-label' }, [ nm ]),
-					E('div', { 'class': 'qx-cc-rate' }, h.fmtRate(r)),
+					E('div', { 'class': 'qx-cc-rate' }, h.chRate(r)),
 					E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ (function() {
 						var i = E('i'); i.style.width = (pk > 0 ? Math.min(100, r * 100 / pk) : 0).toFixed(0) + '%';
 						i.style.background = h.classColor(nm); return i; })() ]),
-					E('div', { 'class': 'qx-cc-sub' }, [ String(row.drops) + ' ' + _('drops') +
-						(w > 0 ? ' +' + w : '') + ' · ' + h.fmtBytes(row.backlog) ]) ]);
+					E('div', { 'class': 'qx-cc-sub', 'title': _('Drops in the last %d min, %d since the shaper started. Bytes waiting now.').format(WIN / 60, row.drops) },
+						_('%d drops').format(w) + ' · ' + h.fmtBytes(row.backlog)) ]);
 			});
 		}
 
+		// A class's drops in the window.
+		function dropsIn(S, row) { return S.length && S[0].dr[row.name] != null ? Math.max(0, row.drops - S[0].dr[row.name]) : 0; }
+
 		function tableRows(d) {
 			var S = view.samp[d], s = S[S.length - 1];
-			var shaped = shapedOf(d), foc = view.focus[d], est = view.est[d];
+			var shaped = shapedOf(d), foc = view.focus[d], est = view.est[d], game = gameOf(view.order[d]);
 			var sum = { r: 0, peak: 0, drops: 0, win: 0, bytes: 0, pkts: 0, bl: 0, ecn: null };
 			S.forEach(function(x) {
 				var a = 0;
@@ -314,15 +318,14 @@ return view.extend({
 						E('i', { 'style': 'width:' + pct.toFixed(2) + '%;background:' + h.classColor(nm) + (pct > 0 ? '' : ';min-width:0') }))
 				]);
 			}
-			function drops(n, w) {
-				return E('td', { 'class': 'r' + (w > 0 ? ' qos-ex-warn-text' : '') }, [ String(n),
+			function drops(n, w, red) {
+				return E('td', { 'class': 'r' + (red && w > 0 ? ' qos-ex-warn-text' : '') }, [ String(n),
 					w > 0 ? E('span', { 'class': 'qos-ex-delta', 'title': _('in the last %d min').format(WIN / 60) }, '+' + w) : '' ]);
 			}
 			var rows = view.rowsNow[d].map(function(row) {
 				var nm = row.name, r = s ? rateOf(s, nm) : 0, pk = 0;
 				S.forEach(function(x) { if (rateOf(x, nm) > pk) pk = rateOf(x, nm); });
-				var w = (S.length && S[0].dr[nm] != null) ? Math.max(0, row.drops - S[0].dr[nm]) : 0;
-				var dl = s ? delayOf(s, nm) : null;
+				var w = dropsIn(S, row), dl = s ? delayOf(s, nm) : null;
 				if (row.ecn != null) sum.ecn = (sum.ecn || 0) + row.ecn;
 				sum.r += r; sum.drops += row.drops; sum.win += w; sum.bytes += row.bytes;
 				sum.pkts += row.pkts; sum.bl += row.backlog;
@@ -339,7 +342,7 @@ return view.extend({
 					isCake()
 						? E('td', { 'class': 'r' + (dl != null && view.target[d] && dl > view.target[d] * 2 ? ' qos-ex-warn-text' : '') }, fmtMs(dl))
 						: E('td', { 'class': 'r', 'title': row.leaf }, row.ecn != null ? String(row.ecn) : '\u2014'),
-					drops(row.drops, w),
+					drops(row.drops, w, nm === game),
 					// Always print a figure. An idle queue really is 0 bytes, and
 					// an em-dash there was read as "this column is broken".
 					E('td', { 'class': 'r' + (row.backlog > 0 ? ' qos-ex-warn-text' : '') }, [ h.fmtBytes(row.backlog),
@@ -369,30 +372,35 @@ return view.extend({
 			var P = view.pane[d], S = view.samp[d], ord = view.order[d], foc = view.focus[d];
 			var now = S.length ? S[S.length - 1].t : 0, shaped = shapedOf(d), tg = view.target[d] || 5;
 			var tot = S.map(function(s) { var a = 0; ord.forEach(function(nm) { a += rateOf(s, nm); }); return a; });
-			var any = S.some(function(s) { return !!s.dl; }), game = ord[0];
+			var any = S.some(function(s) { return !!s.dl; }), game = gameOf(ord), peak = Math.max.apply(null, [ 0 ].concat(tot));
+			function gdrop(s, i) { return i > 0 && game && s.dr[game] > S[i - 1].dr[game]; }
 			function keys(val) { return ord.map(function(nm) { return { n: nm, col: h.classColor(nm), val: function(s) { return val(s, nm); } }; }); }
-			// The game class is a thin line under a big download: a plot of its own shows it.
-			P.chart.set({ S: S, x: function(s) { return s.t / 1000; }, win: WIN, focus: foc,
+			// A game is a thin line under a big download: each class has a graph of its own.
+			P.chart.set({ S: S, x: function(s) { return s.t / 1000; }, win: h.chWin(S.length ? (now - S[0].t) / 1000 : 0, WIN), focus: foc,
 				onfocus: function(nm) { view.focus[d] = nm; paintDir(d); },
 				tip: function(s, i) {
 					return h.chTip(ago(s.t, now), ord.slice().reverse().map(function(nm) {
 						return [ h.classColor(nm), nm, h.fmtRate(rateOf(s, nm)), (tot[i] > 0 ? Math.round(rateOf(s, nm) * 100 / tot[i]) : 0) + '%' ].concat(any ? [ fmtMs(delayOf(s, nm)) ] : []);
 					}).concat([ [ '', _('Total'), h.fmtRate(tot[i]), '' ].concat(any ? [ '' ] : []) ])).concat(
-						s.ev > 0 ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('%d drops / ECN marks').format(s.ev)) ] : []);
+						s.ev > 0 ? [ E('div', gdrop(s, i) ? { 'style': 'color:var(--qx-bad)' } : { 'class': 'qos-ex-muted' }, _('%d drops / ECN marks').format(s.ev)) ] : []);
 				},
 				plots: [
-					{ title: _('Throughput'), sub: '\u00b7 ' + ifName(d) + ' \u00b7 ' + _('shaped at ') + h.fmtRate(shaped),
-						note: view.msg || _('peak ') + h.fmtRate(Math.max.apply(null, [ 0 ].concat(tot))), h: 250, stack: 1, min: 1e5, keys: keys(rateOf),
-						fmt: h.chAxis, vf: h.chRate, ref: [ shaped, _('Shaped') + ' ' + h.chRate(shaped) ] },
-					{ title: game, sub: game ? '\u00b7 ' + _('on its own scale') : '', h: 62, strip: 1, min: 9e4, keys: keys(rateOf).slice(0, 1), fill: game, fmt: h.chAxis, vf: h.chRate },
+					{ title: _('Throughput'), sub: '\u00b7 ' + ifName(d) + ' \u00b7 ' + _('shaped at ') + h.chRate(shaped),
+						note: view.msg || _('peak ') + h.chRate(peak), h: 170, stack: 1, min: 1e5, keys: [ { n: _('Total'), col: 'var(--qx-acc)', val: function(s, i) { return tot[i]; } } ],
+						fmt: h.chAxis, vf: h.chRate, ref: [ shaped, _('Shaped') + ' ' + h.chRate(shaped) ] }
+				].concat(keys(rateOf).map(function(k) {
+					var pk = S.reduce(function(a, s) { return Math.max(a, rateOf(s, k.n)); }, 0), dr = k.n === game ? S.length && view.rowsNow[d].reduce(function(a, row) { return row.name === game ? dropsIn(S, row) : a; }, 0) : 0;
+					return { title: k.n, sub: '\u00b7 ' + _('own scale') + (dr ? ' \u00b7 ' + _('%d dropped').format(dr) : ''), note: _('peak ') + h.chRate(pk), h: 50, strip: 1, min: 1e4, dim: foc && foc !== k.n,
+						keys: [ k ], fill: k.n, fmt: h.chAxis, vf: h.chRate, marks: k.n === game ? gdrop : null };
+				}), [
 					{ title: _('Queue delay'), sub: '\u00b7 ' + (isCake() ? _('per tin') : _('per class, estimated from backlog')) + ' \u00b7 ' + _('target') + ' ' + fmtMs(tg),
-						note: S.length && !any ? _('no queue data from tc') : '', mark: _('drop / ECN mark'), h: 150, cap: 1, min: tg * 2, band: tg, axis: 1,
-						keys: keys(delayOf), fill: ord[ord.length - 1], fmt: function(v) { return (+v.toFixed(2)) + ' ms'; }, vf: fmtMs, marks: function(s) { return s.ev > 0; } } ] });
+						note: S.length && !any ? _('no queue data from tc') : '', mark: _('drop / ECN mark'), calm: 1, h: 150, cap: 1, min: tg * 2, band: tg, axis: 1,
+						keys: keys(delayOf), fill: ord[ord.length - 1], fmt: function(v) { return (+v.toFixed(2)) + ' ms'; }, vf: fmtMs, marks: function(s) { return s.ev > 0; } } ]) });
 			h.morphKids(P.cards, clsCards(d));
 			(function() {
 				var last = S.length ? S[S.length - 1] : null, cur = tot.length ? tot[tot.length - 1] : 0;
-				var pk = Math.max.apply(null, [ 0 ].concat(tot)), dr = 0;
-				view.rowsNow[d].forEach(function(row) { dr += row.drops; });
+				var dr = 0, gdr = 0;
+				view.rowsNow[d].forEach(function(row) { var w = dropsIn(S, row); dr += w; if (row.name === game) gdr = w; });
 				var gname = ord.indexOf('Gaming') >= 0 ? 'Gaming' : (ord.length ? ord[0] : ''), gd = (last && gname) ? delayOf(last, gname) : null;
 				var pct = shaped > 0 ? Math.min(100, cur * 100 / shaped) : 0;
 				function big(label, val, sub, col) {
@@ -401,10 +409,10 @@ return view.extend({
 						sub ? E('div', { 'class': 'qx-sub' }, [ sub ]) : '' ]);
 				}
 				h.morphKids(P.hero, [
-					big(_('In use'), h.fmtRate(cur), shaped > 0 ? pct.toFixed(0) + '% ' + _('of') + ' ' + h.fmtRate(shaped) : ''),
-					big(_('Peak'), h.fmtRate(pk), _('last %d min').format(WIN / 60)),
+					big(_('In use'), h.chRate(cur), shaped > 0 ? pct.toFixed(0) + '% ' + _('of') + ' ' + h.chRate(shaped) : ''),
+					big(_('Peak'), h.chRate(peak), _('last %d min').format(WIN / 60)),
 					big(gname ? gname + ' ' + _('delay') : _('Delay'), gd != null ? fmtMs(gd) : '\u2014', '', gname ? h.classColor(gname) : ''),
-					big(_('Drops'), String(dr), '', dr > 0 ? 'var(--qx-bad)' : '') ]);
+					big(_('Drops'), String(dr), _('last %d min').format(WIN / 60) + (gdr ? ' \u00b7 ' + _('%d from the game class').format(gdr) : ''), gdr ? 'var(--qx-bad)' : dr ? 'inherit' : '') ]);
 			})();
 			var tr = tableRows(d);
 			h.morphKids(P.tbody, tr.body);
@@ -430,7 +438,7 @@ return view.extend({
 		var cntLabel = qdiscv === 'cake' ? _('Per-tin counters') : _('Per-class counters');
 		function mkPane(d, label, tcName) {
 			var P = {
-				chart: h.chChart(3),
+				chart: h.chChart(12),
 				hero: E('div', { 'class': 'pro-stats-hero' }),
 				cards: E('div', { 'class': 'qx-cls-cards' }),
 				tbody: E('tbody', {}), tfoot: E('tfoot', {}),

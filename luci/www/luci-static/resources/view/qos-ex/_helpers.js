@@ -310,6 +310,9 @@ function chAxis(b) {
 	return (+(b / u[0]).toFixed(2)) + u[1];
 }
 function chMs(v) { return v == null ? '\u2014' : (v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)) + ' ms'; }
+// Seconds across for a live chart: whole minutes, from one up to max, so it
+// fills from the start instead of from the right edge.
+function chWin(s, max) { return Math.min(max, Math.max(1, Math.ceil(s / 60)) * 60); }
 function chText(n, t) { if (n.textContent !== t) n.textContent = t; }
 // Tooltip: a heading, then [ colour, label, value, ... ] rows.
 function chTip(head, rows) {
@@ -323,12 +326,13 @@ function chTip(head, rows) {
 // one pointer. Each ends in a live edge: every line runs into its name and
 // its value now (on a narrow box a key under the plot, tap to pick one out).
 // A small figure gets a plot of its own instead of a second scale.
-// chChart(n) makes n plots; set(o) draws: { S: samples, x(s): seconds, win: seconds
+// chChart(n) makes up to n plots; set(o) draws: { S: samples, x(s): seconds, win: seconds
 // across, gap: a longer wait breaks the lines, focus, onfocus(name), tip(s, i) -> nodes,
 // plots: [{ title, sub, note, h, keys: [{ n, col, val(s, i) -> number or null }],
 //   stack, fill: key to fill under (stack: all), min, max, strip: top figure only,
 //   fmt(v) axis, vf(v) live edge, ref: [v, label], over: red past ref,
-//   band: on target up to v, marks(s, i), mark: what a mark means, cap: a lone
+//   band: on target up to v, marks(s, i), mark: what a mark means, calm: marks
+//   are not red, dim: another line is picked out, cap: a lone
 //   spike runs off the top (said beside the title), axis: show the time }] }
 function chChart(n) {
 	var ch = { o: null, hx: null, foc: null, hov: false, geo: null, now: 0, at: 0, dt: 0 }, P = [], i;
@@ -391,6 +395,7 @@ function chChart(n) {
 		var mx = c.min || 0, ks = c.keys, i, v, y;
 		var off = '', tops = [];
 		s.textContent = '';
+		s.style.opacity = c.dim ? 0.35 : '';
 		s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 		s.style.height = H + 'px';
 		s.setAttribute('aria-label', c.title || '');
@@ -404,7 +409,7 @@ function chChart(n) {
 			if (mx > q * 3) { off = ' \u00b7 ' + _('peak %s, off the scale').format((c.vf || c.fmt)(mx)); mx = q; }
 		}
 		chText(p.b, c.title || ''); chText(p.sub, (c.sub || '') + off); chText(p.note, c.note || c.mark || '');
-		p.note.className = 'qos-ex-muted' + (!c.note && c.mark ? ' qx-ch-mk' : '');
+		p.note.className = 'qos-ex-muted' + (!c.note && c.mark ? ' qx-ch-mk' + (c.calm ? ' calm' : '') : '');
 		p.dots = [];
 		// The reference stays in view until the readings would be squashed flat.
 		var ref = c.ref && c.ref[0] > 0 && c.ref[0] <= mx * (c.stack ? 3 : 5) ? c.ref : null;
@@ -479,7 +484,7 @@ function chChart(n) {
 		// Marks: a dot for one, a bar where they follow one another.
 		if (c.marks) {
 			var mr = null, end = function() {
-				if (mr) pfSvg('line', { 'class': 'qx-ch-mark', 'x1': mr.a.toFixed(1), 'x2': (mr.b + 0.01).toFixed(2), 'y1': T + 4, 'y2': T + 4 }, mv);
+				if (mr) pfSvg('line', { 'class': 'qx-ch-mark' + (c.calm ? ' calm' : ''), 'x1': mr.a.toFixed(1), 'x2': (mr.b + 0.01).toFixed(2), 'y1': T + 4, 'y2': T + 4 }, mv);
 			};
 			S.forEach(function(x, i) {
 				if (!c.marks(x, i)) return;
@@ -558,6 +563,7 @@ function chChart(n) {
 		if (ch.dt > 0 && ch.dt <= 15 && t - ch.at < ch.dt * 1000)
 			slide = { dx: ch.dt / o.win * (R - L), css: 'animation-duration:' + ch.dt.toFixed(2) + 's;animation-timing-function:steps(' + Math.ceil(ch.dt * 12) + ');animation-delay:-' + ((t - ch.at) / 1000).toFixed(2) + 's' };
 		ch.geo = { W: W, L: L, R: R, wide: wide, xs: o.S.map(function(s) { return R - (now - o.x(s)) / o.win * (R - L); }) };
+		P.forEach(function(p, i) { ch.node.children[i].style.display = o.plots[i] ? '' : 'none'; if (!o.plots[i]) p.dots = []; });
 		o.plots.forEach(function(c, i) { plot(P[i], c, ch.geo, slide); });
 		hover();
 	}
@@ -2779,7 +2785,7 @@ return baseclass.extend({
 		if (view._pfFlip >= 2) window.location.reload();
 	},
 
-	chChart: chChart, chTip: chTip, chRate: chRate, chAxis: chAxis, chMs: chMs, chPath: chPath, chScale: pfScale, chFade: chFade, svg: pfSvg,
+	chChart: chChart, chTip: chTip, chRate: chRate, chAxis: chAxis, chMs: chMs, chWin: chWin, chPath: chPath, chScale: pfScale, chFade: chFade, svg: pfSvg,
 	// Ping Filter live chart: pfChart() makes it, pfChartPaint draws
 	// tele.samples into it at its box width (after it is in the document).
 	pfChart: pfMakeChart,

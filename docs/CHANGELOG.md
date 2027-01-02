@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.57 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
+Current: **LuCI app 1.5.5.58 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 
 ## Installer
 
@@ -14,6 +14,14 @@ Current: **LuCI app 1.5.5.57 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.58
+
+- Changed: **Throughput** on Live → Stats shows the total against the shaped rate, then a graph for each class on its own scale. The classes used to be stacked on one scale, where a big download hid the rest.
+- Changed: the charts on Live → Stats, and the 5-minute ones on Live → Lag Monitor, open a minute wide and widen to five as readings come in.
+- Added: the browsing, downloads and gateway tiles on Live → Lag Monitor show the typical ping of the last 5 minutes and the figure 95% of pings stayed within.
+- Changed: the big figures use the page's own font with fixed-width digits, and rates on Live → Stats and the Overview have fewer decimals. The counters table keeps them.
+- Changed: drops on Live → Stats count the last 5 minutes, and only dropped game packets are red. Drops in other classes are how a download is slowed. The counters table still has the total since start.
 
 ## LuCI app 1.5.5.57
 

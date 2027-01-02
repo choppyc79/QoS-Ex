@@ -44,11 +44,18 @@ function last(S, k) {
 	return null;
 }
 
+// A ping's middle and 95th percentile over the last 5 minutes, lost ones left out.
+function usual(S, k) {
+	var v = S.map(function(s) { return s[k]; }).filter(function(x) { return x != null && x >= 0; }).sort(function(a, b) { return a - b; }), n = v.length;
+	return n < 6 ? [] : [ E('span', { 'title': _('Last 5 minutes: half the pings were at or under the first figure, 95 in 100 at or under the second') },
+		[ _('typical %d ms').format(v[Math.ceil(n * 0.5) - 1]) + ' \u00b7 ', E('span', { 'style': 'white-space:nowrap' }, _('95%% within %d ms').format(v[Math.ceil(n * 0.95) - 1])) ]), E('br') ];
+}
+
 function tile(label, value, sub) {
 	return E('div', { 'class': 'qos-ex-tile' }, [
 		E('div', { 'class': 'qos-ex-tile-l' }, label),
 		E('div', { 'class': 'qos-ex-tile-v' }, [ value ]),
-		E('div', { 'class': 'qos-ex-tile-sub' }, [ sub || '' ])
+		E('div', { 'class': 'qos-ex-tile-sub' }, [].concat(sub || ''))
 	]);
 }
 
@@ -96,11 +103,11 @@ function dayRows(R) {
 function paintChart(ch, S, base, thr, win, ev, int) {
 	var day = win === DAY, step = day ? 300 : 0, now = S.length ? S[S.length - 1][0] : 0;
 	S = S.filter(function(s) { return now - s[0] <= win; });
+	if (!day && S.length) win = h.chWin(now - S[0][0], win);
 	ev = ev.filter(function(e) { return e[1] >= now - win; });
 	function val(k) { return function(s) { return s[k] != null && s[k] >= 0 ? s[k] : null; }; }
 	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
 	var games = S.some(playing), dn = packets(DN_COL), up = packets(UP_COL);
-	ch.node.children[1].style.display = games ? '' : 'none';
 	ch.set({ S: S, x: function(s) { return s[0]; }, win: win, gap: day ? 0 : Math.max(15, 3 * int),
 		tip: function(s) {
 			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
@@ -111,11 +118,11 @@ function paintChart(ch, S, base, thr, win, ev, int) {
 		},
 		plots: [
 			{ title: _('Ping'), mark: _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
-				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null },
-			{ title: _('Game packets'), mark: _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
-				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: dn }, { n: _('Up'), col: h.classColor('Video'), val: up } ] },
+				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null }
+			].concat(!games ? [] : [ { title: _('Game packets'), mark: _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
+				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: dn }, { n: _('Up'), col: h.classColor('Video'), val: up } ] } ], [
 			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
-				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ] });
+				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ]) });
 }
 
 // Prime Time: the average browsing ping for each hour of the day over the last
@@ -393,9 +400,9 @@ return view.extend({
 			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
 			tile(_('Game packets'), now && playing(now) ? '\u2193' + (now[DN_COL] || 0) + ' \u2191' + (now[UP_COL] || 0) : '\u2014',
 				(now && now[DROP_COL] == null ? _('not counted with this queue') : now && playing(now) ? (h.qdiscCfg() === 'cake' ? _('a second, calls too') : _('a second')) : _('no game running')) + (drops(near) ? ' \u00b7 ' + _('dropped %d').format(drops(near)) : '')),
-			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
-			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
-			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
+			tile(_('Browsing ping'), ms(last(S, 9)), usual(near, 9).concat(_('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0))),
+			tile(_('Downloads ping'), ms(last(S, 3)), usual(near, 3).concat(_('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0))),
+			tile(_('Gateway'), ms(last(S, 1)), usual(near, 1).concat(d.gw && d.gw !== '-' ? d.gw : _('not found'))),
 			tile(_('Router CPU'), last(S, CPU_COL) != null ? last(S, CPU_COL) + '%' : '\u2014', _('busiest core, softirq')),
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
 		]));
