@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.60**. For installing and first
+changes. It is written for LuCI app **1.5.5.61**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -327,7 +327,7 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 
 | Card | Size | Shows |
 |---|---|---|
-| **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
+| **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its packet jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
 | **Shaper** | mid | The shaper and Ping Filter switches (below), the queue type and rule set, how long the shaper has run, and the rates it shapes at. |
 | **Bufferbloat** | small | How much your ping or web requests slow down when the line is busy (the worse of the two, as Auto Setup), as a word grade with the idle ping. |
 | **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
@@ -442,11 +442,20 @@ Under them, three tiles:
 
 **Last match** (**This match so far** while you play) sums up your last
 stretch of play on one server: where it was, when and for how long, the
-average, lowest and highest ping, jitter and stutters, and the lag spikes
+average, lowest and highest ping, packet jitter and packet gaps, and the lag spikes
 [Lag Monitor](#lag-monitor) logged during it, with their causes (the newest
 five are listed). It appears once a server has been played on long enough to
 be graded. Spikes need Lag Monitor on; the card says so when it is off. A
 match that moves to another server starts a new card.
+
+**Packet jitter** and **packet gaps** are timed on the game's own packets as
+they reach the router, not on the ping:
+
+- **packet jitter** is how unevenly the packets arrive. The server sending
+  them unevenly counts too, so it can be higher than the ping's range;
+- **packet gaps** counts the times no packet came for over 120 ms. It can be
+  lag, or the server going quiet, as in a lobby. Lag Monitor can show no
+  spikes in the same match.
 
 **Mode cards.** Click one to switch mode. Each mode keeps its own number. The
 Ping Filter card says what is running; the card in use shows only its
@@ -482,7 +491,7 @@ mode](PINGFILTER.md#pick-a-mode).
 **Now playing** — the server you are on, with:
 
 - the company name, when it is on a game company's own network;
-- its grade, ping, jitter and packet rate;
+- its grade, ping, packet jitter and packet rate;
 - a graph of the pings taken while you play;
 - its row from the Servers page, with **Allow**, **Block** and **×**.
 
@@ -500,12 +509,12 @@ its lowest, shown under the graph, and that is what decides allow or block.
 time and when you last played on it. Click one for the detail:
 
 - how its score is made up, its verdict, and where its ping came from;
-- its distance from home, jitter, stutter, packet rate and time played;
+- its distance from home, packet jitter, packet gaps, packet rate and time played;
 - its last five matches.
 
-**×** takes a server off this card and drops the jitter and stutter it was
+**×** takes a server off this card and drops the packet jitter and gaps it was
 graded on. Its ping, verdict and past matches stay: play on it again and it
-is graded on fresh jitter and stutter, with its old matches back in its
+is graded on fresh packet jitter and gaps, with its old matches back in its
 detail.
 
 | Grade | Score |
@@ -554,7 +563,7 @@ under the map, and listed on Servers only.
 The radius ring is in the accent colour in distance mode. In ping mode it
 is dashed grey, for reference only. Click a pin for the server's grade,
 details and actions. The popup shows each server as a card: its address,
-state and ping, then chips for its grade, jitter, live packets per second,
+state and ping, then chips for its grade, packet jitter, live packets per second,
 packets stopped, distance and sessions, and **Always allow** / **Always
 block** buttons (press the lit one again to unpin: that forgets the
 server, so it is judged again from scratch). It shows two servers at a time;

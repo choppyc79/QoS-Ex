@@ -601,12 +601,12 @@ function pfPaintChart(ch, tele, basePing, limit) {
 			var d = now - s.ts;
 			return chTip(d < 1 ? _('now') : pfSpan(d) + ' ' + _('ago'), [
 				[ limit > 0 && lat(s) > limit ? 'var(--qx-bad)' : C_LAT, _('Ping'), lat(s) + ' ms' ],
-				[ C_JIT, _('Jitter'), (s.jitter || 0) + ' ms' ], [ C_PPS, _('Packets a second'), String(s.pps || 0) ] ]);
+				[ C_JIT, _('Packet jitter'), (s.jitter || 0) + ' ms' ], [ C_PPS, _('Packets a second'), String(s.pps || 0) ] ]);
 		},
 		plots: [
 			{ title: _('Ping'), note: _('lowest %d ms \u00b7 highest %d ms').format(Math.min.apply(null, all), Math.max.apply(null, all)), h: 140, min: 19,
 				keys: [ { n: _('Ping'), col: C_LAT, val: lat } ], fill: _('Ping'), fmt: chMs, over: 1, ref: limit > 0 ? [ limit, _('limit') + ' ' + limit + ' ms' ] : null },
-			{ title: _('Jitter'), h: 56, strip: 1, min: 7, keys: [ { n: _('Jitter'), col: C_JIT, val: function(s) { return s.jitter || 0; } } ], fill: _('Jitter'), fmt: chMs },
+			{ title: _('Packet jitter'), h: 56, strip: 1, min: 7, keys: [ { n: _('Packet jitter'), col: C_JIT, val: function(s) { return s.jitter || 0; } } ], fill: _('Packet jitter'), fmt: chMs },
 			{ title: _('Packets a second'), h: 70, strip: 1, min: 38, axis: 1, keys: [ { n: _('Packets'), col: C_PPS, val: function(s) { return s.pps || 0; } } ],
 				fill: _('Packets'), fmt: function(v) { return String(Math.round(v)); } } ] });
 }
@@ -1207,6 +1207,9 @@ return baseclass.extend({
 		return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 	},
 
+	// What the two packet figures are (tooltips): neither comes from a ping.
+	jitTip: _('How unevenly the game\'s packets arrive, the server\'s own timing included. Not taken from the ping, so it can be higher than the ping range.'),
+	gapTip: _('Times no game packet came for over 120 ms. It can be lag, or the server going quiet, as in a lobby.'),
 	// Connection score, display only: 100 - ping - jitter - stutter.
 	//   ping    min(60, max(0, ping - 10) * 0.6)
 	//   jitter  min(20, max(0, jitter - 5))
@@ -2433,7 +2436,7 @@ return baseclass.extend({
 		function r1(v) { return String(Math.round(v * 10) / 10); }
 		function add(k, v) { if (v) kv.push([ k, v ]); }
 		if (p && graded) add(_('Grade'), this.grade(sc) + ' \u00b7 ' + _('score') + ' ' + sc + ' = 100 \u2212 ' + _('ping') + ' ' + r1(p.ping) +
-			' \u2212 ' + _('jitter') + ' ' + r1(p.jitter) + ' \u2212 ' + _('stutter') + ' ' + r1(p.stutter));
+			' \u2212 ' + _('packet jitter') + ' ' + r1(p.jitter) + ' \u2212 ' + _('packet gaps') + ' ' + r1(p.stutter));
 		add(_('Game'), s.gname);
 		x = [ s.state === 'would' ? PF_STATE_TXT.would : s.state ];
 		if (s.connected === true || s.connected === 'true') x.push(s.ip === o.liveIp ? _('playing now') : _('connected now'));
@@ -2459,12 +2462,12 @@ return baseclass.extend({
 		if (s.hist_jitter > 0) x.push(_('graded') + ' ' + s.hist_jitter + ' ms');
 		if (s.hist_jitter_max > 0) x.push(_('worst') + ' ' + s.hist_jitter_max + ' ms');
 		if (s.jitter_live > 0) x.push(_('live') + ' ' + s.jitter_live + ' ms');
-		add(_('Jitter'), x.join(' \u00b7 '));
+		add(_('Packet jitter'), x.join(' \u00b7 '));
 		x = [];
 		if (graded) x.push((s.hist_gaps | 0) + ' ' + _('gaps in graded play') + (p && p.gpm ? ' (' + r1(p.gpm) + _('/min') + ')' : ''));
 		if (s.connected && (s.gaps | 0) > 0) x.push(_('live') + ' ' + (s.gaps | 0) + ' ' + _('gaps'));
 		if (s.connected && (s.gap_max | 0) > 0) x.push(_('longest') + ' ' + (s.gap_max | 0) + ' ms');
-		add(_('Stutter'), x.join(' \u00b7 '));
+		add(_('Packet gaps'), x.join(' \u00b7 '));
 		x = [];
 		if (s.connected && (s.pps | 0) > 0) x.push(_('live') + ' ' + (s.pps | 0) + ' pps');
 		if ((s.hist_pps | 0) > 0) x.push(_('graded average') + ' ' + (s.hist_pps | 0) + ' pps');

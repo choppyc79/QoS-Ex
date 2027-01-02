@@ -519,7 +519,7 @@ return view.extend({
 					row(_('Show status'), 'neutral', 'status',
 						_('Daemon state, set counts, prerequisites, cadence.')),
 					row(_('Live capture (10s)'), 'action', 'livecap',
-						_('Watch the game for 10 s: rate, jitter, gaps and a ping.')),
+						_('Watch the game for 10 s: rate, packet jitter, packet gaps and a ping.')),
 					row(_('Verify rules'), 'neutral', 'verify',
 						_('Check the Ping Filter table, sets and chains are loaded.')),
 					row(_('Rule errors'), 'neutral', 'nfterr',
