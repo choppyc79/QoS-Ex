@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.55**. For installing and first
+changes. It is written for LuCI app **1.5.5.56**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -334,7 +334,7 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 | **Radar** | large | A compact map of the game servers around your home, with the radius ring, a line to the server in play with its ping, and a sweep. The full map is on **Ping Filter → Map**. |
 | **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server and a chart of the last 5 minutes of game traffic. Opens **Flows**. |
 | **Best servers** | large | The lowest-ping servers the Ping Filter has seen. |
-| **Gaming queue** (titled **Traffic by class**) | mid | Download and upload, each filling toward its shaped rate in the class colours, and each class's rates and wait, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
+| **Gaming queue** (titled **Traffic by class**) | mid | Each way's total against its shaped rate, then a graph a class, download and upload, over the last 5 minutes. Each graph has its own scale, up to its peak, so a quiet class shows beside a busy one; the rate now, the share of the traffic, the peak and the wait are next to it. Under them, the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
 | **Lag Monitor** | small | The game queue now, its average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause. |
 | **Top devices** | small | Each busy device's download, upload and share, and how many are active. |
 | **Last speed test** | small | Download and upload with the share shaped, idle ping, bufferbloat and when it ran. |

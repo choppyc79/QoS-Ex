@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.55 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
+Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 
 ## Installer
 
@@ -14,6 +14,11 @@ Current: **LuCI app 1.5.5.55 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.56
+
+- Changed: **Traffic by class** on the Overview has a graph for each class, download and upload, over the last 5 minutes. Each is drawn to its own peak, so a quiet class shows as clearly as a busy one. Beside it are the rate now, its share of the traffic and the peak. Each way's total against the shaped rate is at the top.
+- Fixed: a small share on that card read 0%; it now reads <1%.
 
 ## LuCI app 1.5.5.55
 

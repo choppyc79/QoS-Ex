@@ -1086,7 +1086,7 @@ details.qos-ex-raw > summary {
 .qx-ch-tip > div { display: flex; gap: 14px; }
 .qx-ch-tip > div > span { flex: 1; }
 .qx-ch-tip b { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
-:is(.qx-ch-tip, .qx-ch-key, .qx-cls-t) .sw, .qos-ex-chip .sw, .qos-ex-ctbl .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+:is(.qx-ch-tip, .qx-ch-key, .qx-ln) .sw, .qos-ex-chip .sw, .qos-ex-ctbl .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .qos-ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
 /* Flows: the class strip, and the tab's own figures at its right. */
 .qos-ex-flowbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 2px 0 12px; }
@@ -1954,20 +1954,33 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-mini-2 .qx-big small { font-size: 11px; }
 .pro-upd-new { color: var(--qx-ok, #ffb020); font-weight: 600; }
 .pro-cls-foot { margin-top: 8px; }
-/* Traffic by class: each way filling toward its shaped rate, then the figures. */
-.qx-use { margin: 0 0 14px; }
-.qx-use-h, .qx-use-t { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
-.qx-use-h { margin-bottom: 5px; }
-.qx-use-t { margin-top: 3px; font-size: 11px; color: var(--text-color-medium, var(--qx-mute-fb)); }
-.qx-use-bar { display: flex; gap: 2px; height: 18px; border-radius: 9px; overflow: hidden; background: var(--px-p3); position: relative; }
-.qx-use-bar.lim::after { content: ""; position: absolute; inset: 0 -2px 0 0; pointer-events: none; background: linear-gradient(rgba(255, 255, 255, .1), transparent 55%), repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), color-mix(in srgb, currentColor 22%, transparent) calc(25% - 1px) 25%); }
-.qx-use-bar > i { min-width: 2px; transition: width .8s ease; }
-@media (prefers-reduced-motion: reduce) { .qx-use-bar > i { transition: none; } }
-.qx-cls-t { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1.2fr)) minmax(0, .8fr); font-size: 13px; font-variant-numeric: tabular-nums; }
-.qx-cls-t > span { padding: 5px 0; border-bottom: 1px solid var(--qx-line); text-align: right; white-space: nowrap; }
-.qx-cls-t > :nth-child(4n+1) { text-align: left; }
-.qx-cls-t > :nth-child(-n+4) { font-size: 12px; color: var(--text-color-medium, var(--qx-mute-fb)); }
-.qx-cls-t > :nth-last-child(-n+4) { border-bottom: 0; }
+/* Traffic by class: each way's total against its shaped rate, then a lane a class. */
+.qx-lns { container-type: inline-size; }
+.qx-ln { display: grid; grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) 52px; gap: 0 28px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--qx-line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.qx-ln:nth-last-child(2) { border-bottom: 0; }
+.qx-ln.hd { padding-top: 2px; align-items: start; }
+.qx-ln.hd > span, .qx-ln small, .qx-ln-h > span { font-size: 12px; color: var(--text-color-medium, var(--qx-mute-fb)); }
+.qx-ln-h { display: flex; justify-content: space-between; gap: 12px; }
+.qx-ln-h b { font-size: 13px; color: var(--text-color-high, inherit); margin-right: 4px; }
+.qx-ln-m { height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--px-p3); }
+.qx-ln-m > i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--qx-acc); transition: width .8s ease; }
+@media (prefers-reduced-motion: reduce) { .qx-ln-m > i { transition: none; } }
+.qx-ln > .n { font-weight: 600; }
+.qx-ln > .w { text-align: right; white-space: nowrap; }
+.qx-ln-c { display: grid; grid-template-columns: minmax(0, 1fr) 138px; gap: 12px; align-items: center; }
+.qx-ln-c > .d { display: none; font-style: normal; color: var(--text-color-medium, var(--qx-mute-fb)); }
+.qx-ln-c > .v { text-align: right; white-space: nowrap; line-height: 1.35; }
+.qx-ln-c small { display: block; }
+.qx-ln-g { display: block; width: 100%; height: 34px; }
+.qx-ln-g .l { fill: none; stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.qx-ln-g .b { stroke: currentColor; stroke-opacity: .16; vector-effect: non-scaling-stroke; }
+@container (max-width: 760px) {
+	.qx-ln { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+	.qx-ln > div { grid-column: 1 / -1; }
+	.qx-ln > .w { grid-column: 2; grid-row: 1; }
+	.qx-ln-c { grid-template-columns: 12px minmax(0, 1fr) 138px; }
+	.qx-ln-c > .d { display: block; }
+}
 /* A card with room (few modules on, or a wide screen) lays its figures out in columns, not stretched edge to edge. */
 .pro-mini { container-type: inline-size; }
 @container (min-width: 520px) {
