@@ -388,10 +388,11 @@ return view.extend({
 					{ title: _('Throughput'), sub: '\u00b7 ' + ifName(d) + ' \u00b7 ' + _('shaped at ') + h.chRate(shaped),
 						note: view.msg || _('peak ') + h.chRate(peak), h: 170, stack: 1, min: 1e5, keys: [ { n: _('Total'), col: 'var(--qx-acc)', val: function(s, i) { return tot[i]; } } ],
 						fmt: h.chAxis, vf: h.chRate, ref: [ shaped, _('Shaped') + ' ' + h.chRate(shaped) ] }
-				].concat(keys(rateOf).map(function(k) {
+				].concat(keys(rateOf).map(function(k, n) {
 					var pk = S.reduce(function(a, s) { return Math.max(a, rateOf(s, k.n)); }, 0), dr = k.n === game ? S.length && view.rowsNow[d].reduce(function(a, row) { return row.name === game ? dropsIn(S, row) : a; }, 0) : 0;
-					return { title: k.n, sub: '\u00b7 ' + _('own scale') + (dr ? ' \u00b7 ' + _('%d dropped').format(dr) : ''), note: _('peak ') + h.chRate(pk), h: 50, strip: 1, min: 1e4, dim: foc && foc !== k.n,
-						keys: [ k ], fill: k.n, fmt: h.chAxis, vf: h.chRate, marks: k.n === game ? gdrop : null };
+					var v = S.length ? rateOf(S[S.length - 1], k.n) : 0, all = tot[tot.length - 1] || 0, pc = all > 0 ? v * 100 / all : 0;
+					return { title: n ? '' : _('By class'), sub: n ? '' : '\u00b7 ' + _('each graph up to its own peak'), h: 54, strip: 1, min: 1e4, dim: foc && foc !== k.n,
+						row: [ h.chRate(v), (pc > 0 && pc < 1 ? '<1' : Math.round(pc)) + '% \u00b7 ' + _('peak %s').format(h.chRate(pk)), dr ? _('%d dropped').format(dr) : '' ], keys: [ k ], fill: k.n, fmt: h.chAxis, vf: h.chRate, marks: k.n === game ? gdrop : null };
 				}), [
 					{ title: _('Queue delay'), sub: '\u00b7 ' + (isCake() ? _('per tin') : _('per class, estimated from backlog')) + ' \u00b7 ' + _('target') + ' ' + fmtMs(tg),
 						note: S.length && !any ? _('no queue data from tc') : '', mark: _('drop / ECN mark'), calm: 1, h: 150, cap: 1, min: tg * 2, band: tg, axis: 1,

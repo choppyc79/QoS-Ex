@@ -343,7 +343,8 @@ function chTip(head, rows) {
 //   stack, fill: key to fill under (stack: all), min, max, strip: top figure only,
 //   fmt(v) axis, vf(v) live edge, ref: [v, label], over: red past ref,
 //   band: on target up to v, marks(s, i), mark: what a mark means, calm: marks
-//   are not red, dim: another line is picked out, cap: a lone
+//   are not red, dim: another line is picked out, row: [ figure, small print,
+//   warning ] beside a low graph up to its own peak, no header, cap: a lone
 //   spike runs off the top (said beside the title), axis: show the time }] }
 function chChart(n) {
 	var ch = { o: null, hx: null, foc: null, hov: false, geo: null, now: 0, at: 0, dt: 0 }, P = [], i;
@@ -402,14 +403,15 @@ function chChart(n) {
 	});
 
 	function plot(p, c, G, slide) {
-		var o = ch.o, S = o.S, xs = G.xs, L = G.L, R = G.R, W = G.W, H = c.h, T = 8, B = H - (c.axis ? 20 : 6), s = p.svg, id = 'qx-ch' + (++CH_SEQ);
+		var o = ch.o, S = o.S, xs = G.xs, L = G.L, R = G.R, W = G.W, up = c.row && !G.wide ? 22 : 0, H = c.h + up, T = 8 + up, B = H - (c.axis ? 20 : 6), s = p.svg, id = 'qx-ch' + (++CH_SEQ);
 		var mx = c.min || 0, ks = c.keys, i, v, y;
 		var off = '', tops = [];
+		p.svg.parentNode.parentNode.className = c.row ? 'qx-ch-row' + (c.title ? ' hd' : '') : '';
 		s.textContent = '';
 		s.style.opacity = c.dim ? 0.35 : '';
 		s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 		s.style.height = H + 'px';
-		s.setAttribute('aria-label', c.title || '');
+		s.setAttribute('aria-label', c.row ? [ ks[0].n ].concat(c.row).join(' ') : c.title || '');
 		S.forEach(function(x, i) {
 			var a = 0;
 			ks.forEach(function(k) { var v = k.val(x, i) || 0; a = c.stack ? a + v : Math.max(a, v); });
@@ -424,7 +426,7 @@ function chChart(n) {
 		p.dots = [];
 		// The reference stays in view until the readings would be squashed flat.
 		var ref = c.ref && c.ref[0] > 0 && c.ref[0] <= mx * (c.stack ? 3 : 5) ? c.ref : null;
-		var sc = c.max ? { max: c.max, step: c.max } : pfScale(Math.max(mx * 1.05, ref ? ref[0] * 1.06 : 0));
+		var sc = c.max ? { max: c.max, step: c.max } : c.row ? { max: mx * 1.05, step: mx * 1.05 } : pfScale(Math.max(mx * 1.05, ref ? ref[0] * 1.06 : 0));
 		function Y(v) { return B - (B - T) * Math.min(1, Math.max(0, v) / sc.max); }
 		var defs = pfSvg('defs', {}, s), M = pfSvg('mask', { 'id': id, 'maskUnits': 'userSpaceOnUse', 'x': L, 'y': -6, 'width': Math.max(0, R - L), 'height': H + 12 }, defs);
 		// The oldest readings fade in, so the lines have no cut edge.
@@ -432,7 +434,7 @@ function chChart(n) {
 		pfSvg('stop', { 'offset': 0, 'stop-color': '#fff', 'stop-opacity': 0 }, fg); pfSvg('stop', { 'offset': 1, 'stop-color': '#fff' }, fg);
 		pfSvg('rect', { 'x': L, 'y': -6, 'width': Math.max(0, R - L), 'height': H + 12, 'fill': 'url(#' + id + 'f)' }, M);
 		pfSvg('rect', { 'class': 'qx-ch-well', 'x': L, 'y': T, 'width': Math.max(0, R - L), 'height': B - T, 'rx': 4 }, s);
-		for (v = 0; v <= sc.max + sc.step / 2; v += c.strip ? sc.max : sc.step) {
+		for (v = 0; v <= (c.row ? 0 : sc.max + sc.step / 2); v += c.strip ? sc.max : sc.step) {
 			y = Math.round(Y(v)) + 0.5;
 			pfSvg('line', { 'class': v ? 'qx-ch-grid' : 'qx-ch-base', 'x1': L, 'x2': R, 'y1': y, 'y2': y }, s);
 			if (v || !c.strip) pfSvg('text', { 'x': L - 8, 'y': y + 3.5, 'text-anchor': 'end' }, s, c.fmt(v));
@@ -540,7 +542,15 @@ function chChart(n) {
 			}
 		});
 		var vf = c.vf || c.fmt;
-		if (G.wide && ends.length) {
+		if (c.row) {
+			// The class at the left of its graph, its figures at the right (on a narrow box, all in a line above).
+			var ry = G.wide ? (T + B) / 2 : 14, nx = pfSvg('text', { 'class': 'qx-ch-v', 'x': W, 'y': ry + (G.wide ? -3 : 4), 'text-anchor': 'end' }, s, c.row[0]);
+			pfSvg('rect', { 'x': 0, 'y': ry - 4.5, 'width': 9, 'height': 9, 'rx': 2, 'style': 'fill:' + ks[0].col }, s);
+			pfSvg('text', { 'class': 'qx-ch-v', 'x': 15, 'y': ry + 4 }, s, ks[0].n);
+			if (G.wide) pfSvg('text', { 'x': W, 'y': ry + 13, 'text-anchor': 'end' }, s, c.row[1]);
+			else pfSvg('tspan', { 'class': 'qx-ch-u', 'style': 'font-weight:400', 'dx': 6 }, nx, c.row[1]);
+			if (c.row[2]) pfSvg('text', { 'class': 'qx-ch-bad', 'x': G.wide ? 15 : L + 6, 'y': G.wide ? ry + 18 : T + 12 }, s, c.row[2]);
+		} else if (G.wide && ends.length) {
 			// Names beside their values, pushed apart where the lines meet.
 			var a = ends.slice().sort(function(q, r) { return r.y - q.y; }), gap = Math.min(17, (B - T + 10) / a.length), pr = B + gap - 4, top = T + 2;
 			a.forEach(function(n) { n.l = pr = Math.min(n.y, pr - gap); });
@@ -566,7 +576,7 @@ function chChart(n) {
 	function draw() {
 		var o = ch.o, W = Math.round(ch.node.clientWidth), e = o.S.length - 1;
 		if (!W) return;
-		var wide = W > 600, L = wide ? 50 : 42, R = W - (wide ? 184 : 20), now = e >= 0 ? o.x(o.S[e]) : 0, t = Date.now(), slide = null;
+		var wide = W > 600, L = wide ? (o.plots.some(function(c) { return c.row; }) ? 104 : 50) : 42, R = W - (wide ? 184 : 20), now = e >= 0 ? o.x(o.S[e]) : 0, t = Date.now(), slide = null;
 		if (now !== ch.now) { ch.dt = ch.now ? now - ch.now : 0; ch.now = now; ch.at = t; }
 		// The step to a new reading takes as long as the next one should; drawn
 		// again part-way (a hover, a resize), it picks up where it was.
