@@ -16,7 +16,7 @@ VERSION="1.5.5.50"
 # with. tools/mkluci.sh writes the hash. Besides these files, only Leaflet
 # (the map library, install_leaflet) is installed.
 LUCI_TAR="qos-ex-luci.tar.gz"
-LUCI_TAR_SHA="8f6d03d134d321d315f865cacdb60d9158cf5d4f1c13c1042f6b2a39a580b797"
+LUCI_TAR_SHA="0cb57f4e0f182b5f5e2e29483e4402345202652ecba94c532738847fd13811a3"
 # $VERSION is spliced into sed replacements (qos-ex.css and every view) and into
 # VTOK, which becomes part of every generated filename. A '/' would terminate
 # the s-command and an '&' would expand to the whole match, so assert the

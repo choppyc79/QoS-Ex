@@ -80,7 +80,7 @@ function trend(hs, col, big) {
 	function pts(a) { return n > 1 ? a.map(function(v, i) { return [ 3 + (W - 7) * i / (n - 1), H - 2 - (H - 7) * v / mx ]; }) : [ [ 3, H - 2 ], [ W - 4, H - 2 ] ]; }
 	[ [ hs.ub, 'currentColor', 0.6 ], [ hs.db, col, 1 ] ].forEach(function(l, k) {
 		var p = pts(l[0]), d = h.chPath(p), e = p[p.length - 1];
-		if (k) h.svg('path', { 'd': d + 'L' + e[0] + ',' + H + 'L3,' + H + 'Z', 'fill': l[1], 'fill-opacity': 0.18 }, svg);
+		if (k) h.svg('path', { 'd': d + 'L' + e[0] + ',' + H + 'L3,' + H + 'Z', 'fill': h.chFade(svg, l[1], 0.45, 0.02) }, svg);
 		h.svg('path', { 'd': d, 'fill': 'none', 'stroke': l[1], 'stroke-width': 1.5, 'stroke-opacity': l[2] }, svg);
 		h.svg('circle', { 'cx': e[0].toFixed(1), 'cy': e[1].toFixed(1), 'r': 2.5, 'fill': l[1], 'fill-opacity': l[2] }, svg);
 	});
