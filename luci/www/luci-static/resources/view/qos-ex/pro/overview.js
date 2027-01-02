@@ -175,6 +175,23 @@ function rank(n) {
 	return k >= 0 ? k : m ? 20 - +m[1] : 3.5;
 }
 
+// A class's last minutes one way, drawn to its own peak: a quiet class reads
+// as well as a busy one. Opens at a minute wide, so it fills from the start.
+// Under 10 kbit/s stays low: a stray packet is not a peak.
+function lane(S, n, col) {
+	var W = 300, H = 34, now = S.length ? S[S.length - 1].t : 0, span = S.length ? Math.max(6e4, now - S[0].t) : 1, pk = 0;
+	S.forEach(function(x) { pk = Math.max(pk, x.c[n] || 0); });
+	var svg = h.svg('svg', { 'class': 'qx-ln-g', 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none', 'aria-hidden': 'true' });
+	h.svg('path', { 'class': 'b', 'd': 'M0,' + (H - 1) + 'H' + W }, svg);
+	if (S.length > 1) {
+		var p = S.map(function(x) { return [ W - (now - x.t) * W / span, H - 1.5 - (H - 5) * (x.c[n] || 0) / Math.max(pk, 1e4) ]; }), d = h.chPath(p);
+		h.svg('path', { 'd': d + 'L' + W + ',' + H + 'L' + p[0][0].toFixed(1) + ',' + H + 'Z', 'fill': h.chFade(svg, col, 0.5, 0.05) }, svg);
+		h.svg('path', { 'class': 'l', 'd': d, 'stroke': col }, svg);
+	}
+	return { svg: svg, pk: pk };
+}
+function pct(v, of) { var p = of > 0 ? v * 100 / of : 0; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; }
+
 // A segment meter with the same interface as h.qxGauge (svg node, set(frac)).
 function segMeter() {
 	var i = E('i'), box = E('div', { 'class': 'pro-seg', 'aria-hidden': 'true' }, [ i ]);
@@ -280,7 +297,7 @@ return view.extend({
 			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
 		// Kept across paints: the bars and the chart keep moving.
-		view.clsBody = E('div');
+		view.clsBody = E('div', { 'class': 'qx-lns' });
 		view.flowChart = h.chChart(1);
 		dom.content(view.boxes.cls, [ E('h3', { 'class': 'qos-ex-card-title' }, [ _('Traffic by class'),
 			E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]), view.clsBody ]);
@@ -625,7 +642,7 @@ return view.extend({
 				var ev = Math.max(0, drops - pe.drops) +
 					((ecn != null && pe.ecn != null) ? Math.max(0, ecn - pe.ecn) : 0);
 				L.pe[d] = { drops: drops, ecn: ecn != null ? ecn : pe.ecn };
-				S.push({ t: now, r: r, dl: dl, ev: ev });
+				S.push({ t: now, r: r, dl: dl, ev: ev, c: L.cls[d] });
 				while (S.length > 1 && S[0].t < now - WIN * 1000) S.shift();
 			});
 			L.prev = { t: now, b: b };
@@ -846,7 +863,8 @@ return view.extend({
 		});
 
 		// ---- Traffic by class: each class's rate, both ways, in the colour the
-		// whole app gives that class.
+		// whole app gives that class, each to its own peak so the busiest does
+		// not hide the rest.
 		var qWait = [ 'down', 'up' ].map(function(d) { var S = view.lt.S[d], x = S[S.length - 1]; return x && x.dl != null ? x.dl : null; });
 		var qEv = 0;
 		[ 'down', 'up' ].forEach(function(d) { view.lt.S[d].forEach(function(x) { qEv += x.ev || 0; }); });
@@ -855,25 +873,24 @@ return view.extend({
 		cn = Object.keys(cn).sort(function(a, z) { return rank(a) - rank(z); });
 		h.morphKids(view.clsBody, !running || pfo || !cn.length ? [ E('div', { 'class': 'qx-sub' },
 			pfo ? _('Ping Filter only: nothing is shaped, so there are no classes.') : !running ? _('Shaper off.') : _('Measuring\u2026')) ]
-		// Each direction fills toward its shaped rate (unshaped: to its own total).
-		: [ [ 'down', _('Download'), 'dl_kbps' ], [ 'up', _('Upload'), 'ul_kbps' ] ].map(function(p) {
-			var R = view.lt.cls[p[0]], sh = (+view.lt.meta[p[2]] || 0) * 1000, tot = 0;
-			cn.forEach(function(n) { tot += R[n] || 0; });
-			var full = Math.max(sh, tot, 1);
-			return E('div', { 'class': 'qx-use' }, [
-				E('div', { 'class': 'qx-use-h' }, [ E('span', {}, p[1]), E('b', {}, h.chRate(tot) + (sh ? ', ' + Math.round(tot * 100 / sh) + '%' : '')) ]),
-				E('div', { 'class': 'qx-use-bar' + (sh ? ' lim' : '') }, cn.map(function(n) {
-					return E('i', { 'title': n + ' ' + h.fmtRate(R[n] || 0), 'style': 'width:' + ((R[n] || 0) * 100 / full).toFixed(2) + '%;background:' + h.classColor(n) + (R[n] > 0 ? '' : ';display:none') });
-				})),
-				E('div', { 'class': 'qx-use-t' }, [ E('span', {}, '0'), E('span', {}, sh ? _('Shaped at %s').format(h.chRate(sh)) : _('not shaped')) ]) ]);
-		}).concat([ E('div', { 'class': 'qx-cls-t' }, [ E('span', {}, _('Class')), E('span', {}, _('Download')), E('span', {}, _('Upload')),
-				E('span', { 'title': _('How long packets wait in the class: the longer of download and upload') }, _('Wait')) ].concat([].concat.apply([],
-			cn.map(function(n) {
-				var w = [ view.lt.wait.down[n], view.lt.wait.up[n] ].filter(function(x) { return x != null; });
-				return [ E('span', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(n) }), n ]), E('span', {}, h.chRate(view.lt.cls.down[n])),
-					E('span', {}, h.chRate(view.lt.cls.up[n])), E('span', {}, h.chMs(w.length ? Math.max.apply(null, w) : null)) ];
-			})))),
-			E('div', { 'class': 'qx-sub pro-cls-foot' }, _('Gaming wait \u2193 %s \u00b7 \u2191 %s \u00b7 %d drops or marks in %d min').format(msTxt(qWait[0]), msTxt(qWait[1]), qEv, WIN / 60)) ]));
+		// Head: each way's total against its shaped rate. Then a lane a class.
+		: (function() {
+			var D = [ [ 'down', _('Download'), 'dl_kbps', '\u2193' ], [ 'up', _('Upload'), 'ul_kbps', '\u2191' ] ], tot = {};
+			D.forEach(function(p) { tot[p[0]] = cn.reduce(function(t, n) { return t + (view.lt.cls[p[0]][n] || 0); }, 0); });
+			return [ E('div', { 'class': 'qx-ln hd' }, [ E('span', {}, _('Class')) ].concat(D.map(function(p) {
+				var sh = (+view.lt.meta[p[2]] || 0) * 1000, t = tot[p[0]];
+				return E('div', {}, [ E('div', { 'class': 'qx-ln-h' }, [ E('span', {}, p[1]), E('span', {}, [ E('b', {}, h.chRate(t)), ' ' + (sh ? _('%s of %s').format(pct(t, sh), h.chRate(sh)) : _('not shaped')) ]) ]),
+					sh ? E('div', { 'class': 'qx-ln-m' }, [ E('i', { 'style': 'width:' + Math.min(100, t * 100 / sh).toFixed(2) + '%' }) ]) : '' ]);
+			})).concat([ E('span', { 'class': 'w', 'title': _('How long packets wait in the class: the longer of download and upload') }, _('Wait')) ])) ].concat(cn.map(function(n) {
+				var w = [ view.lt.wait.down[n], view.lt.wait.up[n] ].filter(function(x) { return x != null; }), col = h.classColor(n);
+				return E('div', { 'class': 'qx-ln' }, [ E('span', { 'class': 'n' }, [ E('i', { 'class': 'sw', 'style': 'background:' + col }), n ]) ].concat(D.map(function(p) {
+					var v = view.lt.cls[p[0]][n] || 0, g = lane(view.lt.S[p[0]], n, col);
+					return E('div', { 'class': 'qx-ln-c', 'title': _('%s, %s: %s now, peak %s. Drawn to its own peak.').format(n, p[1], h.fmtRate(v), h.fmtRate(g.pk)) }, [ E('i', { 'class': 'd' }, p[3]), E('span', {}, [ g.svg ]),
+						E('span', { 'class': 'v' }, [ E('b', {}, h.chRate(v)), E('small', {}, pct(v, tot[p[0]]) + ' \u00b7 ' + _('peak %s').format(h.chRate(g.pk))) ]) ]);
+				})).concat([ E('span', { 'class': 'w' }, h.chMs(w.length ? Math.max.apply(null, w) : null)) ]));
+			}));
+		})().concat([
+			E('div', { 'class': 'qx-sub pro-cls-foot' }, _('Each graph has its own scale, up to its peak.') + ' ' + _('Gaming wait \u2193 %s \u00b7 \u2191 %s \u00b7 %d drops or marks in %d min').format(msTxt(qWait[0]), msTxt(qWait[1]), qEv, WIN / 60)) ]));
 
 		// ---- Controls --------------------------------------------------
 		var qd = String(h.qdiscDisplay(h.qdiscCfg())).toUpperCase(), nm = h.nftModeDisplay(uci.get('qos-ex', 'settings', 'nft_mode') || st.nft_mode || 'adaptive');
