@@ -68,13 +68,23 @@ function drawRadar(box, j, view) {
 		}
 		var svg = el('svg', { 'viewBox': '0 0 520 520', 'class': 'pro-radar-svg' + (playIp ? ' live' : ''), 'role': 'img',
 			'aria-label': _('Radar of the servers around your home') });
-		[ 0.25, 0.5, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
-		el('line', { 'x1': C, 'y1': C - RR, 'x2': C, 'y2': C + RR, 'class': 'pro-radar-ring' }, svg);
-		el('line', { 'x1': C - RR, 'y1': C, 'x2': C + RR, 'y2': C, 'class': 'pro-radar-ring' }, svg);
+		var rg = el('radialGradient', { 'id': 'pro-radar-rg' }, el('defs', {}, svg));
+		[ [ 0, 0.14 ], [ 1, 0.02 ] ].forEach(function(g) { el('stop', { 'offset': g[0], 'stop-opacity': g[1], 'style': 'stop-color:var(--qx-acc)' }, rg); });
+		el('circle', { 'cx': C, 'cy': C, 'r': RR, 'fill': 'url(#pro-radar-rg)' }, svg);
+		[ 0.25, 0.5, 0.75, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' + (f === 1 ? ' rim' : '') }, svg); });
+		[ [ C, C - RR + 14, 'N' ], [ C + RR - 14, C, 'E' ], [ C, C + RR - 14, 'S' ], [ C - RR + 14, C, 'W' ] ].forEach(function(p) {
+			el('text', { 'x': p[0], 'y': p[1] + 4, 'text-anchor': 'middle', 'class': 'pro-radar-nesw' }, svg).textContent = p[2];
+		});
+		// A tick every 10 degrees, longer every 30.
+		for (var deg = 0; deg < 360; deg += 10) {
+			if (deg % 90 === 0) continue;
+			var dx = Math.sin(deg * Math.PI / 180), dy = Math.cos(deg * Math.PI / 180), tl = RR - (deg % 30 ? 6 : 12);
+			el('line', { 'x1': (C + RR * dx).toFixed(1), 'y1': (C + RR * dy).toFixed(1), 'x2': (C + tl * dx).toFixed(1), 'y2': (C + tl * dy).toFixed(1), 'class': 'pro-radar-tick' }, svg);
+		}
 		// The sweep: a line turning round the home with a fading trail behind it.
 		// The radar is redrawn whenever a ping moves, which would restart the turn at
 		// the top each time: the sweep keeps one clock (a negative delay) instead.
-		var sw = el('g', { 'class': 'pro-radar-sweep' }, svg), N = 14, STEP = 3.5;
+		var sw = el('g', { 'class': 'pro-radar-sweep' }, svg), N = 30, STEP = 1.6;
 		// Turned by SVG's own animation, not CSS: no stylesheet or reduced-motion setting
 		// can stop it, and it is only drawn while a gaming device plays.
 		if (playIp) {
@@ -84,7 +94,7 @@ function drawRadar(box, j, view) {
 		}
 		for (var si = 0; si < N; si++) {
 			var a0 = -(si + 1) * STEP * Math.PI / 180, a1 = -si * STEP * Math.PI / 180;
-			el('path', { 'class': 'pro-radar-trail', 'style': 'opacity:' + (0.34 * (1 - si / N)).toFixed(3),
+			el('path', { 'class': 'pro-radar-trail', 'style': 'opacity:' + (0.24 * Math.pow(1 - si / N, 2)).toFixed(3),
 				'd': 'M' + C + ' ' + C + 'L' + (C + RR * Math.sin(a0)).toFixed(1) + ' ' + (C - RR * Math.cos(a0)).toFixed(1) +
 					'A' + RR + ' ' + RR + ' 0 0 1 ' + (C + RR * Math.sin(a1)).toFixed(1) + ' ' + (C - RR * Math.cos(a1)).toFixed(1) + 'Z' }, sw);
 		}
@@ -94,11 +104,11 @@ function drawRadar(box, j, view) {
 			var rr = Math.min(1, rad / scale) * RR;
 			el('circle', { 'cx': C, 'cy': C, 'r': rr, 'class': 'pro-radar-rad' }, svg);
 			var t = el('text', { 'x': C + 6, 'y': C - rr + 14, 'class': 'pro-radar-txt rad' }, svg);
-			t.textContent = rad + ' KM';
+			t.textContent = rad + ' km';
 		}
-		[ 0.25, 0.5 ].forEach(function(f) {
-			var t = el('text', { 'x': C + 6, 'y': C - RR * f + 14, 'class': 'pro-radar-txt' }, svg);
-			t.textContent = Math.round(scale * f) + ' KM';
+		[ 0.5, 1 ].forEach(function(f) {
+			var t = el('text', { 'x': C + (f === 1 ? 12 : 6), 'y': C - RR * f + (f === 1 ? 18 : -6), 'class': 'pro-radar-txt' }, svg);
+			t.textContent = Math.round(scale * f) + ' km';
 		});
 		function pos(r) {
 			var p1 = home[0] * Math.PI / 180, p2 = parseFloat(r.lat) * Math.PI / 180, dl = (parseFloat(r.lon) - home[1]) * Math.PI / 180;
@@ -117,25 +127,27 @@ function drawRadar(box, j, view) {
 			} else if (/^(held|would|matchmaking)$/.test(st)) {
 				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 6, 'fill': 'none', 'stroke': col, 'stroke-width': 2, 'stroke-dasharray': '3 3' }, g);
 			} else {
-				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 5, 'fill': col }, g);
+				el('circle', { 'cx': p[0], 'cy': p[1], 'r': r.ip === playIp ? 14 : 10, 'fill': col, 'fill-opacity': 0.18 }, g);
+				el('circle', { 'cx': p[0], 'cy': p[1], 'r': r.ip === playIp ? 7 : 5, 'fill': col, 'class': 'pro-radar-dot' }, g);
 			}
 			if (r.ip === playIp) {
+				svg.insertBefore(el('line', { 'x1': C, 'y1': C, 'x2': p[0], 'y2': p[1], 'stroke': col, 'stroke-width': 2 }), svg.querySelector('.pro-radar-pt'));
 				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 11, 'fill': 'none', 'stroke': col, 'stroke-width': 2, 'class': 'pro-radar-play' }, g);
 				near = { p: p, r: r };
 			}
 		});
+		el('circle', { 'cx': C, 'cy': C, 'r': 13, 'class': 'pro-radar-halo' }, svg);
 		el('circle', { 'cx': C, 'cy': C, 'r': 6, 'class': 'pro-radar-home' }, svg);
-		var ht = el('text', { 'x': C + 12, 'y': C + 18, 'class': 'pro-radar-txt home' }, svg);
-		ht.textContent = _('HOME');
+		var ht = el('text', { 'x': C, 'y': C + 30, 'text-anchor': 'middle', 'class': 'pro-radar-txt home' }, svg);
+		ht.textContent = _('Home');
 		var out = [ svg ];
 		if (near) {
-			var tx = near.p[0] > C ? near.p[0] - 150 : near.p[0] + 14, ty = near.p[1] > C ? near.p[1] - 40 : near.p[1] + 8;
-			var lb = el('g', { 'class': 'pro-radar-lbl' }, svg);
-			el('rect', { 'x': tx, 'y': ty, 'width': 140, 'height': 34, 'class': 'pro-radar-box' }, lb);
-			var a = el('text', { 'x': tx + 8, 'y': ty + 14, 'class': 'pro-radar-txt play' }, lb);
-			a.textContent = _('IN PLAY') + ' \u00b7 ' + (near.r.city || near.r.ip);
-			var b = el('text', { 'x': tx + 8, 'y': ty + 28, 'class': 'pro-radar-txt' }, lb);
-			b.textContent = near.r.ping > 0 ? near.r.ping + ' ms' : '\u2014';
+			// The label sits on the side away from home, or toward it near the rim.
+			var rt = (near.p[0] > C) === (Math.abs(near.p[0] - C) < RR * 0.4), tx = near.p[0] + (rt ? 16 : -16), an = rt ? 'start' : 'end';
+			var a = el('text', { 'x': tx, 'y': near.p[1], 'text-anchor': an, 'class': 'pro-radar-txt play' }, svg);
+			a.textContent = (near.r.city || near.r.ip) + (near.r.ping > 0 ? ', ' + near.r.ping + ' ms' : '');
+			var b = el('text', { 'x': tx, 'y': near.p[1] + 16, 'text-anchor': an, 'class': 'pro-radar-txt' }, svg);
+			b.textContent = _('in play');
 		}
 		out.push(E('div', { 'class': 'pro-radar-key qx-sub' }, [
 			E('span', {}, [ E('i', { 'class': 'pro-k-ok' }), _('allowed') ]),
@@ -267,17 +279,11 @@ return view.extend({
 			pfpk:    E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
 			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
-		// Kept across paints: the dial animates, the ribbon keeps moving.
-		view.dial = h.qxDial();
+		// Kept across paints: the bars and the chart keep moving.
 		view.clsBody = E('div');
-		view.flowRb = h.ribbon(130, _('Game traffic down and up over the last minute'));
-		view.flowKey = [ E('b'), E('b') ];
-		view.flowChart = E('div', { 'class': 'qx-gflow-ch' }, [ view.flowRb.node, E('div', { 'class': 'qx-sub' }, [
-			E('i', { 'class': 'sw', 'style': 'background:' + h.classColor('Gaming') }), _('Up') + ' ', view.flowKey[1],
-			E('i', { 'class': 'sw', 'style': 'background:' + h.classColor('Bulk') }), _('Down') + ' ', view.flowKey[0] ]) ]);
+		view.flowChart = h.chChart(1);
 		dom.content(view.boxes.cls, [ E('h3', { 'class': 'qos-ex-card-title' }, [ _('Traffic by class'),
-			E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]),
-			E('div', { 'class': 'pro-cls-split' }, [ view.dial.node, view.clsBody ]) ]);
+			E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]), view.clsBody ]);
 		var modsOn = h.proModules();
 		view.modOn = function(m) { return modsOn.indexOf(m) >= 0; };
 		view.lag = null; view.upd = [];
@@ -368,7 +374,7 @@ return view.extend({
 		var tiles = E('div', { 'class': 'qx-tiles' }, [
 			tile('dn', _('Download')), tile('up', _('Upload')), tile('gm', _('Gaming traffic'), true) ]);
 
-		view.lt = { prev: null, pe: {}, S: { up: [], down: [] }, G: [], meta: {}, est: false, tc: null, cls: { up: {}, down: {} } };
+		view.lt = { prev: null, pe: {}, S: { up: [], down: [] }, G: [], meta: {}, est: false, tc: null, cls: { up: {}, down: {} }, wait: { up: {}, down: {} } };
 		view.idle = null;
 		// A rate needs two samples: take the first now, the poll brings the second.
 		view.sample().then(function() { view.paint(); });
@@ -594,7 +600,7 @@ return view.extend({
 					if (!g || rank(x.name) < rank(g.name)) g = x;
 				});
 				if (!g) { L.S[d] = []; L.pe[d] = null; return; }
-				b[d] = bytes; b[d + '|g'] = g.bytes;
+				b[d] = bytes;
 				rows.forEach(function(x) { b[d + '#' + x.name] = x.bytes; });
 				if (cake) {
 					if (q) { ecn = 0; (q.tins || []).forEach(function(t) { ecn += +t.ecn_mark || 0; }); }
@@ -604,18 +610,18 @@ return view.extend({
 				}
 				if (!L.prev || !(dt > 0.2) || !pe || L.prev.b[d] === undefined) { L.pe[d] = { drops: drops, ecn: ecn }; return; }
 				var r = Math.max(0, bytes - L.prev.b[d]) * 8 / dt, dl = null;
-				var gr = Math.max(0, g.bytes - (L.prev.b[d + '|g'] || 0)) * 8 / dt;
-				L.cls[d] = {};
+				var shaped = (+(d === 'up' ? c.meta.ul_kbps : c.meta.dl_kbps) || 0) * 1000;
+				// Each class's rate and wait: CAKE measures the wait, else backlog / drain rate.
+				L.cls[d] = {}; L.wait[d] = {};
 				rows.forEach(function(x) {
 					var pb = L.prev.b[d + '#' + x.name];
 					if (pb !== undefined) L.cls[d][x.name] = Math.max(0, x.bytes - pb) * 8 / dt;
+					var drain = L.cls[d][x.name] || shaped;
+					if (!cake) L.wait[d][x.name] = (x.backlog > 0 && drain > 0) ? Math.min(1000, x.backlog * 8000 / drain) : 0;
+					else if (q && x.tin >= 0 && q.tins && q.tins[x.tin]) L.wait[d][x.name] = (+q.tins[x.tin].avg_delay_us || 0) / 1000;
 				});
-				if (cake) {
-					if (q && g.tin >= 0 && q.tins && q.tins[g.tin]) dl = (+q.tins[g.tin].avg_delay_us || 0) / 1000;
-				} else {
-					var drain = gr > 0 ? gr : (+(d === 'up' ? c.meta.ul_kbps : c.meta.dl_kbps) || 0) * 1000;
-					dl = (g.backlog > 0 && drain > 0) ? Math.min(1000, g.backlog * 8000 / drain) : 0;
-				}
+				dl = L.wait[d][g.name];
+				if (dl == null) dl = null;
 				var ev = Math.max(0, drops - pe.drops) +
 					((ecn != null && pe.ecn != null) ? Math.max(0, ecn - pe.ecn) : 0);
 				L.pe[d] = { drops: drops, ecn: ecn != null ? ecn : pe.ecn };
@@ -844,30 +850,30 @@ return view.extend({
 		var qWait = [ 'down', 'up' ].map(function(d) { var S = view.lt.S[d], x = S[S.length - 1]; return x && x.dl != null ? x.dl : null; });
 		var qEv = 0;
 		[ 'down', 'up' ].forEach(function(d) { view.lt.S[d].forEach(function(x) { qEv += x.ev || 0; }); });
-		var use = [ [ 'down', 'dl_kbps' ], [ 'up', 'ul_kbps' ] ].map(function(p) {
-			var S = view.lt.S[p[0]], s = S[S.length - 1], sh = (+view.lt.meta[p[1]] || 0) * 1000;
-			return [ s && sh ? s.r / sh : null, s ? s.r : null ];
-		});
-		view.dial.set(use[0], use[1]);
-		view.dial.node.style.display = running && !pfo ? '' : 'none';
-		fill(view.clsBody, JSON.stringify([ running, pfo, qWait.map(function(v) { return v == null ? null : Math.round(v * 10); }), qEv, Object.keys(view.lt.cls.down).map(function(n) { return [ n, Math.round(view.lt.cls.down[n] / 1e3), Math.round((view.lt.cls.up[n] || 0) / 1e3) ]; }) ]), function() {
-			var names = {};
-			[ 'down', 'up' ].forEach(function(d) { Object.keys(view.lt.cls[d]).forEach(function(n) { names[n] = 1; }); });
-			var list = Object.keys(names).sort(function(a, z) { return rank(a) - rank(z); });
-			if (!running || pfo || !list.length) return [ E('div', { 'class': 'qx-sub' },
-				pfo ? _('Ping Filter only: nothing is shaped, so there are no classes.') : !running ? _('Shaper off.') : _('Measuring…')) ];
-			var top = 1;
-			list.forEach(function(n) { top = Math.max(top, (view.lt.cls.down[n] || 0) + (view.lt.cls.up[n] || 0)); });
-			return [ E('div', { 'class': 'pro-cls-rows' }, list.map(function(n) {
-				var dn = view.lt.cls.down[n] || 0, up = view.lt.cls.up[n] || 0, i = E('i');
-				i.style.width = Math.max(0, Math.min(100, (dn + up) * 100 / top)).toFixed(1) + '%';
-				i.style.background = h.classColor(n);
-				return E('div', { 'class': 'pro-cls-row' }, [
-					E('span', { 'class': 'pro-cls-n' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(n) }), n ]),
-					E('div', { 'class': 'pro-seg pro-seg-s' }, [ i ]),
-					E('span', { 'class': 'pro-cls-v' }, '↓ ' + h.fmtRate(dn) + ' · ↑ ' + h.fmtRate(up)) ]);
-			})), E('div', { 'class': 'qx-sub pro-cls-foot' }, _('Gaming wait ↓ %s · ↑ %s · %d drops or marks in %d min').format(msTxt(qWait[0]), msTxt(qWait[1]), qEv, WIN / 60)) ];
-		});
+		var cn = {};
+		[ 'down', 'up' ].forEach(function(d) { Object.keys(view.lt.cls[d]).forEach(function(n) { cn[n] = 1; }); });
+		cn = Object.keys(cn).sort(function(a, z) { return rank(a) - rank(z); });
+		h.morphKids(view.clsBody, !running || pfo || !cn.length ? [ E('div', { 'class': 'qx-sub' },
+			pfo ? _('Ping Filter only: nothing is shaped, so there are no classes.') : !running ? _('Shaper off.') : _('Measuring\u2026')) ]
+		// Each direction fills toward its shaped rate (unshaped: to its own total).
+		: [ [ 'down', _('Download'), 'dl_kbps' ], [ 'up', _('Upload'), 'ul_kbps' ] ].map(function(p) {
+			var R = view.lt.cls[p[0]], sh = (+view.lt.meta[p[2]] || 0) * 1000, tot = 0;
+			cn.forEach(function(n) { tot += R[n] || 0; });
+			var full = Math.max(sh, tot, 1);
+			return E('div', { 'class': 'qx-use' }, [
+				E('div', { 'class': 'qx-use-h' }, [ E('span', {}, p[1]), E('b', {}, h.chRate(tot) + (sh ? ', ' + Math.round(tot * 100 / sh) + '%' : '')) ]),
+				E('div', { 'class': 'qx-use-bar' + (sh ? ' lim' : '') }, cn.map(function(n) {
+					return E('i', { 'title': n + ' ' + h.fmtRate(R[n] || 0), 'style': 'width:' + ((R[n] || 0) * 100 / full).toFixed(2) + '%;background:' + h.classColor(n) + (R[n] > 0 ? '' : ';display:none') });
+				})),
+				E('div', { 'class': 'qx-use-t' }, [ E('span', {}, '0'), E('span', {}, sh ? _('Shaped at %s').format(h.chRate(sh)) : _('not shaped')) ]) ]);
+		}).concat([ E('div', { 'class': 'qx-cls-t' }, [ E('span', {}, _('Class')), E('span', {}, _('Download')), E('span', {}, _('Upload')),
+				E('span', { 'title': _('How long packets wait in the class: the longer of download and upload') }, _('Wait')) ].concat([].concat.apply([],
+			cn.map(function(n) {
+				var w = [ view.lt.wait.down[n], view.lt.wait.up[n] ].filter(function(x) { return x != null; });
+				return [ E('span', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(n) }), n ]), E('span', {}, h.chRate(view.lt.cls.down[n])),
+					E('span', {}, h.chRate(view.lt.cls.up[n])), E('span', {}, h.chMs(w.length ? Math.max.apply(null, w) : null)) ];
+			})))),
+			E('div', { 'class': 'qx-sub pro-cls-foot' }, _('Gaming wait \u2193 %s \u00b7 \u2191 %s \u00b7 %d drops or marks in %d min').format(msTxt(qWait[0]), msTxt(qWait[1]), qEv, WIN / 60)) ]));
 
 		// ---- Controls --------------------------------------------------
 		var qd = String(h.qdiscDisplay(h.qdiscCfg())).toUpperCase(), nm = h.nftModeDisplay(uci.get('qos-ex', 'settings', 'nft_mode') || st.nft_mode || 'adaptive');
@@ -935,7 +941,7 @@ return view.extend({
 				: _('No game traffic right now; it shows once a gaming device plays.')) ];
 			// data-title: the theme's phone layout labels each stacked cell.
 			function td(i, v) { return E('td', { 'class': 'td' + (FCOLS[i][1] ? ' right' : ''), 'data-title': FCOLS[i][0] }, [ v ]); }
-			return [ title, view.flowChart, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
+			return [ title, view.flowChart.node, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
 				E('tr', { 'class': 'tr table-titles' }, FCOLS.map(function(c) {
 					return E('th', { 'class': 'th' + (c[1] ? ' right' : ''), 'style': 'width:' + c[2] }, c[0]);
 				}))
@@ -961,17 +967,13 @@ return view.extend({
 				]);
 			})))) ];
 		});
-		if (frows.length && gl) {
-			var gtop = 1e5;
-			G.forEach(function(x) { gtop = Math.max(gtop, x.dn, x.up); });
-			// A round top, so the scale does not move with every reading.
-			var gp = Math.pow(10, Math.floor(Math.log(gtop) / Math.LN10)), gm = gtop / gp;
-			gtop = gp * (gm <= 1 ? 1 : gm <= 2 ? 2 : gm <= 5 ? 5 : 10);
-			h.setText(view.flowKey[0], h.fmtRate(gl.dn)); h.setText(view.flowKey[1], h.fmtRate(gl.up));
-			view.flowRb.set({ S: G, scale: { f: function(v) { return Math.min(1, v / gtop); },
-					marks: [ 0, gtop / 2, gtop ].map(function(v) { return [ v, v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : Math.round(v / 1e3) + 'k' ]; }) },
-				lanes: [ { col: h.classColor('Bulk'), val: function(x) { return x.dn; } }, { col: h.classColor('Gaming'), val: function(x) { return x.up; } } ] });
-		}
+		if (frows.length && gl) view.flowChart.set({ S: G, x: function(x) { return x.t / 1000; }, win: WIN,
+			tip: function(x) {
+				var s = Math.round((gl.t - x.t) / 1000);
+				return h.chTip(s ? _('%d s ago').format(s) : _('now'), [ [ h.classColor('Bulk'), _('Down'), h.fmtRate(x.dn) ], [ h.classColor('Gaming'), _('Up'), h.fmtRate(x.up) ] ]);
+			},
+			plots: [ { title: _('Game traffic'), h: 120, min: 9e4, axis: 1, fmt: h.chAxis, vf: h.chRate, fill: _('Down'), keys: [
+				{ n: _('Down'), col: h.classColor('Bulk'), val: function(x) { return x.dn; } }, { n: _('Up'), col: h.classColor('Gaming'), val: function(x) { return x.up; } } ] } ] });
 
 		// ---- Radar: the servers around home, from the Ping Filter snapshot. ----
 		var rbox = view.radarIn || (view.radarIn = E('div', { 'class': 'pro-radar' }));
@@ -1034,7 +1036,7 @@ return view.extend({
 				if (!d.enabled) return mini(_('Lag Monitor'), lk, [ note(_('Off. Turn it on to watch your ping for lag spikes.')) ]);
 				if (d.shaping === 0 || !d.running) return mini(_('Lag Monitor'), lk, [ note(_('Waiting: it runs while the shaper runs.')) ]);
 				var cut = Date.now() / 1000 - 86400, n = EV.filter(function(e) { return e[0] >= cut; }).length;
-				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP'), down: _('connection lost'), nonet: _('internet lost') };
+				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP'), down: _('connection lost'), nonet: _('internet lost'), drop: _('game packets dropped') };
 				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; }), gs = stat(2);
 				var lost = (lt.game | 0) + (lt.web | 0) + (lt.def | 0) + (lt.gw | 0) + (lt.udp | 0);
 				return mini(_('Lag Monitor'), lk, [

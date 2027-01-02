@@ -71,25 +71,20 @@ CLASSES.forEach(function(c, i) {
 
 function sw(nm) { return E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(nm) }); }
 
-function svgEl(name, attrs) {
-	var el = document.createElementNS('http://www.w3.org/2000/svg', name);
-	for (var k in attrs) el.setAttribute(k, attrs[k]);
-	return el;
-}
-
-// Rate trend of one flow (both directions summed) over the kept samples.
-function trend(hs, col) {
-	var W = 220, H = 30, n = hs.ub.length, v = [], mx = 0, pts = [], i;
-	for (i = 0; i < n; i++) { v.push(hs.ub[i] + hs.db[i]); if (v[i] > mx) mx = v[i]; }
-	for (i = 0; i < n; i++)
-		pts.push((n > 1 ? W * i / (n - 1) : 0).toFixed(1) + ',' +
-			(H - 1 - (H - 4) * (mx > 0 ? v[i] / mx : 0)).toFixed(1));
-	if (n < 2) pts = [ '0,' + (H - 1), W + ',' + (H - 1) ];
-	var svg = svgEl('svg', { 'class': 'qos-ex-conn-spark', 'viewBox': '0 0 ' + W + ' ' + H });
-	svg.appendChild(svgEl('polygon', { 'points': pts[0].split(',')[0] + ',' + (H - 1) + ' ' + pts.join(' ') +
-		' ' + W + ',' + (H - 1), 'fill': col }));
-	svg.appendChild(svgEl('polyline', { 'points': pts.join(' '), 'stroke': col }));
-	return { svg: svg, peak: mx };
+// Rate trend of one flow over the kept samples: download filled in the class
+// colour, upload a thin line.
+function trend(hs, col, big) {
+	var W = big ? 220 : 90, H = big ? 36 : 24, n = hs.ub.length, mx = 1, pk = 0, i;
+	for (i = 0; i < n; i++) { mx = Math.max(mx, hs.ub[i], hs.db[i]); pk = Math.max(pk, hs.ub[i] + hs.db[i]); }
+	var svg = h.svg('svg', { 'class': 'qx-trend' + (big ? ' big' : ''), 'viewBox': '0 0 ' + W + ' ' + H, 'role': 'img', 'aria-label': _('Recent rate, peak %s').format(fmtBits(pk)) });
+	function pts(a) { return n > 1 ? a.map(function(v, i) { return [ 3 + (W - 7) * i / (n - 1), H - 2 - (H - 7) * v / mx ]; }) : [ [ 3, H - 2 ], [ W - 4, H - 2 ] ]; }
+	[ [ hs.ub, 'currentColor', 0.6 ], [ hs.db, col, 1 ] ].forEach(function(l, k) {
+		var p = pts(l[0]), d = h.chPath(p), e = p[p.length - 1];
+		if (k) h.svg('path', { 'd': d + 'L' + e[0] + ',' + H + 'L3,' + H + 'Z', 'fill': h.chFade(svg, l[1], 0.45, 0.02) }, svg);
+		h.svg('path', { 'd': d, 'fill': 'none', 'stroke': l[1], 'stroke-width': 1.5, 'stroke-opacity': l[2] }, svg);
+		h.svg('circle', { 'cx': e[0].toFixed(1), 'cy': e[1].toFixed(1), 'r': 2.5, 'fill': l[1], 'fill-opacity': l[2] }, svg);
+	});
+	return { svg: svg, peak: pk };
 }
 
 // Host hints (luci-rpc) -> address -> device. One device per MAC, so a
@@ -122,6 +117,7 @@ var COLS = [
 	[ 'rank', _('Class'), 0, '13ch' ], [ 'proto', _('Proto'), 0, '7ch' ],
 	[ 'src', _('Source'), 0, '15ch' ], [ 'sport', _('Sport'), 1, '7ch' ],
 	[ 'dst', _('Destination'), 0, '15ch' ], [ 'dport', _('Dport'), 1, '7ch' ],
+	[ '', _('Trend'), 0, '14ch' ],
 	[ 'avgBps', _('Rate'), 1, '14ch' ], [ 'avgPps', _('pps'), 1, '8ch' ],
 	[ 'bytes', _('Total'), 1, '12ch' ]
 ];
@@ -287,7 +283,7 @@ return view.extend({
 		// (h.morphKids), so the page and the box stay put.
 		var sbt = h.sboxTable(null, 'table qos-ex-conn',
 			E('tr', { 'class': 'tr table-titles' }, COLS.map(function(c) {
-				return E('th', { 'class': 'th' + (c[2] ? ' right' : ''), 'style': 'width:' + c[3] }, [
+				return E('th', { 'class': 'th' + (c[2] ? ' right' : ''), 'style': 'width:' + c[3] }, [ !c[0] ? c[1] :
 					E('a', { 'href': '#', 'click': function(ev) {
 						ev.preventDefault();
 						if (view.sortCol === c[0]) view.sortDesc = !view.sortDesc;
@@ -521,6 +517,7 @@ return view.extend({
 						[ ping > 0 ? ping + ' ms' : String(s.state) ]) : '',
 					s && s.country ? ' ' + s.country : '' ]),
 				td(r.dport || '', 1),
+				td(trend(view.hist[r.key] || { ub: [], db: [] }, r.cls ? h.classColor(r.cls) : 'currentColor').svg),
 				td(updn(r.avgUpBps, r.avgDnBps, fmtBits), 1),
 				td(updn(r.avgUpPps, r.avgDnPps), 1),
 				td(r.hasDir ? updn(r.upBytes, r.dnBytes, h.fmtBytes) : h.fmtBytes(r.bytes), 1)
@@ -531,7 +528,7 @@ return view.extend({
 		// leave out, why the classifier put it there, and its rate trend.
 		function detRow(r) {
 			var kv = [], s = view.pf[r.dst] || view.pf[r.src], t = trend(view.hist[r.key] || { ub: [], db: [] },
-				r.cls ? h.classColor(r.cls) : 'currentColor');
+				r.cls ? h.classColor(r.cls) : 'currentColor', true);
 			function add(k, v) { kv.push(E('div', { 'class': 'qos-ex-muted' }, [ k ]), E('div', {}, v)); }
 			add(_('Flow'), [ r.proto + ' ' + addr(r.src, r.sport) + ' → ' + addr(r.dst, r.dport) ]);
 			if (r.dev !== OTHER) add(_('Device'), [ r.dev.name + (r.dev.ip && r.dev.ip !== r.dev.name ? ' (' + r.dev.ip + ')' : '') ]);
@@ -606,7 +603,7 @@ return view.extend({
 			groups.forEach(function(g) {
 				var d = g.d, open = (d.key in view.open) ? !!view.open[d.key] : g.game;
 				out.push(E('tr', { 'class': 'tr grp' + (open ? ' open' : ''), 'data-dev': d.key }, [
-					E('td', { 'class': 'td', 'colspan': '6', 'title': d.ip }, [
+					E('td', { 'class': 'td', 'colspan': '7', 'title': d.ip }, [
 						open ? '▾ ' : '▸ ', E('b', {}, [ d.name ]),
 						d.ip && d.ip !== d.name ? E('span', { 'class': 'qos-ex-muted' }, [ ' ' + d.ip ]) : '',
 						g.game ? ' ' : '',
