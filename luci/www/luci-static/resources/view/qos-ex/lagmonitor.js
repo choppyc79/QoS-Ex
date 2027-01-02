@@ -93,7 +93,7 @@ function dayRows(R) {
 // The chart of the last 5 minutes or 24 hours: one line a stream, the game's
 // packets while there are any, and the router CPU below. ev: the lag spikes, marked over the readings they cover (of the 24
 // hours, a row covers 5 minutes).
-function paintChart(ch, S, base, thr, win, ev) {
+function paintChart(ch, S, base, thr, win, ev, int) {
 	var day = win === DAY, step = day ? 300 : 0, now = S.length ? S[S.length - 1][0] : 0;
 	S = S.filter(function(s) { return now - s[0] <= win; });
 	ev = ev.filter(function(e) { return e[1] >= now - win; });
@@ -101,7 +101,7 @@ function paintChart(ch, S, base, thr, win, ev) {
 	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
 	var games = S.some(playing), dn = packets(DN_COL), up = packets(UP_COL);
 	ch.node.children[1].style.display = games ? '' : 'none';
-	ch.set({ S: S, x: function(s) { return s[0]; }, win: win,
+	ch.set({ S: S, x: function(s) { return s[0]; }, win: win, gap: day ? 0 : Math.max(15, 3 * int),
 		tip: function(s) {
 			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
 			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat(!games || s[DROP_COL] == null && !playing(s) ? [] : [
@@ -454,7 +454,7 @@ return view.extend({
 		].concat(view.prime)));
 
 		dom.content(view.root, kids);
-		paintChart(view.chart, view.win === DAY ? view.day || [] : S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30), view.win, d.events || []);
+		paintChart(view.chart, view.win === DAY ? view.day || [] : S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30), view.win, d.events || [], d.int || 5);
 	},
 
 	handleSave: null, handleSaveApply: null, handleReset: null
