@@ -773,11 +773,20 @@ details.qos-ex-raw > summary {
 .qos-ex-check.ok .dot, .pf-badge-connected { background: var(--success-color-high, #46a546); }
 .qos-ex-check.bad .dot { background: var(--error-color-high, #c43c35); }
 .pf-legend-dot { display: inline-block; background: currentColor; }
+/* The pin rings are white and black, as on the map: an edge keeps each in
+   sight on a light and on a dark page. */
+.pf-legend-dot.ring { box-shadow: 0 0 0 1px #808080, inset 0 0 0 1px #808080; }
+.pf-legend-count { color: var(--text-color-high, inherit); }
 .pf-legend-dot.ring { background: transparent; border: 2px solid currentColor; box-sizing: border-box; }
 .pf-legend-dot.dashed { background: transparent; border: 2px dashed currentColor; box-sizing: border-box; }
 .pf-legend-chip[aria-pressed="false"] { opacity: .45; }
 /* Maintenance > Versions & updates: component | installed | latest | state. */
 .qos-ex-upd { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 6px 22px; align-items: center; }
+@media (max-width: 600px) {
+	.qos-ex-upd { grid-template-columns: 1fr auto auto; gap: 4px 12px; }
+	.qos-ex-upd > :nth-child(4n) { grid-column: 1 / -1; margin-bottom: 6px; }
+	.qos-ex-upd > .qos-ex-upd-h:nth-child(4n) { display: none; }
+}
 .qos-ex-upd > .qos-ex-upd-h { color: var(--text-color-medium, var(--qx-mute-fb)); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .qos-ex-upd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .qos-ex-upd-bar label { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 auto; }
@@ -789,6 +798,7 @@ details.qos-ex-raw > summary {
 .qos-ex-upd-banner { margin: 0 0 12px; padding: 6px 12px; border-radius: 6px; font-size: 13px;
 	border-left: 3px solid var(--warn-color-high, #c09000);
 	background: color-mix(in srgb, var(--warn-color-high, #c09000) 12%, transparent); }
+.qos-ex-upd-banner > a { text-decoration: underline; }
 
 /* The app's own tables and key/value grids: row rules in the theme's border
  * colour; sticky headers need the page colour behind them. */
@@ -1104,7 +1114,9 @@ details.qos-ex-raw > summary {
 	background: color-mix(in srgb, currentColor 7%, transparent);
 	transition: opacity .15s;
 }
-.qos-ex-chip.dim, .qos-ex-ctbl tr.dim td { opacity: .4; }
+.qos-ex-ctbl tr.dim td { opacity: .4; }
+.qos-ex-chip.dim { opacity: .75; }
+.qx-key:focus-visible { outline: 2px solid var(--qx-acc); outline-offset: -2px; }
 .qos-ex-ctbl-wrap { overflow-x: auto; }
 .qos-ex-ctbl { min-width: 900px; }
 .qos-ex-ctbl td { vertical-align: middle; font-variant-numeric: tabular-nums; }
@@ -1241,9 +1253,9 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 	color: #fff;
 	pointer-events: none;
 }
-.qx-switch[aria-checked="false"] { background: var(--qx-bad); }
+.qx-switch[aria-checked="false"] { background: color-mix(in srgb, var(--qx-bad) 76%, #000); }
 .qx-switch[aria-checked="false"] > .qx-sw-txt { right: 6px; }
-.qx-switch[aria-checked="true"] { background: var(--qx-good); }
+.qx-switch[aria-checked="true"] { background: color-mix(in srgb, var(--qx-good) 76%, #000); }
 .qx-switch[aria-checked="true"] > .qx-sw-txt { left: 7px; }
 .qx-switch[aria-checked="true"] > .qx-knob { left: 27px; }
 .qx-switch:disabled { opacity: .45; cursor: not-allowed; }
@@ -1289,7 +1301,7 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-ctl-sub { margin-top: 2px; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; }
 .qx-ctl-stat { margin-top: 2px; font-size: 12px; }
 .qx-ctl-btns { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--qx-line); }
-.qx-ctl-btns[hidden] { display: none; }
+.qx-ctl-btns[hidden], .qx-mini[hidden] { display: none; }
 .qx-ctl-btns > .qx-mini { margin: 0; padding: 0 10px; min-height: 0; height: 26px; line-height: 24px; font-size: 12px; }
 .qx-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
 .qx-tile {

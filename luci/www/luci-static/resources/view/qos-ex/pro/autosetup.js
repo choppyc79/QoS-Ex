@@ -234,7 +234,7 @@ return view.extend({
 			}).catch(function(e) { h.notifyErr(_('Action failed') + ': ' + ((e && e.message) || e)); });
 		};
 		function choice(cls, title, text, fn) {
-			return E('div', { 'class': 'qx-mode' + cls }, E('button', { 'type': 'button', 'class': 'qx-mode-hd',
+			return E('div', { 'class': 'qx-mode' + cls }, E('button', { 'type': 'button', 'class': 'qx-mode-hd', 'disabled': h.ro() || null,
 				'click': ui.createHandlerFn(view, fn) }, [ E('b', {}, title), E('span', {}, text) ]));
 		}
 		view.intro = E('div', { 'class': 'cbi-section qos-ex-card qx-pfoff' }, [
@@ -276,7 +276,7 @@ return view.extend({
 		function step(n, title, kids) {
 			var num = E('span', { 'class': 'qx-as-n' }, String(n));
 			var sum = E('span', { 'class': 'qx-as-sum qos-ex-muted' });
-			var hd = E('h3', { 'class': 'qos-ex-card-title qx-as-hd', 'click': function() {
+			var hd = E('h3', { 'class': 'qos-ex-card-title qx-as-hd qx-key', 'click': function() {
 				if (!card.classList.contains('done')) return;
 				view.unfold[n - 1] = !view.unfold[n - 1];
 				view.paintSteps();
@@ -326,11 +326,11 @@ return view.extend({
 		view.inUp = num(_('Upload, Mbit'));
 		// A plain handler: LuCI's createHandlerFn turns its button back on when
 		// the handler settles, which is when the test starts, not when it ends.
-		view.btnTest = E('button', { 'class': 'btn cbi-button cbi-button-action',
+		view.btnTest = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action',
 			'click': function() { view.runTest(false); } }, _('Run speed test'));
 		// Confirm: step 1 is done only on this press, after a test too, so
 		// both measured speeds can be changed first.
-		view.btnUse = E('button', { 'class': 'btn cbi-button cbi-button-action',
+		view.btnUse = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(view, function() { return view.useTyped(); }) }, _('Confirm speeds'));
 		view.srcNote = E('div', { 'class': 'qx-sub qx-as-lead' });
 		// The line type: new suggestions once there are some.
@@ -456,6 +456,8 @@ return view.extend({
 			var d = done[i] && i !== cur;
 			c.classList.toggle('cur', i === cur);
 			c.classList.toggle('done', d);
+			// A done step's header folds and unfolds it: by keyboard too.
+			if (d) c.firstChild.tabIndex = 0; else c.firstChild.removeAttribute('tabindex');
 			c.classList.toggle('fold', d && !view.unfold[i]);
 			c.qxNum.className = 'qx-as-n' + (d ? ' done' : i === cur ? ' cur' : '');
 			h.setText(c.qxNum, d ? '✓' : String(at + 1));
@@ -607,10 +609,10 @@ return view.extend({
 	// While a test runs nothing is applied: an apply would start shaping
 	// under it (the router refuses one as well).
 	busy: function(on) {
-		this.btnTest.disabled = this.btnUse.disabled = !!on;
+		this.btnTest.disabled = this.btnUse.disabled = !!on || h.ro();
 		// A new line type asks for suggestions: not beside a speed test.
 		if (this.selLine) this.selLine.disabled = !!on;
-		[ this.btnApply, this.btnSteer ].forEach(function(b) { if (b) b.disabled = !!on; });
+		[ this.btnApply, this.btnSteer ].forEach(function(b) { if (b) b.disabled = !!on || h.ro(); });
 		this.progBox.style.display = on ? '' : 'none';
 		if (on) { dom.content(this.lineErr, []); this.paintProg({}); }
 	},
@@ -932,13 +934,13 @@ return view.extend({
 		// The speed test found the Ping Filter only may be all this line needs.
 		if (sg.pfonly && !view.pfm)
 			kids.push(E('div', { 'class': 'qx-as-steer' }, [ E('span', {}, [ sg.pfonly ]),
-				E('button', { 'class': 'btn cbi-button', 'click': ui.createHandlerFn(view, function() { return view.pfOnly(); }) },
+				E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button', 'click': ui.createHandlerFn(view, function() { return view.pfOnly(); }) },
 					_('Use Ping Filter only')) ]));
 		// Nothing to change still completes the setup (and turns the shaper on).
 		var label = ch.length ? (view.running ? _('Apply') : _('Apply and start'))
 			: (view.running ? _('Finish') : _('Finish and start'));
 		view.applyErr = E('div', { 'class': 'qos-ex-err qx-as-err' });
-		view.btnApply = E('button', { 'class': 'btn cbi-button cbi-button-apply', 'click': ui.createHandlerFn(view, function() {
+		view.btnApply = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-apply', 'click': ui.createHandlerFn(view, function() {
 			var x = view.extra(), pf = view.pfm, keys = view.applyKeys();
 			// The Ping Filter only goes on to the Ping Filter's own setup card.
 			return view.act((keys.length ? keys.join(' ') : 'none') + (x ? ' ' + x : ''), _('Auto Setup'),
@@ -949,7 +951,7 @@ return view.extend({
 			view.pfm ? E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); view.pfBack(); } }, _('Back')) : '' ]),
 			view.applyErr);
 		// Drawn while a test runs (the page was reloaded): not until it ends.
-		[ view.btnApply, view.btnSteer ].forEach(function(b) { if (b) b.disabled = !!view.following; });
+		[ view.btnApply, view.btnSteer ].forEach(function(b) { if (b) b.disabled = !!view.following || h.ro(); });
 		dom.content(view.sgBox, kids);
 	},
 
@@ -970,7 +972,7 @@ return view.extend({
 	// Packet steering is a network setting: applied on its own (This router).
 	paintSteer: function() {
 		var view = this, steer = view.sg.set.filter(function(s) { return s.key === AS_STEER; })[0];
-		view.btnSteer = steer ? E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
+		view.btnSteer = steer ? E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
 			if (!confirm(_('Turn packet steering on? No network restart is needed.'))) return;
 			return view.act('steering', _('Packet steering'), function() { ui.hideModal(); view.refresh(); });
 		}) }, _('Turn on')) : null;

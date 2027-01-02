@@ -349,10 +349,14 @@ return view.extend({
 		sizes.forEach(function(pair) {
 			var sz = pair[0], lbl = pair[1];
 			var btn = E('button', {
-				'class': 'btn cbi-button cbi-button-' + (sz === 'large' ? 'action' : 'neutral'),
+				'class': 'btn cbi-button cbi-button-' + (sz === 'large' ? 'action' : 'neutral'), 'aria-pressed': sz === 'large' ? 'true' : 'false',
+				'title': sz === 'small' ? _('Small') : sz === 'medium' ? _('Medium') : _('Large'),
 				'click': function() {
 					mapWrap.setAttribute('data-size', sz);
-					sizeBtns.forEach(function(b) { b.className = 'btn cbi-button cbi-button-' + ((b.textContent === lbl) ? 'action' : 'neutral'); });
+					sizeBtns.forEach(function(b) {
+						b.className = 'btn cbi-button cbi-button-' + (b === btn ? 'action' : 'neutral');
+						b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+					});
 					setTimeout(function() { if (view.map) view.map.invalidateSize(); }, 50);
 				}
 			}, lbl);
@@ -369,6 +373,7 @@ return view.extend({
 		// servers from the map without doing a full destructive clear.
 		// Whitelist/blacklist UCI lists are NOT touched.
 		var newGameBtn = E('button', {
+			'disabled': h.ro() || null,
 			'class': 'cbi-button cbi-button-reset',
 			'style': 'margin-left:12px;font-size:12px',
 			'title': _('Clear the quality ladder + discovered servers and re-scan from current traffic. ' +
@@ -400,6 +405,7 @@ return view.extend({
 		// conntrack; whitelist + blacklist are never touched. Distinct from
 		// "New game", which throws the cache away — this keeps and re-grades it.
 		var recheckBtn = E('button', {
+			'disabled': h.ro() || null,
 			'class': 'cbi-button cbi-button-action',
 			'style': 'margin-left:8px;font-size:12px',
 			'title': _('Re-grade and re-ping every server. Can cut one that fails.'),
@@ -436,7 +442,8 @@ return view.extend({
 		// on a stale mode. Flipping it also shows/hides the ping vs radius
 		// controls to match.
 		var modeSel = E('select', {
-			'id': 'pf-mode-sel',
+			'disabled': h.ro() || null,
+			'id': 'pf-mode-sel', 'aria-label': _('Mode'),
 			'class': 'cbi-input-select',
 			'style': 'font-size:12px;padding:1px 4px'
 		}, [
@@ -485,9 +492,9 @@ return view.extend({
 				}).catch(function() { h.notifyErr(fail); });
 			}, 500);
 		}
-		function slider(id, max, step) {
+		function slider(id, label, max, step) {
 			return E('input', { 'type': 'range', 'min': '0', 'max': String(max), 'step': String(step),
-				'id': id, 'style': 'vertical-align:middle;width:160px;max-width:42vw' });
+				'id': id, 'aria-label': label, 'disabled': h.ro() || null, 'style': 'vertical-align:middle;width:160px;max-width:42vw' });
 		}
 		function wrap(id, label, kids) {
 			return E('div', { 'id': id, 'style': 'display:flex;align-items:center;gap:6px;margin-left:12px;font-size:12px' },
@@ -500,7 +507,7 @@ return view.extend({
 		// rail covers the Settings range (THR_STOPS); 0 = watch only.
 		var thrLabel = E('strong', { 'id': 'pf-thr-val' });
 		var thrUnit  = E('span', { 'class': 'qos-ex-muted', 'id': 'pf-thr-unit' }, _('ms'));
-		var thrSlider = slider('pf-thr-slider', THR_STOPS.length - 1, 1);
+		var thrSlider = slider('pf-thr-slider', _('Ping limit'), THR_STOPS.length - 1, 1);
 		thrSlider.addEventListener('input', function() {
 			var ms = THR_STOPS[thrSlider.value | 0];
 			view.thr = ms;
@@ -516,7 +523,7 @@ return view.extend({
 		// true km.
 		var radLabel  = E('strong', { 'id': 'pf-rad-val' });
 		var radUnit   = E('span', { 'class': 'qos-ex-muted', 'id': 'pf-rad-unit' }, _('km'));
-		var radSlider = slider('pf-rad-slider', RAD_STOPS.length - 1, 1);
+		var radSlider = slider('pf-rad-slider', _('Radius'), RAD_STOPS.length - 1, 1);
 		radSlider.addEventListener('input', function() {
 			var km = RAD_STOPS[radSlider.value | 0];
 			radLabel.textContent = String(km);
@@ -530,7 +537,7 @@ return view.extend({
 		// or under this is let in. 0-250 ms as on Settings; 0 = off.
 		var ctcLabel  = E('strong', { 'id': 'pf-ctc-val' });
 		var ctcUnit   = E('span', { 'class': 'qos-ex-muted' }, _('ms'));
-		var ctcSlider = slider('pf-ctc-slider', 250, 5);
+		var ctcSlider = slider('pf-ctc-slider', _('Ping Catch'), 250, 5);
 		ctcSlider.addEventListener('input', function() {
 			var ms = ctcSlider.value | 0;
 			view.pingCatch = ms;
@@ -543,6 +550,7 @@ return view.extend({
 		// cross in the middle of the map. The whole world in view centres
 		// on 0, 0, which is no home: zoom in first.
 		var pinBtn = E('button', {
+			'disabled': h.ro() || null,
 			'class': 'btn cbi-button cbi-button-action', 'style': 'font-size:12px',
 			'click': function() {
 				if (!view.map) return;
@@ -868,6 +876,7 @@ return view.extend({
 	// Persist home pin coords to UCI + reload daemon. Debounced.
 	saveHome: function(lat, lon) {
 		var view = this;
+		if (h.ro()) return;
 		// Optimistic local update.
 		view.homeLat = lat; view.homeLon = lon;
 		// A poll during the save must not put the old pin back.
@@ -897,6 +906,7 @@ return view.extend({
 	// Clear the home pin: blank lat/lon in UCI and redraw.
 	clearHome: function() {
 		var view = this;
+		if (h.ro()) return;
 		view.homeLat = null; view.homeLon = null;
 		view.drawHome();
 		view.syncSliders();
@@ -1165,7 +1175,7 @@ return view.extend({
 					trayHtml += '<span class="pf-nogeo-pin">' +
 						'<span class="label pf-badge ' + sesc + '">' + sesc +
 						'</span> <code>' + pesc + '</code>' +
-						'<button class="btn cbi-button cbi-button-neutral pf-popup-btn" data-pf-action="locate" ' +
+						'<button' + (h.ro() ? ' disabled' : '') + ' class="btn cbi-button cbi-button-neutral pf-popup-btn" data-pf-action="locate" ' +
 						'data-pf-ip="' + pesc + '">' + _('Locate') + '</button>' +
 						'</span>';
 				}
@@ -1300,7 +1310,7 @@ return view.extend({
 			// pressed and unpins, so the button never silently no-ops.
 			var onW = (r.state === 'whitelist'), onB = (r.state === 'blacklist');
 			var listBtn = function(on, label, verb, title) {
-				return '<button class="btn cbi-button cbi-button-neutral pf-popup-btn" ' +
+				return '<button' + (h.ro() ? ' disabled' : '') + ' class="btn cbi-button cbi-button-neutral pf-popup-btn" ' +
 					'aria-pressed="' + (on ? 'true' : 'false') + '" ' +
 					'data-pf-action="' + (on ? 'forget' : verb) + '" ' +
 					'data-pf-ip="' + ipEnc + '" title="' + title + '">' +

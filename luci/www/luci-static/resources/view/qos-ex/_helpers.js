@@ -31,6 +31,17 @@
 // started at 5000ms and the other timer ripped the node out at exactly
 // 5000ms, so the fade never rendered and danger banners had one timer
 // saying 8s and another saying 10s.
+// Rows and chips that open or filter on a click: class qx-key with a
+// tabindex makes Enter and Space click them. One listener for the app.
+if (!window.__qosExKey) {
+	window.__qosExKey = true;
+	document.addEventListener('keydown', function(ev) {
+		if ((ev.key !== 'Enter' && ev.key !== ' ') || !ev.target.classList || !ev.target.classList.contains('qx-key')) return;
+		ev.preventDefault();
+		ev.target.click();
+	});
+}
+
 (function() {
 	if (window.__qosExNotifAutoDismiss) return;
 	window.__qosExNotifAutoDismiss = true;
@@ -686,30 +697,32 @@ var PF_STATE_TXT = { allowed: _('allowed'), blocked: _('blocked'), whitelist: _(
 	blacklist: _('always blocked'), cached: _('cached'), held: _('held'), would: _('would block') };
 
 return baseclass.extend({
-	callStatus:    cacheTap('status', rpc.declare({ object: 'qos-ex', method: 'status' })),
+	// reject: a read the router refuses or times out fails (rpcSafe says so);
+	// without it LuCI resolves with the ubus code and the page reads as empty.
+	callStatus:    cacheTap('status', rpc.declare({ object: 'qos-ex', method: 'status', reject: true })),
 	// Poll-sized versions of status and stats: the runtime flags only, and
 	// the counters only. See state() / counters() in QoS-Ex.sh. A failed
 	// call is not asked again with the full verb: that is the heaviest call,
 	// at the moment the router is slowest to answer.
-	callState:     cacheTap('state', rpc.declare({ object: 'qos-ex', method: 'state' })),
-	callCounters:  rpc.declare({ object: 'qos-ex', method: 'counters' }),
-	callLive:      rpc.declare({ object: 'qos-ex', method: 'live' }),
-	callLogdump:   rpc.declare({ object: 'qos-ex', method: 'logdump',   params: [ 'lines', 'src' ] }),
+	callState:     cacheTap('state', rpc.declare({ object: 'qos-ex', method: 'state', reject: true })),
+	callCounters:  rpc.declare({ object: 'qos-ex', method: 'counters', reject: true }),
+	callLive:      rpc.declare({ object: 'qos-ex', method: 'live', reject: true }),
+	callLogdump:   rpc.declare({ object: 'qos-ex', method: 'logdump',   params: [ 'lines', 'src' ], reject: true }),
 	// System > Logs in one call: the three logs (lines each, 0 = left out)
 	// and both nft errors.
-	callLogs:      rpc.declare({ object: 'qos-ex', method: 'logs',      params: [ 'shaper', 'pf', 'update' ] }),
-	callDebug:     rpc.declare({ object: 'qos-ex', method: 'debug'      }),
-	callRuleset:   rpc.declare({ object: 'qos-ex', method: 'ruleset'    }),
-	callConntrack: rpc.declare({ object: 'qos-ex', method: 'conntrack', params: [ 'max' ] }),
+	callLogs:      rpc.declare({ object: 'qos-ex', method: 'logs',      params: [ 'shaper', 'pf', 'update' ], reject: true }),
+	callDebug:     rpc.declare({ object: 'qos-ex', method: 'debug', reject: true }),
+	callRuleset:   rpc.declare({ object: 'qos-ex', method: 'ruleset', reject: true }),
+	callConntrack: rpc.declare({ object: 'qos-ex', method: 'conntrack', params: [ 'max' ], reject: true }),
 	callHostHints: rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } }),
 	callNetDevices: rpc.declare({ object: 'luci-rpc', method: 'getNetworkDevices', expect: { '': {} } }),
 	callAction:    rpc.declare({ object: 'qos-ex', method: 'action',    params: [ 'verb' ] }),
 	// peek = 1 (LuCI's Status tile, Maintenance, Settings): the answer without
 	// telling the daemon a page is watching.
-	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status', params: [ 'peek' ] })),
-	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ] })),
-	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ] }),
-	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly', 'day' ] }),
+	callPfStatus:  cacheTap('pf_status',  rpc.declare({ object: 'qos-ex', method: 'pf_status', params: [ 'peek' ], reject: true })),
+	callPfServers: cacheTap('pf_servers', rpc.declare({ object: 'qos-ex', method: 'pf_servers', params: [ 'peek' ], reject: true })),
+	callPfTelemetry: rpc.declare({ object: 'qos-ex', method: 'pf_telemetry', params: [ 'ip' ], reject: true }),
+	callLagmon: rpc.declare({ object: 'qos-ex', method: 'lagmon', params: [ 'hourly', 'day' ], reject: true }),
 	// pending: still running when the router stopped waiting (an x or a
 	// list pin waits on a Ping Filter scan): said once here, for every page;
 	// the next poll shows the result.
@@ -721,7 +734,7 @@ return baseclass.extend({
 			return r;
 		});
 	},
-	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ] }),
+	callPfText:    rpc.declare({ object: 'qos-ex', method: 'pf_text',   params: [ 'verb', 'ip' ], reject: true }),
 	// pf_run is pf_text's mutating half. Same {"output":"..."} shape, but it
 	// is granted under the ACL's write section because these verbs change
 	// state -- scan, clear, refresh_lists, session_reset, reclassify --
@@ -730,16 +743,16 @@ return baseclass.extend({
 	// them back through pf_text hands them to read-only ACL holders.
 	callPfRun:     rpc.declare({ object: 'qos-ex', method: 'pf_run',    params: [ 'verb', 'ip' ] }),
 	callPfSetHome: rpc.declare({ object: 'qos-ex', method: 'pf_set_home', params: [ 'lat', 'lon', 'radius_km', 'mode' ] }),
-	callPfLists:   rpc.declare({ object: 'qos-ex', method: 'pf_lists'   }),
-	callPfSessions: rpc.declare({ object: 'qos-ex', method: 'pf_sessions' }),
-	callCfgExport: rpc.declare({ object: 'qos-ex', method: 'cfg_export' }),
+	callPfLists:   rpc.declare({ object: 'qos-ex', method: 'pf_lists', reject: true }),
+	callPfSessions: rpc.declare({ object: 'qos-ex', method: 'pf_sessions', reject: true }),
+	callCfgExport: rpc.declare({ object: 'qos-ex', method: 'cfg_export', reject: true }),
 	callCfgImport: rpc.declare({ object: 'qos-ex', method: 'cfg_import', params: [ 'data' ] }),
 	// Updates: latest versions on the update branch, main or dev (cached on
 	// the router), the one-click upgrade (write ACL) and its log.
-	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'inst' ] }),
+	callUpdateCheck: rpc.declare({ object: 'qos-ex', method: 'update_check', params: [ 'inst' ], reject: true }),
 	// Check now: refetches (write ACL: a read-only login cannot make the
 	// router fetch from GitHub).
-	callUpdateCheckNow: rpc.declare({ object: 'qos-ex', method: 'update_check_now', params: [ 'inst' ] }),
+	callUpdateCheckNow: rpc.declare({ object: 'qos-ex', method: 'update_check_now', params: [ 'inst' ], reject: true }),
 	callUpdateCfg:   rpc.declare({ object: 'qos-ex', method: 'update_cfg', params: [ 'on' ] }),
 	callUpdateBranch: rpc.declare({ object: 'qos-ex', method: 'update_branch', params: [ 'branch' ] }),
 	callUiColour:    rpc.declare({ object: 'qos-ex', method: 'ui_colour', params: [ 'colour' ] }),
@@ -751,7 +764,7 @@ return baseclass.extend({
 	// Auto Setup: probe / hw / result (read); suggest / speedtest / apply /
 	// undo / skip (write ACL -- suggest saves the file apply reads, so a
 	// read-only session must not be able to rewrite it).
-	callAutosetup:    rpc.declare({ object: 'qos-ex', method: 'autosetup', params: [ 'verb' ] }),
+	callAutosetup:    rpc.declare({ object: 'qos-ex', method: 'autosetup', params: [ 'verb' ], reject: true }),
 	callAutosetupRun: rpc.declare({ object: 'qos-ex', method: 'autosetup_run', params: [ 'verb', 'keys', 'down', 'up', 'line' ] }),
 	// A progress bar in a modal, as Update now: steps [ label, %, fn ] run in
 	// turn (fn returns a promise) and the bar creeps towards each step's % while
@@ -1329,7 +1342,7 @@ return baseclass.extend({
 	// A disabled switch can still be turned off. el.qxSet(on, disabled,
 	// title) follows a poll; ignored while a change is in flight.
 	qxSwitch: function(o) {
-		var on = !!o.on, dis = !!o.disabled, busy = false;
+		var self = this, on = !!o.on, dis = !!o.disabled, busy = false;
 		// On / Off written inside, beside the knob (aria-checked says it to
 		// screen readers).
 		var txt = E('span', { 'class': 'qx-sw-txt', 'aria-hidden': 'true' });
@@ -1339,7 +1352,7 @@ return baseclass.extend({
 			txt.textContent = on ? _('On') : _('Off');
 			el.setAttribute('aria-checked', on ? 'true' : 'false');
 			el.classList.toggle('busy', busy);
-			el.disabled = busy || (dis && !on);
+			el.disabled = busy || (dis && !on) || self.ro();
 		}
 		el.addEventListener('click', function() {
 			if (el.disabled) return;
@@ -1347,7 +1360,7 @@ return baseclass.extend({
 			busy = true; on = want; paint();
 			Promise.resolve().then(function() { return o.change(want); }).then(function(ok) {
 				if (ok === false) on = !want;
-			}, function() { on = !want; }).then(function() { busy = false; paint(); });
+			}, function(e) { on = !want; self.notifyErr(_('Action failed') + ': ' + ((e && e.message) || e)); }).then(function() { busy = false; paint(); });
 		});
 		el.qxSet = function(v, d, t) {
 			if (t != null) el.title = t;
@@ -1647,11 +1660,16 @@ return baseclass.extend({
 		});
 	},
 
+	// A login with read access only: the pages' own controls are off, as
+	// LuCI's forms are.
+	ro: function() { return L.hasViewPermission() === false; },
 	rpcSafe: function(p, empty) {
 		var self = this;
 		return p.catch(function(e) {
 			var o = empty ? empty : { output: '' };
-			o._err = (e && e.message) ? e.message : String(e);
+			// LuCI's message names the call and carries a stack: the reason alone
+			// is one banner for all the calls it stopped.
+			o._err = String((e && e.message) || e).split('\n')[0].replace(/^RPC call to \S+ failed with ubus code \d+: /, '');
 			self._rpcGripe(o._err);
 			return o;
 		});
@@ -2118,7 +2136,7 @@ return baseclass.extend({
 			}));
 		} });
 		function btn(label, tip, verb, ask, okMsg) {
-			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'title': tip,
+			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'title': tip, 'disabled': self.ro() || null,
 				'click': ui.createHandlerFn(c, function() {
 					if (ask && !confirm(ask)) return;
 					return done(act(verb).then(function(ok) {
@@ -2142,7 +2160,7 @@ return baseclass.extend({
 				!!(uci.get('qos-ex', 'pingfilter', 'home_lat') && uci.get('qos-ex', 'pingfilter', 'home_lon'));
 			c.sw.qxSet(en, !ready, !en && !ready ? _('Pick a gaming device and set your home first')
 				: en && !run ? _('On, but not running: QoS-Ex is off or the Ping Filter was stopped') : _('Ping Filter'));
-			c.rs.disabled = !en;
+			c.rs.disabled = !en || self.ro();
 			c.rs.title = en ? _('Restart the Ping Filter') : _('Turn the Ping Filter on first');
 		};
 		bar.qxPfCtl = c;
@@ -2246,6 +2264,7 @@ return baseclass.extend({
 		var row = E('div', { 'class': 'qos-ex-toolrow' }, o.tools || []), css = self.cssCopy();
 		if (css) row.appendChild(css);
 		self.updNote(row);
+		if (self.ro()) row.appendChild(E('div', { 'class': 'qos-ex-muted qx-ro' }, _('Read-only login: you can look, but not change anything.')));
 		var mine = o.pills || E('span', { 'class': 'qos-ex-hdr-pills' });
 		bar.replaceChild(mine, bar.qosExView);
 		bar.qosExView = mine;
@@ -2369,6 +2388,7 @@ return baseclass.extend({
 				tr.setAttribute('data-k', r.k);
 				tr.setAttribute('data-sig', r.sig);
 				if (r.cls) tr.className = r.cls;
+				if (r.key) tr.tabIndex = 0;
 				cs = r.cells();
 				for (j = 0; j < cs.length; j++) if (cs[j]) tr.appendChild(cs[j]);
 			}
@@ -2519,7 +2539,7 @@ return baseclass.extend({
 	// counts from. node.qxPaint() repaints from UCI (only when it changed).
 	// Callers have uci.load('qos-ex') done.
 	pfModes: function(o) {
-		var self = this, busy = false, sig = null;
+		var self = this, busy = self.ro(), sig = null;
 		o = o || {};
 		var box = E('div', { 'class': 'pf2-prof', 'role': 'group', 'aria-label': _('Mode') });
 		function act(verb, arg, n) {
@@ -2729,7 +2749,7 @@ return baseclass.extend({
 			return false;
 		}
 		var ctl = on
-			? E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, function() {
+			? E('button', { 'class': 'btn cbi-button cbi-button-action', 'disabled': self.ro() || null, 'click': ui.createHandlerFn(this, function() {
 				return self.callAction('restart').then(done); }) }, _('Restart'))
 			: self.qxSwitch({ label: _('Shaper'), on: false,
 				change: function() { return self.callAction('enable').then(done); } });
@@ -2815,7 +2835,7 @@ return baseclass.extend({
 		var self = this;
 		function pin(r, verb, label, title) {
 			var on = r.state === verb;
-			return E('button', { 'class': 'btn cbi-button pf-actbtn qx-pin' + (on ? ' sel' : ''), 'data-v': verb,
+			return E('button', { 'class': 'btn cbi-button pf-actbtn qx-pin' + (on ? ' sel' : ''), 'data-v': verb, 'disabled': self.ro() || null,
 				'title': on ? _('Unpin: forgets the server, so it is judged by ping or distance again from scratch') : title,
 				'click': function(ev) {
 					ev.preventDefault();
@@ -2861,7 +2881,7 @@ return baseclass.extend({
 			var open = !!o.open;
 			var sig = [ r.state, conn ? 1 : 0, playing ? 1 : 0, sc, nSess, caught ? 1 : 0, r.geo_suspect ? 1 : 0,
 				pingTxt, loc, km, r.fam || '', age, open ? 1 : 0, r.gname || '', r.drop_pk | 0 ].join('\u0001');
-			return { k: r.ip, cls: 'pf-row' + (open ? ' open' : ''), sig: sig, cells: function() {
+			return { k: r.ip, key: 1, cls: 'pf-row qx-key' + (open ? ' open' : ''), sig: sig, cells: function() {
 				return [
 					E('td', {}, [ conn ? E('span', { 'class': 'pf-badge-connected' + (playing ? ' pf-live' : ''),
 						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags, dropTxt)),
@@ -2879,7 +2899,7 @@ return baseclass.extend({
 					E('td', { 'class': 'r pf-acts' }, [
 						pin(r, 'whitelist', _('Allow'), _('Always allow')),
 						pin(r, 'blacklist', _('Block'), _('Always block')),
-						r._list ? '' : E('button', { 'class': 'btn cbi-button pf-actbtn', 'title': _('Forget this server'),
+						r._list ? '' : E('button', { 'class': 'btn cbi-button pf-actbtn', 'title': _('Forget this server'), 'disabled': self.ro() || null,
 							'click': function(ev) {
 								ev.preventDefault();
 								var b = ev.currentTarget; b.disabled = true;

@@ -54,10 +54,10 @@ return view.extend({
 
 	render: function() {
 		var view = this;
-		view.busy = false;
+		view.busy = h.ro();
 		view.mods = E('div', { 'class': 'pro-mods' });
 		view.modNote = E('div', { 'class': 'qx-sub' });
-		view.cols = E('div', { 'class': 'qx-th-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))', 'role': 'radiogroup', 'aria-label': _('Theme') });
+		view.cols = E('div', { 'class': 'qx-th-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))', 'role': 'group', 'aria-label': _('Theme') });
 		var head = h.pageHead(_('Theme'), null, {});
 		var page = E('div', { 'class': 'qos-ex-scope' }, [ head,
 			glance([ [ _('In use'), COLOURS[h.colourName()][0] ] ]),
@@ -71,7 +71,7 @@ return view.extend({
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' }, _('Pick what the Overview shows.')) ]),
 				view.mods, view.modNote,
 				E('div', { 'style': 'margin-top:10px' }, [
-					E('button', { 'class': 'cbi-button', 'type': 'button', 'click': function() { view.resetLayout(); } }, _('Reset card layout')),
+					E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button', 'type': 'button', 'click': function() { view.resetLayout(); } }, _('Reset card layout')),
 					E('span', { 'class': 'qx-sub', 'style': 'margin-left:10px' }, _('On the Overview, drag a card by the grip at its top and size it from its corner; this puts them back.')) ]) ]) ]);
 		view.paintCols();
 		view.paintMods();
@@ -92,7 +92,7 @@ return view.extend({
 				'style': 'background:' + c[2] + ';border:1px solid ' + c[4] + '55;border-radius:6px' }, [
 				E('i', { 'style': 'display:block;height:14px;margin-bottom:8px;background:' + c[3] }),
 				E('i', { 'style': 'display:block;height:6px;width:60%;background:' + c[4] }) ]);
-			return E('div', { 'class': 'qx-th' + (on ? ' on' : ''), 'role': 'radio', 'aria-checked': on ? 'true' : 'false' }, [
+			return E('div', { 'class': 'qx-th' + (on ? ' on' : '') }, [
 				sw, E('div', { 'class': 'qx-th-name' }, c[0]), E('div', { 'class': 'qx-sub' }, c[1]), btn ]);
 		}).concat([ E('div', { 'class': 'qx-th soon', 'aria-disabled': 'true' }, [
 			E('div', { 'class': 'qx-th-sk', 'aria-hidden': 'true', 'style': 'border:1px dashed var(--qx-line);border-radius:6px' }),

@@ -320,7 +320,7 @@ return view.extend({
 		var view = this, dev = view.names[ev[11]];
 		switch (ev[9]) {
 		case 'cpu':
-			return E('button', { 'class': 'cbi-button qx-mini', 'click': function() { view.runAutoSetup(); } }, _('Run Auto Setup'));
+			return E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button qx-mini', 'click': function() { view.runAutoSetup(); } }, _('Run Auto Setup'));
 		case 'queue':
 			return E('a', { 'href': L.url('admin/network/qos-ex/setup') + '#line' }, _('Lower the rates'));
 		case 'full':
@@ -332,7 +332,7 @@ return view.extend({
 			};
 			if (!dev || inList('gaming')) return E('span', { 'class': 'qos-ex-muted' }, _('A download filled the line'));
 			if (inList('lowprio')) return E('span', { 'class': 'qos-ex-muted' }, _('Already Low priority'));
-			return E('button', { 'class': 'cbi-button qx-mini', 'click': function() { view.makeLow(dev); } },
+			return E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button qx-mini', 'click': function() { view.makeLow(dev); } },
 				[ _('Make %s Low priority').format(dev.name) ]);
 		case 'drop':
 			return h.qdiscCfg() === 'cake' ? E('span', { 'class': 'qos-ex-muted' }, _('More in the Voice tin than it can carry'))
@@ -384,7 +384,7 @@ return view.extend({
 			kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Lag Monitor is off')),
 				on ? '' : E('p', {}, _('QoS-Ex is off: Lag Monitor runs only while it is on.')),
-				E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, 'turnOn') }, _('Turn on'))
+				E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, 'turnOn') }, _('Turn on'))
 			]));
 			dom.content(view.root, kids);
 			return;

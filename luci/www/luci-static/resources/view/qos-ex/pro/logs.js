@@ -62,7 +62,7 @@ return view.extend({
 			var pre = E('pre', { 'class': 'qos-ex-pre pro-logpre', 'id': 'qos-ex-log-' + src,
 				'style': 'overflow:auto;margin:0' }, '');
 			view.el['qos-ex-log-' + src] = pre;
-			var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto',
+			var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto', 'aria-label': _('Lines shown: %s').format(title),
 				'change': function(ev) {
 					view.n[src] = parseInt(ev.target.value, 10) || SIZES[0];
 					return view.pull(src);
@@ -83,7 +83,7 @@ return view.extend({
 		var head = h.pageHead(_('Logs'), null, { tabctl: [ 'system', 'logs', E('span', { 'class': 'qx-pfctl' }, [
 				E('button', { 'class': 'cbi-button cbi-button-action qx-mini',
 					'click': ui.createHandlerFn(view, function() { return view.poll(); }) }, _('Refresh')),
-				E('button', { 'class': 'cbi-button cbi-button-remove qx-mini',
+				E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-remove qx-mini',
 					'click': ui.createHandlerFn(view, function() {
 						if (!confirm(_('Empty all QoS-Ex logs and the nft error files?'))) return;
 						return h.callAction('clear_log').then(function(r) {
@@ -96,11 +96,14 @@ return view.extend({
 		// and warnings. The counts in each title stay those of the whole log.
 		view.lvl = view.lvl || 'all';
 		var chips = E('div', { 'class': 'qos-ex-chips pro-lvl' }, [ [ 'all', _('All lines') ], [ 'warn', _('Warnings and errors') ], [ 'err', _('Errors only') ] ].map(function(c) {
-			return E('span', { 'class': 'qos-ex-chip qos-ex-chip-btn' + (view.lvl === c[0] ? ' on' : ' dim'), 'data-lv': c[0],
+			return E('span', { 'role': 'button', 'tabindex': '0', 'aria-pressed': view.lvl === c[0] ? 'true' : 'false',
+				'class': 'qos-ex-chip qos-ex-chip-btn qx-key' + (view.lvl === c[0] ? ' on' : ' dim'), 'data-lv': c[0],
 				'click': function() {
 					view.lvl = c[0];
 					Array.prototype.forEach.call(chips.children, function(x) {
-						x.className = 'qos-ex-chip qos-ex-chip-btn' + (x.getAttribute('data-lv') === view.lvl ? ' on' : ' dim');
+						var on = x.getAttribute('data-lv') === view.lvl;
+						x.className = 'qos-ex-chip qos-ex-chip-btn qx-key' + (on ? ' on' : ' dim');
+						x.setAttribute('aria-pressed', on ? 'true' : 'false');
 					});
 					[ 'shaper', 'pf', 'update' ].forEach(function(k) {
 						var pre = view.el['qos-ex-log-' + k]; if (pre) pre.__qxTxt = null;
@@ -158,7 +161,7 @@ return view.extend({
 	// line saying there are none.
 	errs: function(q, p) {
 		var box = document.getElementById('qos-ex-log-errs') || this.el['qos-ex-log-errs'];
-		if (!box) return;
+		if (!box || (!q && !p)) return;
 		var qt = (q && !q._err) ? String(q.output || '') : '';
 		var pt = (p && !p._err && !p.error) ? String(p.output || '') : '';
 		var list = [];

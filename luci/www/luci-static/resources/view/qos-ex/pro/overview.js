@@ -329,7 +329,7 @@ return view.extend({
 			}
 		});
 		function small(label, verb, okMsg) {
-			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini',
+			return E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'disabled': h.ro() || null,
 				'click': ui.createHandlerFn(view, function() {
 					return after(h.callAction(verb).then(function(r) {
 						(r && r.ok) ? h.notifyOk(r.pending ? _('Still working \u2014 the state below updates when it is done') : okMsg)
@@ -339,7 +339,7 @@ return view.extend({
 		}
 		// The Ping Filter only: Shape the line opens Auto Setup again (shown
 		// only then, from paint).
-		var shape = E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'hidden': '',
+		var shape = E('button', { 'type': 'button', 'class': 'btn cbi-button qx-mini', 'hidden': '', 'disabled': h.ro() || null,
 			'click': ui.createHandlerFn(view, function() {
 				return h.callAutosetupRun('again', '').then(function(r) {
 					if (!(r && r.ok)) throw new Error((r && r.error) || '?');
@@ -487,13 +487,25 @@ return view.extend({
 		view.grid.addEventListener('click', function(ev) {
 			var t = ev.target;
 			while (t && t.parentNode !== view.grid) t = t.parentNode;
-			if (t && window.innerWidth > 900) view.laySelect(t);
+			if (t && window.innerWidth > 900 && !h.ro()) view.laySelect(t);
 		});
-		document.addEventListener('click', function(ev) {
+		function out(ev) {
 			if (view.laySel && !wrap.contains(ev.target) && !(ev.target.closest && ev.target.closest('.qx-lay-grip, .qx-lay-size'))) view.laySelect(null);
-		});
-		document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') view.laySelect(null); });
-		window.addEventListener('resize', function() { view.layPlace(); });
+		}
+		function esc(ev) { if (ev.key === 'Escape') view.laySelect(null); }
+		function size() { view.layPlace(); }
+		// A theme that swaps pages in place draws this page again: the last visit's listeners go.
+		if (view.layOff) view.layOff();
+		view.layOff = function() {
+			document.removeEventListener('click', out);
+			document.removeEventListener('keydown', esc);
+			window.removeEventListener('resize', size);
+			if (view.layRO) view.layRO.disconnect();
+		};
+		view.laySel = null;
+		document.addEventListener('click', out);
+		document.addEventListener('keydown', esc);
+		window.addEventListener('resize', size);
 		if (window.ResizeObserver) view.layRO = new ResizeObserver(function() { view.layPlace(); });
 		wrap.appendChild(view.grid);
 		[ view.layOut, view.layGrip, view.laySz ].forEach(function(n) { wrap.appendChild(n); });
@@ -752,7 +764,7 @@ return view.extend({
 			warns.push([ E('code', {}, 'nf_conntrack_acct'), _(' is off — restart the shaper') ]);
 		if (view.hwChanged)
 			warns.push([ _('These settings were made on other hardware. '), h.go([ 'system', 'maintenance' ], _('Run Auto Setup')) ]);
-		var bad = !enabled ? [] : CHECKS.filter(function(c) { return !h.compOff(st, c[0]) && st[c[0]] !== '1'; });
+		var bad = !enabled || !view.stOut ? [] : CHECKS.filter(function(c) { return !h.compOff(st, c[0]) && st[c[0]] !== '1'; });
 		fill(b.alert, JSON.stringify([ bad.map(function(c) { return c[0]; }), fu.wan_match, fu.wan, fu.wan_live,
 			fu.offload_sw, fu.offload_hw, fu.ct_acct, !!view.hwChanged ]), function() {
 			if (!bad.length && !warns.length) return [];
@@ -1030,8 +1042,8 @@ return view.extend({
 			return [ E('h3', { 'class': 'qos-ex-card-title' }, [ title, link ? E('span', { 'class': 'qos-ex-tools' }, link) : '' ]),
 				E('div', { 'class': 'pro-mini-b' }, kids) ];
 		}
-		function line(a, b) { return E('div', { 'class': 'pro-mini-r' }, [ E('span', { 'class': 'qx-sub' }, a), E('b', {}, b) ]); }
-		function note(t) { return E('div', { 'class': 'qx-sub' }, t); }
+		function line(a, b) { return E('div', { 'class': 'pro-mini-r' }, [ E('span', { 'class': 'qx-sub' }, [ a ]), E('b', {}, [ b ]) ]); }
+		function note(t) { return E('div', { 'class': 'qx-sub' }, [ t ]); }
 		function dot(cls) { return E('span', { 'class': 'dot' + (cls ? ' ' + cls : '') }); }
 
 		// Lag Monitor: the game queue wait over the last 5 minutes (lagmon
@@ -1082,7 +1094,7 @@ return view.extend({
 					var i = E('i');
 					i.style.width = Math.max(3, Math.min(100, (x.up + x.dn) * 100 / dtop)).toFixed(0) + '%';
 					return E('div', { 'class': 'pro-dev-row' }, [
-						E('span', { 'class': 'pro-cls-n', 'title': x.ip }, ipName[x.ip.toLowerCase()] || x.ip),
+						E('span', { 'class': 'pro-cls-n', 'title': x.ip }, [ ipName[x.ip.toLowerCase()] || x.ip ]),
 						E('span', { 'class': 'pro-cls-v', 'title': _('Download, upload and share of the busiest flows') },
 							'\u2193' + sh(x.dn) + ' \u2191' + sh(x.up) + ' \u00b7 ' + Math.round((x.up + x.dn) * 100 / dsum) + '%'),
 						E('div', { 'class': 'pro-seg pro-seg-s', 'aria-hidden': 'true' }, [ i ]) ]);
@@ -1124,7 +1136,7 @@ return view.extend({
 						var off = h.compOff(st, c[0]), ok = off || st[c[0]] === '1';
 						return E('span', { 'class': 'qos-ex-check ' + (ok ? 'ok' : 'bad'), 'title': c[1] }, [ dot(), CHK_SHORT[c[0]] || c[1] ]);
 					})),
-					warns.length ? E('div', { 'class': 'qos-ex-warn-text qx-warn' }, warns[0]) : '',
+					warns.length ? E('div', { 'class': 'qos-ex-warn-text qx-warn' }, warns[0].map(function(n) { return n.cloneNode ? n.cloneNode(true) : n; })) : '',
 					line(_('Shaper'), running ? _('Running') + (st.uptime_s ? ' \u00b7 ' + h.fmtUptime(st.uptime_s) : '') : _('Not running')),
 					line(_('Line'), (st.wan || '?') + (st.qdisc ? ' \u00b7 ' + String(h.qdiscDisplay(st.qdisc)).toUpperCase() : '')),
 					!nBad ? E('div', { 'class': 'qos-ex-check ok' }, [ dot(), _('All %d checks pass').format(CHECKS.length) ]) : E('div', { 'class': 'qos-ex-check bad' }, [ dot(), _('%d thing(s) need attention').format(nBad) ]) ]);
@@ -1178,7 +1190,7 @@ return view.extend({
 				if (!view.updDone) return mini(_('Updates'), lk6, [ note(_('Checking…')) ]);
 				var rows = [ 'luci', 'pf', 'shaper' ].map(function(k) {
 					var late = ur.pkg ? h.verMod(ur['f_' + k] || '') : (ur[k] || '');
-					return line(UN[k], E([], [ 'v' + (inst[k] || '?'), newer.indexOf(k) >= 0 ? E('span', { 'class': 'pro-upd-new' }, ' \u2192 v' + late) : ' \u2713' ]));
+					return line(UN[k], E([], [ 'v' + (inst[k] || '?'), newer.indexOf(k) >= 0 ? E('span', { 'class': 'pro-upd-new' }, [ ' \u2192 v' + late ]) : ' \u2713' ]));
 				});
 				return mini(_('Updates'), lk6, rows.concat(
 					ur.off ? note(_('The automatic update check is off.')) : ur.error || !ur.checked ? note(_('Could not check GitHub just now.'))

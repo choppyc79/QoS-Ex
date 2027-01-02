@@ -245,7 +245,7 @@ function buildShaper(view, scope, loaded) {
 				? _('Shaper uses %s of %s Mbit/s down, %s of %s up').format(f(Math.floor(r.lineDn * n / 100)), f(r.lineDn),
 					f(Math.floor(r.lineUp * n / 100)), f(r.lineUp)) : '';
 		}
-		var sl = E('input', { 'type': 'range', 'min': '50', 'max': '100', 'step': '1', 'class': 'pro-hr-range',
+		var sl = E('input', { 'type': 'range', 'min': '50', 'max': '100', 'step': '1', 'class': 'pro-hr-range', 'disabled': h.ro() || null,
 			'aria-label': _('Headroom'), 'input': function() {
 				inp.value = sl.value; inp.dispatchEvent(new Event('keyup', { bubbles: true }));
 				inp.dispatchEvent(new Event('change', { bubbles: true })); show();
@@ -838,10 +838,10 @@ function buildRules(view, scope, loaded) {
 			var d = devs[v], name = d.name || (d.addr ? v : d.ip) || v;
 			var sub = d.addr ? _('by address') : [ d.off ? _('not on the network now') : (d.name ? d.ip : ''),
 				name === v ? '' : v ].filter(Boolean).join(' · ');
-			var sel = E('select', { 'class': 'pro-chip-move', 'aria-label': _('Move %s').format(name),
+			var sel = E('select', { 'class': 'pro-chip-move', 'disabled': h.ro() || null, 'aria-label': _('Move %s').format(name),
 				'change': function() { put(v, sel.value); } },
 				CH.map(function(c) { return E('option', { 'value': c[0] }, c[1]); }));
-			var c = E('div', { 'class': 'pro-chip', 'draggable': 'true',
+			var c = E('div', { 'class': 'pro-chip', 'draggable': h.ro() ? 'false' : 'true',
 				'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase(),
 				'dragstart': function(ev) { dragging = v; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', v); c.classList.add('drag'); },
 				'dragend': function() { dragging = null; c.classList.remove('drag'); } }, [
@@ -886,7 +886,7 @@ function buildRules(view, scope, loaded) {
 			E('div', { 'class': 'qos-ex-dev-bar' }, [ q ]),
 			lanes,
 			E('div', { 'class': 'qos-ex-dev-bar' }, [ add,
-				E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add', 'click': doAdd }, _('Add')), err ]),
+				E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add', 'disabled': h.ro() || null, 'click': doAdd }, _('Add')), err ]),
 			E('div', { 'class': 'cbi-value-description' },
 				_('Drag a device to a lane, or use its menu. Gaming first, Low priority last. Not listed? Add its MAC or IP.'))
 		]);

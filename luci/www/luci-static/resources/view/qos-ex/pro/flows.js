@@ -445,7 +445,7 @@ return view.extend({
 		h.morphKids(view.chips, CLASSES.map(function(c) {
 			var a = per[c[0]] || { n: 0, b: 0 };
 			return E('span', { 'class': 'qos-ex-chip qos-ex-chip-btn' + (view.cls && view.cls !== c[0] ? ' dim' : '') +
-				(view.cls === c[0] ? ' on' : ''), 'data-cls': c[0], 'title': c[1] + ' · ' + c[2].join(', ') }, [
+				' qx-key' + (view.cls === c[0] ? ' on' : ''), 'role': 'button', 'tabindex': '0', 'aria-pressed': view.cls === c[0] ? 'true' : 'false', 'data-cls': c[0], 'title': c[1] + ' · ' + c[2].join(', ') }, [
 				sw(c[0]), c[0] + ' ', E('b', {}, String(a.n)),
 				E('span', { 'class': 'qos-ex-muted' }, ' ' + fmtBits(a.b))
 			]);
@@ -502,7 +502,7 @@ return view.extend({
 			var game = isGame(r), s = view.pf[r.dst] || view.pf[r.src];
 			var why = has(r, 'b') ? _('sticky') : has(r, 'f') ? _('fast') : '';
 			var ping = s ? (s.ping | 0) : 0;
-			return E('tr', { 'class': 'tr flow class-flow' + (shown(r) ? ' exp' : ''), 'data-key': r.key,
+			return E('tr', { 'tabindex': '0', 'class': 'tr flow qx-key class-flow' + (shown(r) ? ' exp' : ''), 'data-key': r.key,
 				'style': '--qx-cc:' + (r.cls ? h.classColor(r.cls, 1) : 'transparent') }, [
 				E('td', { 'class': 'td', 'title': r.cls ? CLS_LEAF[r.cls] : '' }, [
 					r.cls ? sw(r.cls) : '', r.cls, r.cls ? E('br') : '', E('code', {}, [ r.dscp || '-' ]),
@@ -602,7 +602,7 @@ return view.extend({
 			});
 			groups.forEach(function(g) {
 				var d = g.d, open = (d.key in view.open) ? !!view.open[d.key] : g.game;
-				out.push(E('tr', { 'class': 'tr grp' + (open ? ' open' : ''), 'data-dev': d.key }, [
+				out.push(E('tr', { 'tabindex': '0', 'class': 'tr grp qx-key' + (open ? ' open' : ''), 'data-dev': d.key }, [
 					E('td', { 'class': 'td', 'colspan': '7', 'title': d.ip }, [
 						open ? '▾ ' : '▸ ', E('b', {}, [ d.name ]),
 						d.ip && d.ip !== d.name ? E('span', { 'class': 'qos-ex-muted' }, [ ' ' + d.ip ]) : '',
