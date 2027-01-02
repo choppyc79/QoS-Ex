@@ -116,7 +116,7 @@ return view.extend({
 			'placeholder': _('Server IP or range, e.g. 1.2.3.4 or 1.2.3.0/24') });
 		function add(verb) {
 			var ip = input.value.trim();
-			if (!ip) return;
+			if (!ip || h.ro()) return;
 			return view.act(verb, ip).then(function(ok) { if (ok) input.value = ''; });
 		}
 		input.addEventListener('keydown', function(ev) { if (ev.key === 'Enter') { ev.preventDefault(); add('whitelist'); } });
@@ -154,8 +154,8 @@ return view.extend({
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Add a server')),
 				E('div', { 'class': 'qos-ex-dev-bar' }, [ input,
-					E('button', { 'class': 'btn cbi-button cbi-button-positive', 'click': ui.createHandlerFn(view, function() { return add('whitelist'); }) }, _('Always allow')),
-					E('button', { 'class': 'btn cbi-button cbi-button-negative', 'click': ui.createHandlerFn(view, function() { return add('blacklist'); }) }, _('Always block')) ]),
+					E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-positive', 'click': ui.createHandlerFn(view, function() { return add('whitelist'); }) }, _('Always allow')),
+					E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-negative', 'click': ui.createHandlerFn(view, function() { return add('blacklist'); }) }, _('Always block')) ]),
 				E('div', { 'class': 'qos-ex-dev-bar' }, clears)
 			])
 		]);
@@ -205,13 +205,14 @@ return view.extend({
 		// Would block: only while a mode is tried (or picked).
 		h.morphKids(refs.chips, CHIPS.filter(function(c) { return c[0] !== 'would' || (cnt.would | 0) > 0 || st === 'would'; }).map(function(c) {
 			var n = c[0] ? (cnt[c[0]] | 0) : all.length;
-			return E('span', { 'class': 'qos-ex-chip qos-ex-chip-btn' + (st === c[0] ? ' on' : (st ? ' dim' : '')),
+			return E('span', { 'role': 'button', 'tabindex': '0', 'aria-pressed': st === c[0] ? 'true' : 'false',
+				'class': 'qos-ex-chip qos-ex-chip-btn qx-key' + (st === c[0] ? ' on' : (st ? ' dim' : '')),
 				'data-st': c[0] }, [ c[1] + ' ', E('b', {}, String(n)) ]);
 		}));
 		refs.clears.forEach(function(b) {
 			var k = b.getAttribute('data-clear'), n = view.lists[k].length;
 			h.setText(b, (k === 'whitelist' ? _('Clear always allowed') : _('Clear always blocked')) + ' (' + n + ')');
-			b.disabled = !n;
+			b.disabled = !n || h.ro();
 		});
 
 		// Country groups are ordered by each group's best (lowest) ping;

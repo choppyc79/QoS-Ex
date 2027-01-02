@@ -294,7 +294,7 @@ return view.extend({
 			var rcls = 'pf2-row' + (s.connected ? ' pf2-connected' : '') + (view._ladOpen === s.ip ? ' open' : '');
 			// Keyed by IP, cells rebuilt only when something shown changed;
 			// the row node and its buttons (bound to this IP) persist.
-			rows.push({ k: s.ip, cls: rcls, sig: [ rcls, s._score, s.ip === view._liveIp, s.ip === bestIp,
+			rows.push({ k: s.ip, key: 1, cls: 'qx-key ' + rcls, sig: [ rcls, s._score, s.ip === view._liveIp, s.ip === bestIp,
 				s.hist_sessions | 0, Math.round((s.hist_dur | 0) / 60), s.fam, s.city, s.country, s.ping, s.hist_jitter, s.jitter,
 				pfLive, pfRate, when, s.gname || '' ].join('|'), cells: function() { return [
 				E('td', {}, [ h.gradePill(s._score), (function() {
@@ -326,7 +326,7 @@ return view.extend({
 					? Math.max(1, Math.round((s.hist_dur | 0) / 60)) + ' min \u00b7 ' + (s.hist_sessions | 0) + (when ? ' \u00b7 ' + when : '')
 					: E('span', { 'class': 'qos-ex-muted' }, _('live'))),
 				E('td', { 'style': 'text-align:right' }, E('button', {
-					'class': 'cbi-button cbi-button-negative pf2-rmbtn',
+					'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-negative pf2-rmbtn',
 					'title': _('Remove from the ladder (drops its grade, keeps its verdict)'),
 					'click': ui.createHandlerFn(view, function() {
 						if (!confirm(_('Remove %s from the ladder? Its grade history is dropped.').format(s.ip))) return;
@@ -358,7 +358,7 @@ return view.extend({
 				: [ 'radius', Math.min(20000, Math.round(km * 1.25)), _('Relax radius to %d km') ];
 			els.push(E('div', { 'class': 'pf2-learn' }, [
 				_('Matchmaking looks stuck: servers blocked, no game started.') + ' ',
-				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
+				E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(view, function() {
 					return h.callPfAction(relax[0], '', relax[1]).then(function(r) {
 						if (!(r && r.ok)) h.notifyErr(_('Action failed'));
 						return view.refresh();
@@ -463,11 +463,11 @@ return view.extend({
 				E('div', { 'class': 'qx-now-empty' }, [
 					E('div', { 'class': 'pro-ping none' }, [ E('span', { 'class': 'pro-ping-n' }, '\u2014') ]),
 					E('div', { 'class': 'qx-now-title' }, act === 'matchmaking' ? _('Matchmaking\u2026') : _('Waiting for a match')),
-					E('div', { 'class': 'qx-sub' }, last
+					E('div', { 'class': 'qx-sub' }, [ last
 						? _('Last played %s on %s%s: %s, grade %s.').format(h.fmtAge(last.ts | 0), last.ip,
 							lwhere ? ' (' + lwhere + ')' : '', last.ping > 0 ? last.ping + ' ms' : '\u2014',
 							h.grade(h.score({ ping: last.ping, hist_jitter: last.jitter, hist_dur: last.dur, hist_gaps: last.gaps })))
-						: _('Start a game: its server shows here.')) ]) ]);
+						: _('Start a game: its server shows here.') ]) ]) ]);
 		}
 
 		// The state card: what runs, which devices, the lists.

@@ -54,7 +54,7 @@ return view.extend({
 		var btnGen, btnCopy, btnForum, btnSave, btnOff;
 		function setBusy(on, msg) {
 			[ btnGen, btnCopy, btnForum, btnSave, btnOff ].forEach(function(b) {
-				if (b) b.disabled = !!on;
+				if (b) b.disabled = !!on || h.ro();
 			});
 			if (on && msg) checkPre.textContent = msg;
 		}
@@ -139,16 +139,16 @@ return view.extend({
 			}).finally(function() { setBusy(false); });
 		}
 
-		btnGen = E('button', { 'class': 'cbi-button cbi-button-action',
+		btnGen = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return runDebug(); }) }, _('Generate debug report'));
-		btnCopy = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnCopy = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return copyReport(false); }) }, _('Copy report'));
-		btnForum = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnForum = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return copyReport(true); }) }, _('Copy for forum'));
-		btnSave = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnSave = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return saveReport(); }) }, _('Save .txt'));
 		var forumNote = E('div', { 'class': 'cbi-value-description', 'style': 'margin-bottom:8px' });
-		btnOff = E('button', { 'class': 'cbi-button cbi-button-reset',
+		btnOff = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-reset',
 			'click': ui.createHandlerFn(self, function() { return disableOffload(); }) }, _('Disable flow offloading'));
 
 		// The report is what the GitHub issue form asks for: its "Debug
@@ -232,7 +232,7 @@ return view.extend({
 		// Plain handlers, not ui.createHandlerFn: that one turns its button
 		// back on once the handler's promise settles, which for Update now is
 		// as soon as the update has started. check() and busy() set these.
-		var btnChk = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		var btnChk = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': function() { check(true); } }, _('Check now'));
 		var btnUpd = E('button', { 'class': 'cbi-button cbi-button-apply', 'disabled': '',
 			'click': function() { runUpdate(); } }, _('Update now'));
@@ -306,21 +306,21 @@ return view.extend({
 			dom.content(updGrid, kids);
 			if (updating) return;
 			btnUpd.textContent = sw ? _('Switch to %s').format(r.branch) : _('Update now');
-			btnUpd.disabled = sw ? !(r.checked && !r.error) : !newer.length;
-			dom.content(updNote, r.error ? E('span', { 'class': 'qos-ex-err' }, [ '⚠ ' + r.error ])
+			btnUpd.disabled = h.ro() || (sw ? !(r.checked && !r.error) : !newer.length);
+			dom.content(updNote, [ r.error ? E('span', { 'class': 'qos-ex-err' }, [ '⚠ ' + r.error ])
 				: (sw && r.checked) ? _('Installed from %s — Switch to %s installs the package of its feed').format(r.installed, r.branch)
 				: r.checked ? (newer.length ? _('Update available — checked %s').format(ago(r.checked))
 				                           : _('Up to date — checked %s').format(ago(r.checked)))
-				: r.off ? _('Automatic check off — use Check now') : _('Not checked yet'));
+				: r.off ? _('Automatic check off — use Check now') : _('Not checked yet') ]);
 		}
 		function check(force) {
 			btnChk.disabled = true;
 			return h.rpcSafe(force ? h.callUpdateCheckNow() : h.callUpdateCheck(), {}).then(function(r) {
 				upd = r._err ? { error: r._err } : r;
-				if (!r._err) { if (!force) cbAuto.checked = !r.off; cbAuto.disabled = false; }
-				if (!r._err && !updating) selBr.disabled = false;
+				if (!r._err) { if (!force) cbAuto.checked = !r.off; cbAuto.disabled = h.ro(); }
+				if (!r._err && !updating) selBr.disabled = h.ro();
 				paintUpd();
-			}).finally(function() { btnChk.disabled = updating; });
+			}).finally(function() { btnChk.disabled = updating || h.ro(); });
 		}
 		// The versions on this card are read once at load, so a finished
 		// update shows 100% and Update complete, then reloads the page, or
@@ -466,7 +466,7 @@ return view.extend({
 		// tab has no saved settings and therefore no Save & Apply footer.
 		// ----------------------------------------------------------------
 		var btnReset = E('button', {
-			'class': 'cbi-button cbi-button-reset',
+			'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-reset',
 			'click': ui.createHandlerFn(self, function() {
 				if (!confirm(_('Erase the QoS-Ex settings? QoS-Ex turns off and Auto Setup opens again.'))) return;
 				return h.callAction('reset_defaults').then(function(res) {
@@ -489,7 +489,7 @@ return view.extend({
 		// its login page: Status behind an ended session, else the logout. The
 		// login returns to Status, not to a QoS-Ex address that is gone.
 		var btnUninst = E('button', {
-			'class': 'cbi-button cbi-button-negative',
+			'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-negative',
 			'click': ui.createHandlerFn(self, function() {
 				if (!confirm(_('Uninstall QoS-Ex?') + '\n\n' +
 					_('Removes QoS-Ex, its settings and server history. This cannot be undone; a settings copy stays in /tmp/qos-ex.bak until reboot.'))) return;
@@ -513,9 +513,9 @@ return view.extend({
 		}, _('Uninstall QoS-Ex'));
 
 		// Settings backup: QoS-Ex Settings.cfg (h.cfgBackup / h.cfgRestore).
-		var btnBackup = E('button', { 'class': 'btn cbi-button cbi-button-action',
+		var btnBackup = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return h.cfgBackup(); }) }, _('Download settings'));
-		var btnRestore = E('button', { 'class': 'btn cbi-button', 'click': function() { h.cfgRestore(); } }, _('Restore from file\u2026'));
+		var btnRestore = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button', 'click': function() { h.cfgRestore(); } }, _('Restore from file\u2026'));
 		var backupSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, _('Settings backup')),
 			E('div', {}, [ btnBackup, ' ', btnRestore ]),
@@ -541,12 +541,12 @@ return view.extend({
 			}) }, _('Undo last Auto Setup'));
 		btnAsUndo.disabled = true;
 		h.callAutosetup('hw').then(function(r) {
-			btnAsUndo.disabled = !/(^|\n)undo=1(\n|$)/.test((r && r.output) || '');
+			btnAsUndo.disabled = h.ro() || !/(^|\n)undo=1(\n|$)/.test((r && r.output) || '');
 		}).catch(function() {});
 		var autoSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, _('Auto Setup')),
 			E('div', {}, [
-				E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(self, function() {
+				E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(self, function() {
 					return h.callAutosetupRun('again', '').then(function(r) {
 						if (!(r && r.ok)) throw new Error((r && r.error) || '?');
 						h.menuGo([ 'autosetup' ]);

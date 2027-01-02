@@ -54,9 +54,6 @@ function runText(verb, ip) {
 	// changes state goes through pf_run, which is write-granted. Deciding it
 	// here, from the verb, keeps every button below unaware of the split --
 	// and keeps the split impossible to forget when a button is added.
-	var MUTATING = { scan: 1, clear: 1, refresh_lists: 1,
-	                 session_reset: 1, reclassify: 1,
-	                 geo_check: 1, livecap: 1 };
 	var call = MUTATING[verb] ? h.callPfRun(verb, ip || '') : h.callPfText(verb, ip || '');
 	return call.then(function(r) {
 		runningVerb = null;
@@ -77,12 +74,14 @@ function runText(verb, ip) {
 	});
 }
 
+var MUTATING = { scan: 1, clear: 1, refresh_lists: 1, session_reset: 1, reclassify: 1, geo_check: 1, livecap: 1 };
+
 // One action row, as System -> Maintenance: button left, what it does right.
 // confirmMsg set = destructive, asks first.
 function row(label, kind, verb, descr, confirmMsg) {
 	return [
 		E('div', {}, E('button', {
-			'class': 'cbi-button cbi-button-' + kind + ' qos-ex-pf-adv-btn',
+			'disabled': (MUTATING[verb] && h.ro()) || null, 'class': 'cbi-button cbi-button-' + kind + ' qos-ex-pf-adv-btn',
 			'click': ui.createHandlerFn(this, function() {
 				if (confirmMsg && !confirm(confirmMsg + '\n\n' + _('Continue?'))) return;
 				return runText(verb);

@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.61 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
+Current: **LuCI app 1.5.5.62 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
 
 ## Installer
 
@@ -14,6 +14,17 @@ Current: **LuCI app 1.5.5.61 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.62
+
+- Security: a device on the LAN could give itself a name holding HTML, and the Overview's **Top devices** card ran it as script in the browser of whoever was logged in. Names are shown as plain text now, and so are the Ping Filter card, the Dashboard's last match line and the update messages, which were built the same way.
+- Fixed: when the router refuses or times out a call, every page says so. Before, the page read as off or empty.
+- Fixed: a login with read access only can look at every page but no longer finds buttons, switches and sliders that do nothing. They are greyed out and a line at the top says why.
+- Fixed: **Shape the line…** showed on the Overview all the time under LuCI's Bootstrap theme. It shows only when the Ping Filter runs without shaping.
+- Fixed: the Health card took the device names out of the WAN mismatch warning in **Needs attention**.
+- Fixed: the Map's **always allowed** and **always blocked** keys could not be read on a light and a dark page, and Maintenance was wider than a phone's screen.
+- Fixed: under a theme that swaps pages in place (Footstrap), each visit to the Overview left its click, key and resize handlers behind.
+- Changed: rows that open and the filter chips work from the keyboard, the Map's sliders and the log pickers have names for screen readers, and the On / Off switches are a darker shade so that their text can be read.
 
 ## LuCI app 1.5.5.61
 
