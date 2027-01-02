@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.64**. For installing and first
+changes. It is written for LuCI app **1.5.5.65**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -678,8 +678,9 @@ the shaper is not running, the page says so and offers the switch or
   Default are normal: that is how a big download is slowed to fit. Only a
   drop in the game's class (Gaming, or Voice under CAKE) is shown in red.
 - **Throughput** — the total, with the shaped rate as a line: nothing can go
-  past it. Under it, a graph for each class on its own scale, so a small
-  game stream shows as well as a big download. The graphs open a minute wide
+  past it. Under it, a row for each class: its graph, drawn up to its own
+  peak so a small game stream shows as well as a big download, then the rate
+  now, its share of the traffic and the peak. The graphs open a minute wide
   and widen to the last 5 minutes.
 - **Queue delay** — how long packets wait in each class. This is the chart
   that shows shaping working: start a big download, and Bulk or Default
