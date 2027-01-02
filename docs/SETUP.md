@@ -695,7 +695,7 @@ internet in the default and Bulk classes, so the page shows what a game,
 browsing and a big download each feel. With HFSC or HTB it also pings `target`
 in the Voice (1:11) and Low (1:14) classes. With CAKE it does not: Voice is the
 game's tin there, and Low has none of its own. Each reading also records the busiest
-core's softirq share (packet work, in %): the **Router CPU** tile and strip
+core's softirq share (packet work, in %): the **Router CPU** strip
 on the page, and the figure beside a spike the router's CPU caused. `udp_host` (the old UDP query) is no
 longer used. It also counts the Gaming class's
 packets and drops (CAKE: the Voice tin's, with 3 or 4 tins). Spikes, one line an hour (30 days)
