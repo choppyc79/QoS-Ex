@@ -759,8 +759,9 @@ not delay out on the internet.
   a break where nothing was measured. They are saved once an hour,
   so a reboot keeps them; a power cut can lose the last hour.
 - **Lag spikes**: when the wait in the Gaming queue, or the browsing ping,
-  stays 30 ms over its lowest of the last hour, or the internet stops
-  answering. A browsing ping that rises only because your own traffic fills
+  is 30 ms over its lowest of the last hour in 3 of the last 5 readings, or the
+  internet stops answering. The browsing and downloads pings go to two
+  addresses: trouble at only one of them is not logged. A browsing ping that rises only because your own traffic fills
   the line is not logged: games do not wait there. Each one shows its cause
   and a fix:
   - **Router CPU**: the router could not keep up. The Cause column adds the
