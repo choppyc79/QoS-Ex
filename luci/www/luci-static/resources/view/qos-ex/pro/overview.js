@@ -1043,8 +1043,8 @@ return view.extend({
 			var d = view.lag, S = (d && d.samples) || [], EV = (d && d.events) || [], lk = h.go([ 'live', 'lagmonitor' ], _('Open'));
 			var lastOf = function(k) { for (var i = S.length - 1; i >= 0; i--) if (S[i][k] != null) return S[i][k]; return null; };
 			var stat = function(k) {
-				var n = 0, sum = 0, mx = 0;
-				S.forEach(function(x) { if (x[k] != null && x[k] >= 0) { n++; sum += x[k]; if (x[k] > mx) mx = x[k]; } });
+				var n = 0, sum = 0, mx = 0, from = S.length ? S[S.length - 1][0] - 300 : 0;
+				S.forEach(function(x) { if (x[0] >= from && x[k] != null && x[k] >= 0) { n++; sum += x[k]; if (x[k] > mx) mx = x[k]; } });
 				return n ? { avg: Math.round(sum / n), max: mx } : null;
 			};
 			var lev = EV.length ? EV[EV.length - 1] : null, lt = d && d.lost ? d.lost : {};
