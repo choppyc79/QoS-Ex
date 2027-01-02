@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.47**. For installing and first
+changes. It is written for LuCI app **1.5.5.48**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -332,9 +332,9 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 | **Bufferbloat** | small | How much your ping rises when the line is busy, as a word grade with the idle ping. |
 | **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
 | **Radar** | large | A compact map of the game servers around your home, with the radius ring, and a sweep. The full map is on **Ping Filter → Map**. |
-| **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server. Opens **Flows**. |
+| **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server and a chart of the last minute of game traffic. Opens **Flows**. |
 | **Best servers** | large | The lowest-ping servers the Ping Filter has seen. |
-| **Gaming queue** (titled **Traffic by class**) | mid | Each class's rate, download and upload, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
+| **Gaming queue** (titled **Traffic by class**) | mid | How much of the shaped rate is in use (outer ring download, inner ring upload) and each class's rate, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
 | **Lag Monitor** | small | The game queue now, its average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause. |
 | **Top devices** | small | Each busy device's download, upload and share, and how many are active. |
 | **Last speed test** | small | Download and upload with the share shaped, idle ping, bufferbloat and when it ran. |
@@ -664,8 +664,10 @@ the shaper is not running, the page says so and offers the switch or
 - **Class cards** — one per class, or per tin under CAKE: the rate now,
   drops and backlog. A class that is dropping packets or holding a backlog
   is outlined in red.
-- **Throughput** — the last 5 minutes, stacked by class, with a dashed line
-  at the shaped rate.
+- **Throughput** — the last minute, one ribbon per class with Gaming (or
+  Voice) in front. Each grid line is ten times the one below, so a small
+  game stream shows beside a big download; read the exact rates on the
+  cards above.
 - **Queue delay** — how long packets wait in each class. This is the chart
   that shows shaping working: start a big download, and Bulk or Default
   rises while Gaming stays flat. Under HFSC / HTB the delay is estimated
@@ -727,8 +729,8 @@ not delay out on the internet.
   or more it links to Setup → Line to try lower rates. If the gateway does
   not answer ping, the browsing ping is used, which can only read worse.
 - **Last 5 minutes**: the pings and the Gaming queue, with the line a
-  spike has to cross, and a dotted **Router CPU** line on its own scale:
-  0 to 100% of the chart's height, whatever the ms scale is.
+  spike has to cross, and below them **Router CPU** in a strip of its own,
+  0 to 100%. Point at either one to read both.
 - **Lag spikes**: when the wait in the Gaming queue stays 30 ms over its
   lowest of the last hour. Each one shows its cause and a fix:
   - **Router CPU**: the router could not keep up. The Cause column adds the

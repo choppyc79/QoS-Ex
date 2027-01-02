@@ -10,7 +10,7 @@
 
 // Stats (Network > QoS-Ex > Live > Stats): the queues live, on two tabs,
 // Download (ingress, IFB) and Upload (egress, WAN). Each has a throughput
-// chart stacked by class, a queue delay chart, the per-class (CAKE: per-tin)
+// ribbon per class, a queue delay chart, the per-class (CAKE: per-tin)
 // counters and tc's own queue details, sampled at the refresh picked in the
 // tab bar. A stopped shaper gets a card that says so instead.
 
@@ -18,8 +18,8 @@
 // long enough to see a download start and the game class hold through it.
 var WIN = 300;
 var PAD_L = 46, PAD_R = 8, PAD_T = 10, PAD_B = 20;
-// Stack, legend and table order, bottom of the stack first: the game class
-// sits on the axis so it is always a visible band, never buried under Bulk.
+// Ribbon, legend and table order, front first: the game class is never
+// hidden behind Bulk.
 var RANK = [ 'Gaming', 'Voice', 'Video', 'Default', 'Best Effort', 'Low', 'Bulk' ];
 function rank(n) {
 	var k = RANK.indexOf(n), m = /^Tin (\d+)$/.exec(n || '');
@@ -144,18 +144,6 @@ function scale(v) {
 	var step = p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10);
 	return { max: Math.ceil(v / step - 1e-9) * step, step: step };
 }
-// Path through the points. Each control point shares its end point's y, so
-// the curve never overshoots a sample: no dip below zero, no false peak.
-function curve(pts, move) {
-	var s = '';
-	for (var i = 0; i < pts.length; i++) {
-		var x = pts[i][0].toFixed(1), y = pts[i][1].toFixed(1);
-		if (!i) { s += (move ? 'M' : 'L') + x + ',' + y; continue; }
-		var xm = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
-		s += 'C' + xm + ',' + pts[i - 1][1].toFixed(1) + ' ' + xm + ',' + y + ' ' + x + ',' + y;
-	}
-	return s;
-}
 function sw(nm) { return E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(nm) }); }
 function ago(t, now) {
 	var s = Math.round((now - t) / 1000);
@@ -195,6 +183,25 @@ function makeChart(title, H) {
 	return ch;
 }
 
+// The throughput chart: a ribbon per class, the game class at the front, on
+// a scale of tens, so a small game stream shows beside a big download.
+function makeRibbon(title, H) {
+	var ch = { rb: h.ribbon(H, _('Rate of each class over the last minute')),
+		note: E('span', { 'class': 'qos-ex-chart-note' }, ''),
+		sub: E('span', { 'class': 'qos-ex-muted' }, ''),
+		right: E('span', { 'class': 'qos-ex-muted' }, '') };
+	ch.node = E('div', { 'class': 'qos-ex-chart-wrap' }, [
+		E('div', { 'class': 'qos-ex-chart-h' }, [ E('span', {}, [ E('b', {}, title), ' ', ch.sub ]), ch.note, ch.right ]),
+		ch.rb.node ]);
+	return ch;
+}
+// 10 kbit/s at the floor, max at the top.
+function logScale(max) {
+	var hi = Math.log(max * 1.15) / Math.LN10, m = [];
+	for (var e = 5; e <= hi; e++) m.push([ Math.pow(10, e), axRate(Math.pow(10, e)) ]);
+	return { f: function(v) { return v > 1e4 ? Math.min(1, (Math.log(v) / Math.LN10 - 4) / (hi - 4)) : 0; }, marks: m };
+}
+
 function hover(ch) {
 	var L = ch.last;
 	if (ch.hx == null || !L || !L.xs.length) {
@@ -214,7 +221,7 @@ function hover(ch) {
 	ch.tip.style.left = (x + 14 + tw > ch.W ? Math.max(0, x - tw - 14) : x + 14) + 'px';
 }
 
-// o = { samp, order, val(s, nm), stack, floor, ref: [v, label], band, marks,
+// o = { samp, order, val(s, nm), floor, band, marks,
 //       fmtAx(v), focus, tip(i) }. x is time: the newest sample on the right
 // edge, WIN seconds across.
 function paint(ch, o) {
@@ -225,19 +232,9 @@ function paint(ch, o) {
 	ch.clipRect.setAttribute('width', pw);
 	var S = o.samp, n = S.length, now = n ? S[n - 1].t : 0, names = o.order;
 	function X(t) { return PAD_L + pw * (1 - (now - t) / (WIN * 1000)); }
-	var vals = [], mx = 0;
-	S.forEach(function(s) {
-		var acc = 0, row = [];
-		names.forEach(function(nm) {
-			var v = o.val(s, nm);
-			if (o.stack) { acc += v || 0; v = acc; }
-			row.push(v);
-			if (v > mx) mx = v;
-		});
-		vals.push(row);
-	});
+	var mx = 0;
+	S.forEach(function(s) { names.forEach(function(nm) { mx = Math.max(mx, o.val(s, nm) || 0); }); });
 	var top = Math.max(mx * 1.1, o.floor || 0);
-	if (o.ref && o.ref[0] > 0 && o.ref[0] <= mx * 1.6) top = Math.max(top, o.ref[0] * 1.05);
 	var sc = scale(top);
 	function Y(v) { return PAD_T + ph * (1 - Math.min(1, Math.max(0, v) / sc.max)); }
 	var g = svgEl('g', {}), t, v, y;
@@ -260,29 +257,15 @@ function paint(ch, o) {
 	});
 	var xs = S.map(function(s) { return X(s.t); });
 	var ser = svgEl('g', { 'clip-path': 'url(#' + ch.clip + ')' });
-	var base = xs.map(function(x) { return [ x, Y(0) ]; });
+	// Lines break where a sample carries no value.
 	names.forEach(function(nm, k) {
-		var col = h.classColor(nm), dim = o.focus && o.focus !== nm, i;
-		if (o.stack) {
-			if (n < 2) return;
-			var pts = xs.map(function(x, i) { return [ x, Y(vals[i][k]) ]; });
-			ser.appendChild(svgEl('path', { 'd': curve(pts, true) + curve(base.slice().reverse(), false) + 'Z',
-				'fill': col, 'fill-opacity': dim ? '0.06' : '0.30', 'stroke': 'none' }));
-			ser.appendChild(svgEl('path', { 'd': curve(pts, true), 'fill': 'none', 'stroke': col,
-				'stroke-width': '1.5', 'stroke-opacity': dim ? '0.2' : '1', 'stroke-linejoin': 'round' }));
-			base = pts;
-			return;
-		}
-		// Plain lines break where a sample carries no value.
-		var seg = [], d = '';
-		for (i = 0; i <= n; i++) {
-			if (i < n && vals[i][k] != null) { seg.push([ xs[i], Y(vals[i][k]) ]); continue; }
-			if (seg.length > 1) d += curve(seg, true);
-			seg = [];
-		}
-		if (d) ser.appendChild(svgEl('path', { 'd': d, 'fill': 'none', 'stroke': col,
-			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': dim ? '0.15' : k ? '0.8' : '1',
-			'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+		var segs = [ [] ];
+		S.forEach(function(s, i) {
+			var v = o.val(s, nm);
+			if (v != null) segs[segs.length - 1].push([ xs[i], Y(v) ]);
+			else segs.push([]);
+		});
+		h.chLine(ser, segs, Y(0), h.classColor(nm), { w: k ? 1.6 : 2.4, fill: 0.2, dim: o.focus && o.focus !== nm });
 	});
 	if (o.marks) S.forEach(function(s, i) {
 		if (!(s.ev > 0)) return;
@@ -291,13 +274,10 @@ function paint(ch, o) {
 		ser.appendChild(t);
 	});
 	g.appendChild(ser);
-	if (o.ref && o.ref[0] > 0 && o.ref[0] <= sc.max) {
-		y = Y(o.ref[0]).toFixed(1);
-		g.appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': W - PAD_R, 'y': (+y - 4).toFixed(1), 'text-anchor': 'end' });
-		t.textContent = o.ref[1];
-		g.appendChild(t);
-	}
+	if (n) names.forEach(function(nm) {
+		var v = o.val(S[n - 1], nm);
+		if (v != null && !(o.focus && o.focus !== nm)) h.chDot(g, xs[n - 1], Y(v), h.classColor(nm));
+	});
 	ch.svg.replaceChild(g, ch.body);
 	ch.body = g;
 	ch.last = { xs: xs, tip: o.tip };
@@ -365,7 +345,7 @@ return view.extend({
 
 		view.cur     = cs;
 		view.samp    = { up: [], down: [] };   // [{ t, r, dl, ev, dr }], oldest first
-		view.order   = { up: [], down: [] };   // stack order, game class first
+		view.order   = { up: [], down: [] };   // front to back, game class first
 		view.rowsNow = { up: [], down: [] };
 		view.prevEv  = { up: null, down: null };
 		view.target  = { up: 0, down: 0 };
@@ -550,25 +530,19 @@ return view.extend({
 			var P = view.pane[d], S = view.samp[d], ord = view.order[d], foc = view.focus[d];
 			var now = S.length ? S[S.length - 1].t : 0, shaped = shapedOf(d), tg = view.target[d] || 5;
 			var tot = S.map(function(s) { var a = 0; ord.forEach(function(nm) { a += rateOf(s, nm); }); return a; });
-			h.setText(P.thr.sub, '· ' + _('stacked by class') + ' · ' + ifName(d) +
-				' · ' + _('shaped at ') + h.fmtRate(shaped));
+			h.setText(P.thr.sub, '· ' + ifName(d) + ' · ' + _('shaped at ') + h.fmtRate(shaped) +
+				' · ' + _('each line is 10 times the one below'));
 			h.setText(P.thr.right, _('peak ') + h.fmtRate(Math.max.apply(null, [ 0 ].concat(tot))));
-			paint(P.thr, { samp: S, order: ord, val: rateOf, stack: true, floor: 1e5, focus: foc,
-				ref: [ shaped, _('shaped') + ' ' + axRate(shaped) ], fmtAx: axRate,
-				tip: function(i) {
-					var s = S[i];
-					return [ E('div', { 'class': 'qos-ex-muted' }, ago(s.t, now)) ].concat(
-						ord.slice().reverse().map(function(nm) {
-							return E('div', {}, [ sw(nm), nm + ' ', E('b', {}, h.fmtRate(rateOf(s, nm))) ]);
-						}),
-						[ E('div', { 'class': 'qos-ex-ch-tot' }, [ _('Total') + ' ', E('b', {}, h.fmtRate(tot[i])) ]) ]);
-				} });
+			P.thr.rb.set({ S: S, scale: logScale(Math.max(shaped, 1e7, Math.max.apply(null, [ 0 ].concat(tot)))),
+				lanes: ord.slice().reverse().map(function(nm) {
+					return { col: h.classColor(nm), val: function(s) { return rateOf(s, nm); }, dim: !!foc && foc !== nm };
+				}) });
 			var any = S.some(function(s) { return !!s.dl; });
 			h.setText(P.dly.sub, '· ' + (isCake() ? _('per tin') : _('per class, estimated from backlog')) +
 				' · ' + _('target') + ' ' + fmtMs(tg));
 			h.setText(P.dly.right, '▼ ' + _('drop / ECN mark'));
 			h.setText(P.dly.note, S.length && !any ? _('no queue data from tc') : '');
-			paint(P.dly, { samp: S, order: ord, val: delayOf, stack: false, floor: tg * 2, band: tg,
+			paint(P.dly, { samp: S, order: ord, val: delayOf, floor: tg * 2, band: tg,
 				marks: true, focus: foc, fmtAx: function(v) { return (+v.toFixed(2)) + 'ms'; },
 				tip: function(i) {
 					var s = S[i];
@@ -622,7 +596,7 @@ return view.extend({
 		var cntLabel = qdiscv === 'cake' ? _('Per-tin counters') : _('Per-class counters');
 		function mkPane(d, label, tcName) {
 			var P = {
-				thr: makeChart(_('Throughput'), 200),
+				thr: makeRibbon(_('Throughput'), 270),
 				dly: makeChart(_('Queue delay'), 140),
 				hero: E('div', { 'class': 'pro-stats-hero' }),
 				cards: E('div', { 'class': 'qx-cls-cards' }),

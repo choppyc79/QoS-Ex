@@ -5,12 +5,21 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.47 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
+Current: **LuCI app 1.5.5.48 · Ping Filter 2.2.0.11 · shaper 3.3.2.16**
 
 ## Installer
 
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.48
+
+- Changed: traffic is drawn as ribbons, one per class, flowing over the last minute: **Throughput** on Live → Stats (each grid line is ten times the one below, so a game's small stream shows beside a big download) and a new chart in the Overview's **Gaming flow** card. The five-minute stacked chart, its hover reading and its dashed line at the shaped rate are gone; the rate, the share in use and the five-minute peak stay above it. With the browser set to reduce motion the ribbons only move when a reading comes in.
+- Added: **Traffic by class** on the Overview has a gauge of how much of the shaped rate is in use, download outside and upload inside.
+- Changed: the ping and delay charts stay flat and glow. On Ping Filter → Dashboard the ping line turns from green to amber to red as it nears the limit.
+- Changed: Lag Monitor draws **Router CPU** in its own strip under the pings, no longer over the ms scale.
+- Changed: new class colours that stay apart for colour-blind readers; Voice and Video were close to the same colour.
+- Fixed: the class bars in **Traffic by class** had no room on a phone. Not router-tested.
 
 ## LuCI app 1.5.5.47
 

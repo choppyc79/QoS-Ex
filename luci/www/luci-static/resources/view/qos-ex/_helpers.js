@@ -261,13 +261,143 @@ function cacheTap(key, fn) {
 	};
 }
 
+// ---- Chart drawing shared by Stats, Lag Monitor and the Ping Filter ------
+var CH_FILL = 0;
+// A glowing line over a soft fill down to y0. segs: [ [ [x, y], ... ], ... ],
+// one list per unbroken run. o: { w, op, fill, dim, stroke }.
+function chLine(g, segs, y0, col, o) {
+	var d = '', a = '', top = y0;
+	segs.forEach(function(s) {
+		if (s.length < 2) return;
+		var p = pfCurve(s, true);
+		d += p;
+		a += p + 'L' + s[s.length - 1][0].toFixed(1) + ',' + y0.toFixed(1) + 'L' + s[0][0].toFixed(1) + ',' + y0.toFixed(1) + 'Z';
+		s.forEach(function(q) { if (q[1] < top) top = q[1]; });
+	});
+	if (!d) return;
+	var op = o.dim ? 0.15 : (o.op || 1), st = o.stroke || col;
+	function path(at) { at.fill = at.fill || 'none'; g.appendChild(pfSvg('path', at)); }
+	if (o.fill && !o.dim && top < y0) {
+		var id = 'qx-chf-' + (++CH_FILL), gr = pfSvg('linearGradient', { 'id': id, 'x1': 0, 'x2': 0, 'y1': top, 'y2': y0, 'gradientUnits': 'userSpaceOnUse' });
+		[ [ 0, o.fill ], [ 1, 0.02 ] ].forEach(function(s) { gr.appendChild(pfSvg('stop', { 'offset': s[0], 'style': 'stop-color:' + col + ';stop-opacity:' + s[1] })); });
+		g.appendChild(gr);
+		path({ 'd': a, 'fill': 'url(#' + id + ')' });
+	}
+	path({ 'd': d, 'style': 'stroke:' + st, 'stroke-width': 7, 'stroke-opacity': op * 0.13, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+	path({ 'd': d, 'style': 'stroke:' + st, 'stroke-width': o.w || 2, 'stroke-opacity': op, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+}
+// The newest reading: a dot in a halo.
+function chDot(g, x, y, col) {
+	g.appendChild(pfSvg('circle', { 'cx': x.toFixed(1), 'cy': y.toFixed(1), 'r': 8, 'style': 'fill:' + col, 'fill-opacity': 0.22 }));
+	g.appendChild(pfSvg('circle', { 'cx': x.toFixed(1), 'cy': y.toFixed(1), 'r': 3, 'style': 'fill:' + col }));
+}
+
+// A moving ribbon chart on a canvas: now at the front right, older readings
+// going away to the left, the first lane at the back. set(o) hands it the
+// samples ([{ t (ms), ... }], oldest first), the lanes ([{ col, val(s), dim }])
+// and the scale ({ f(v) -> 0..1, marks: [[v, label]] }). It eases between
+// samples, so it shows one sample spacing behind the newest. Drawn about 30
+// times a second only while it is on screen; once per set() under reduced motion.
+function qxRibbon(H, label) {
+	var cv = E('canvas', { 'class': 'qx-ribbon', 'style': 'height:' + H + 'px', 'role': 'img', 'aria-label': label });
+	var o = null, run = false, last = 0;
+	var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	function rgba(c, a) {
+		var n = parseInt(c.slice(1), 16);
+		return 'rgba(' + (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+	}
+	function draw() {
+		var w = cv.clientWidth, S = o.S, n = S.length, L = o.lanes.length, dpr = Math.min(2, window.devicePixelRatio || 1);
+		if (!w || !document.body.contains(cv)) return false;
+		if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr); }
+		var g = cv.getContext('2d'), ink = window.getComputedStyle(cv).color;
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		g.clearRect(0, 0, w, H);
+		g.font = '11px ui-monospace, Menlo, Consolas, monospace';
+		g.lineJoin = g.lineCap = 'round';
+		var gap = n > 1 ? Math.min(15000, (S[n - 1].t - S[Math.max(0, n - 6)].t) / Math.min(5, n - 1)) : 1000;
+		var win = Math.max(60000, gap * 20), end = n ? S[n - 1].t : 0, t = still ? end : Math.min(end, Date.now() - gap * 1.15);
+		var rx = w - 48, fl = H - 12, rise = H * 0.84, vx = w * 0.16, vy = H * 0.1, T = 0.06, D = L > 1 ? Math.min(0.5, 0.05 + 0.13 * (L - 1)) : 0, f = o.scale.f;
+		// Age (ms), height (0..1) and depth to a point on the canvas.
+		function P(a, y, z) {
+			var k = 1 / (1 + z + a / win * 0.85), x = rx - a / win * w * 1.45;
+			return [ vx + (x - vx) * k, vy + (fl - vy - y * rise) * k ];
+		}
+		function line(p) { g.beginPath(); p.forEach(function(q) { g.lineTo(q[0], q[1]); }); }
+		function fade(at) {
+			var gr = g.createLinearGradient(P(win, 0, D)[0], 0, rx, 0);
+			gr.addColorStop(0, at(0)); gr.addColorStop(0.35, at(0.45)); gr.addColorStop(1, at(1));
+			return gr;
+		}
+		g.lineWidth = 1;
+		g.strokeStyle = g.fillStyle = ink;
+		g.globalAlpha = 0.13;
+		var i;
+		for (i = 0; i <= 4; i++) { line([ P(0, 0, (D + T) * i / 4), P(win, 0, (D + T) * i / 4) ]); g.stroke(); }
+		for (i = t % (win / 9); i < win; i += win / 9) { line([ P(i, 0, 0), P(i, 0, D + T) ]); g.stroke(); }
+		o.scale.marks.forEach(function(m) {
+			var y = f(m[0]), p = P(0, y, 0);
+			g.globalAlpha = 0.16;
+			line([ p, P(0, y, D + T), P(win, y, D + T) ]); g.stroke();
+			g.globalAlpha = 0.7;
+			g.fillText(m[1], p[0] + 7, Math.max(10, p[1] + 4));
+		});
+		g.globalAlpha = 1;
+		if (n < 2) return true;
+		var step = win / 170, old = Math.max(S[0].t, t - win);
+		o.lanes.forEach(function(ln, k) {
+			var z = L > 1 ? D * (1 - k / (L - 1)) : 0, j = n - 1, pts = [], q = t;
+			while (q >= old) {
+				while (j > 0 && S[j].t > q) j--;
+				var v = ln.val(S[j]) || 0, e;
+				if (j < n - 1 && q > S[j].t) {
+					e = (q - S[j].t) / (S[j + 1].t - S[j].t); e = e * e * (3 - 2 * e);
+					v = v * (1 - e) + (ln.val(S[j + 1]) || 0) * e;
+				}
+				pts.push([ t - q, f(v) ]);
+				// Fixed time steps, so the shape moves instead of shimmering.
+				q = (Math.ceil(q / step) - 1) * step;
+			}
+			if (pts.length < 2) return;
+			var A = pts.map(function(p) { return P(p[0], p[1], z); }), B = pts.map(function(p) { return P(p[0], p[1], z + T); });
+			var dm = ln.dim ? 0.2 : 1;
+			function tint(a) { return fade(function(s) { return rgba(ln.col, a * s * dm); }); }
+			line(B.concat(A.slice().reverse())); g.closePath(); g.fillStyle = tint(0.6); g.fill();
+			line([ P(0, 0, z) ].concat(A, [ P(pts[pts.length - 1][0], 0, z) ])); g.closePath(); g.fillStyle = tint(0.36); g.fill();
+			[ [ 8, 0.12 ], [ 4, 0.2 ], [ 2, 1 ] ].forEach(function(s) { line(A); g.lineWidth = s[0]; g.strokeStyle = tint(s[1]); g.stroke(); });
+			line([ A[0], B[0], P(0, 0, z + T), P(0, 0, z) ]); g.closePath(); g.fillStyle = rgba(ln.col, 0.75 * dm); g.fill();
+			var x = A[0][0], y = A[0][1], h = g.createRadialGradient(x, y, 0, x, y, 15);
+			h.addColorStop(0, rgba(ln.col, 0.7 * dm)); h.addColorStop(1, rgba(ln.col, 0));
+			g.fillStyle = h; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill();
+			g.fillStyle = ink; g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill();
+		});
+		return true;
+	}
+	// Stops when the chart is hidden or gone; the next set() starts it again.
+	function tick(now) {
+		if (now - last >= 30) {
+			var r = cv.getBoundingClientRect();
+			last = now;
+			if (!document.body.contains(cv) || !r.width) { run = false; return; }
+			if (r.bottom > 0 && r.top < window.innerHeight) draw();
+		}
+		window.requestAnimationFrame(tick);
+	}
+	return { node: cv, set: function(v) {
+		o = v;
+		if (!draw() || still || run) return;
+		run = true;
+		window.requestAnimationFrame(tick);
+	} };
+}
+
 // ---- Ping Filter live chart (Dashboard; a small one on the Overview) -----
 // Built like the Stats charts: the SVG viewBox follows the box's pixel width
 // (axis text is never stretched), x is real time from the ring's timestamps
 // (a break in play is a break in the line), hover gives a crosshair +
 // tooltip. The chart node is made once per view and kept, so hover survives
 // a poll. mini: no axes, grid or labels, 72px high.
-var C_LAT = '#D85A30', C_JIT = '#378ADD', C_PPS = '#7cb0d0', CH_GAP = 20;
+var C_LAT = 'var(--qx-good)', C_JIT = '#3987e5', C_PPS = '#7cb0d0', CH_GAP = 20;
 var CH_FULL = { l: 46, r: 8, t: 10, b: 20, h: 170 }, CH_MINI = { l: 2, r: 2, t: 6, b: 4, h: 72 };
 
 function pfSvg(name, attrs) {
@@ -366,11 +496,6 @@ function pfPaintChart(ch, tele, basePing, limit) {
 		out.push(seg);
 		return out.filter(function(r) { return r.length > 1; });
 	}
-	function line(val, col, w) {
-		var d = runs(val).map(function(r) { return pfCurve(r, true); }).join('');
-		if (d) g.appendChild(pfSvg('path', { 'd': d, 'fill': 'none', 'stroke': col, 'stroke-width': w,
-			'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-	}
 	var g = pfSvg('g', {}), t, v, y;
 	// Packet rate backdrop: relative to its own peak, lower 60% of the plot.
 	if (mp > 0) runs(function(x) { return PAD_T + ph * (1 - 0.6 * (x.pps || 0) / mp); }).forEach(function(r) {
@@ -400,9 +525,20 @@ function pfPaintChart(ch, tele, basePing, limit) {
 			g.appendChild(t);
 		}
 	}
-	line(function(x) { return Y(x.jitter || 0); }, C_JIT, '1.2');
-	line(function(x, i) { return Y(lat[i]); }, C_LAT, '2');
-	g.appendChild(pfSvg('circle', { 'cx': xs[n - 1].toFixed(1), 'cy': Y(lat[n - 1]).toFixed(1), 'r': 3, 'fill': C_LAT }));
+	chLine(g, runs(function(x) { return Y(x.jitter || 0); }), Y(0), C_JIT, { w: 1.2 });
+	// Latency: green, amber from 70% of the limit, red from the limit up.
+	var lst = null;
+	if (limit > 0) {
+		lst = 'qx-chf-' + (++CH_FILL);
+		var lg = pfSvg('linearGradient', { 'id': lst, 'x1': 0, 'x2': 0, 'y1': Y(0), 'y2': Y(sc.max), 'gradientUnits': 'userSpaceOnUse' });
+		[ [ 0, 'good' ], [ 0.68, 'good' ], [ 0.72, 'ok' ], [ 0.98, 'ok' ], [ 1, 'bad' ] ].forEach(function(s) {
+			lg.appendChild(pfSvg('stop', { 'offset': Math.min(1, s[0] * limit / sc.max), 'style': 'stop-color:var(--qx-' + s[1] + ')' }));
+		});
+		g.appendChild(lg);
+	}
+	chLine(g, runs(function(x, i) { return Y(lat[i]); }), Y(0), C_LAT, { fill: 0.28, stroke: lst ? 'url(#' + lst + ')' : null });
+	var ln = lat[n - 1];
+	chDot(g, xs[n - 1], Y(ln), !(limit > 0) || ln < limit * 0.7 ? C_LAT : ln < limit ? 'var(--qx-ok)' : 'var(--qx-bad)');
 	ch.svg.replaceChild(g, ch.body);
 	ch.body = g;
 	function row(col, label, val) {
@@ -1094,6 +1230,39 @@ return baseclass.extend({
 		} };
 	},
 
+	// Line in use (the Overview's Traffic by class): download on the outer
+	// arc, upload on the inner, each against its shaped rate. set() takes
+	// [ share 0..1 or null, rate in bit/s or null ] for each.
+	qxDial: function() {
+		var A0 = Math.PI * 0.8, SP = Math.PI * 1.4, C = 100, arcs = [], txt = [];
+		function xy(r, f) { return (C + r * Math.cos(A0 + SP * f)).toFixed(1) + ',' + (C + r * Math.sin(A0 + SP * f)).toFixed(1); }
+		function d(r) { return 'M' + xy(r, 0) + 'A' + r + ',' + r + ' 0 1 1 ' + xy(r, 1); }
+		function add(n, at, t) { var e = pfSvg(n, at); if (t != null) e.textContent = t; svg.appendChild(e); return e; }
+		var svg = pfSvg('svg', { 'viewBox': '0 0 200 176', 'role': 'img' }), box = E('span', { 'class': 'qx-dial' });
+		box.appendChild(svg);
+		[ [ 74, 12, this.classColor('Bulk') ], [ 57, 8, this.classColor('Gaming') ] ].forEach(function(a) {
+			add('path', { 'd': d(a[0]), 'class': 'qx-dial-rail', 'stroke-width': a[1] });
+			arcs.push([ [ a[1] + 8, 0.15 ], [ a[1], 1 ] ].map(function(s) {
+				return add('path', { 'd': d(a[0]), 'class': 'qx-dial-arc', 'pathLength': 100, 'stroke': a[2], 'stroke-width': s[0], 'stroke-opacity': s[1],
+					'stroke-dasharray': '100 200', 'stroke-dashoffset': 101 });
+			}));
+		});
+		[ 0, 0.25, 0.5, 0.75, 1 ].forEach(function(f) {
+			var p = xy(91, f).split(',');
+			add('text', { 'x': p[0], 'y': +p[1] + 3, 'class': 'qx-dial-ax' }, f * 100 + '%');
+		});
+		txt = [ add('text', { 'x': C, 'y': 98, 'class': 'qx-dial-dn' }), add('text', { 'x': C, 'y': 116, 'class': 'qx-dial-up' }) ];
+		add('text', { 'x': C, 'y': 131, 'class': 'qx-dial-ax' }, 'Mbit/s');
+		return { node: box, set: function(dn, up) {
+			[ dn, up ].forEach(function(v, k) {
+				var f = Math.max(0, Math.min(1, v[0] || 0)), m = v[1] == null ? '\u2014' : (v[1] / 1e6).toFixed(v[1] < 1e8 ? 1 : 0);
+				arcs[k].forEach(function(p) { p.setAttribute('stroke-dashoffset', f > 0 ? (100 - f * 100).toFixed(1) : 101); });
+				txt[k].textContent = (k ? '\u2191 ' : '\u2193 ') + m;
+			});
+			svg.setAttribute('aria-label', _('Line in use') + ': ' + txt[0].textContent + ', ' + txt[1].textContent + ' Mbit/s');
+		} };
+	},
+
 	// An on/off switch (role=switch). o: { label, on, disabled, title,
 	// change(want) -> Promise resolving false to keep the old state }.
 	// A disabled switch can still be turned off. el.qxSet(on, disabled,
@@ -1148,18 +1317,19 @@ return baseclass.extend({
 		return (list || []).filter(function(x) { return x.kind === 'cake'; })[0];
 	},
 
-	// Fixed hexes, not theme tokens: a chart series must keep the same colour
-	// when the LuCI theme flips, and SVG stroke attributes do not accept
-	// var(). Ordered worst-to-best so the palette reads as a priority ramp.
+	// Fixed hexes, not theme tokens: a class keeps its colour when the LuCI
+	// theme flips, and the ribbon's canvas needs the numbers. Neighbours in
+	// the stack order stay apart for red-green colour blindness too. CAKE has
+	// no Gaming class: games sit in its Voice tin, so Voice takes the colour.
 	classColor: function(name) {
 		var C = {
-			'Gaming':      '#33cc66',
-			'Voice':       '#4aa3ff',
-			'Video':       '#b07bff',
-			'Default':     '#8b93a7',
-			'Best Effort': '#8b93a7',
-			'Low':         '#e0a800',
-			'Bulk':        '#e04545'
+			'Gaming':      '#12a48a',
+			'Voice':       this.qdiscCfg() === 'cake' ? '#12a48a' : '#d95926',
+			'Video':       '#9085e9',
+			'Default':     '#c98500',
+			'Best Effort': '#c98500',
+			'Low':         '#d55181',
+			'Bulk':        '#3987e5'
 		};
 		if (C[name]) return C[name];
 		var P = [ '#5bc0be', '#f0932b', '#c56cf0', '#7ed6df', '#e77f67', '#95a5a6' ];
@@ -2567,6 +2737,7 @@ return baseclass.extend({
 	// Ping Filter live chart: pfChart(mini) makes it, pfChartPaint draws
 	// tele.samples into it at its box width (after it is in the document).
 	PFC: { lat: C_LAT, jit: C_JIT, pps: C_PPS },
+	chLine: chLine, chDot: chDot, ribbon: qxRibbon,
 	pfChart: function(mini) { return pfMakeChart(mini); },
 	pfChartPaint: function(ch, tele, basePing, limit) { pfPaintChart(ch, tele, basePing, limit); },
 	parseTcText: function(txt) { return parseTcText(txt); },

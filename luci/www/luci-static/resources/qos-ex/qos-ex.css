@@ -1073,12 +1073,16 @@ details.qos-ex-raw > summary {
 .qos-ex-chart { overflow: visible; }
 .qos-ex-ch-grid { stroke: currentColor; stroke-opacity: .10; }
 .qos-ex-ch-base { stroke: currentColor; stroke-opacity: .30; }
-.qos-ex-ch-ref { stroke: currentColor; stroke-opacity: .55; stroke-dasharray: 5 4; }
-.qos-ex-ch-cpu { fill: none; stroke: currentColor; stroke-opacity: .5; stroke-width: 1.3; stroke-dasharray: 2 3; stroke-linejoin: round; }
-.qos-ex-ch-band { fill: #33cc66; fill-opacity: .09; }
+.qos-ex-ch-ref { stroke: var(--qx-bad); stroke-opacity: .85; stroke-dasharray: 5 4; }
+.qos-ex-ch-band { fill: var(--qx-good); fill-opacity: .09; }
 .qos-ex-ch-ax { fill: currentColor; fill-opacity: .55; font-size: 10px; }
-.qos-ex-ch-mark { fill: #e04545; font-size: 9px; }
+.qos-ex-ch-mark { fill: var(--qx-bad); font-size: 9px; }
 .qos-ex-ch-cross { stroke: currentColor; stroke-opacity: .45; pointer-events: none; }
+/* The ribbon charts (h.ribbon): grid and axis text take this colour. */
+.qx-ribbon { display: block; width: 100%; color: inherit; }
+.qx-gflow-ch { margin: 0 0 10px; }
+.qx-gflow-ch .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 6px 0 0; }
+.qx-gflow-ch b { margin-right: 16px; font-variant-numeric: tabular-nums; }
 .qos-ex-ch-tip {
 	position: absolute;
 	top: 4px;
@@ -1968,6 +1972,25 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-mini-2 .qx-big small { font-size: 11px; }
 .pro-upd-new { color: var(--qx-ok, #ffb020); font-weight: 600; }
 .pro-cls-foot { margin-top: 8px; }
+/* Traffic by class: the line-in-use dial beside the class bars. */
+.pro-cls { container-type: inline-size; }
+.pro-cls-split { display: flex; align-items: center; gap: 12px 28px; }
+.pro-cls-split > :last-child { flex: 1 1 0; min-width: 0; }
+/* A span around the svg: Footstrap restyles any svg directly inside a styled div. */
+.qx-dial { flex: 0 0 200px; width: 200px; }
+.qx-dial svg { display: block; width: 100%; height: auto; }
+.pro-cls .pro-cls-row { grid-template-columns: 90px minmax(0, 1fr) 21em; }
+.pro-cls .pro-cls-v { white-space: nowrap; }
+@container (max-width: 720px) { .pro-cls-split { flex-direction: column; align-items: stretch; } .qx-dial { flex: none; align-self: center; } }
+@container (max-width: 480px) { .pro-cls .pro-cls-row { grid-template-columns: auto 1fr; gap: 4px 10px; } .pro-cls .pro-cls-row > :nth-child(2) { grid-area: 2 / 1 / auto / span 2; } }
+.qx-dial-rail, .qx-dial-arc { fill: none; stroke-linecap: round; }
+.qx-dial-rail { stroke: var(--qx-line); }
+.qx-dial-arc { transition: stroke-dashoffset .8s ease; }
+@media (prefers-reduced-motion: reduce) { .qx-dial-arc { transition: none; } }
+.qx-dial text { fill: currentColor; text-anchor: middle; }
+.qx-dial .qx-dial-ax { font-size: 9px; fill-opacity: .7; }
+.qx-dial-dn { font: 700 20px var(--qx-mono); }
+.qx-dial-up { font: 600 14px var(--qx-mono); }
 /* A card with room (few modules on, or a wide screen) lays its figures out in columns, not stretched edge to edge. */
 .pro-mini { container-type: inline-size; }
 @container (min-width: 520px) {
