@@ -372,6 +372,9 @@ return view.extend({
 			dom.content(view.root, kids);
 			return;
 		}
+		// Measured before the chart moves into the new cards: a layout read while
+		// it is out of the page finds a shorter page, and the scroll jumps up.
+		var pw = view.root.clientWidth - 40;
 		var S = d.samples || [], ev = (d.events || []).slice().reverse(), lost = d.lost || {};
 		// The server in play and its ping, from the newest sample: after a
 		// match the server column reads "-" and no older ping shows.
@@ -436,7 +439,7 @@ return view.extend({
 		]));
 
 		// Kept until it would differ, so pointing at an hour survives a refresh.
-		var pw = view.root.clientWidth - 40, psig = [ view.hAt, view.days, pw ].join();
+		var psig = [ view.hAt, view.days, pw ].join();
 		if (view.primeSig !== psig) { view.primeSig = psig; view.prime = primeTime(view.hourly || [], view.days, pw); }
 		var sw = [ 7, 30 ].map(function(k) {
 			return E('button', { 'class': 'cbi-button qx-mini' + (view.days === k ? ' sel' : ''),
