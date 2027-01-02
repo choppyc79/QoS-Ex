@@ -59,7 +59,7 @@ return view.extend({
 		// One log card: title with a line-count picker, the text, and the
 		// scroll position kept across refreshes unless it sat at the bottom.
 		function logCard(src, title, sub) {
-			var pre = E('pre', { 'class': 'qos-ex-pre pro-logpre', 'id': 'qos-ex-log-' + src,
+			var pre = E('pre', { 'class': 'qos-ex-pre pro-logpre', 'tabindex': '0', 'id': 'qos-ex-log-' + src,
 				'style': 'overflow:auto;margin:0' }, '');
 			view.el['qos-ex-log-' + src] = pre;
 			var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto', 'aria-label': _('Lines shown: %s').format(title),
@@ -174,7 +174,7 @@ return view.extend({
 			return E('div', { 'class': 'cbi-section qos-ex-card qos-ex-card-err' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, [ e[0],
 					E('span', { 'class': 'qos-ex-muted', 'style': 'font-size:12px' }, e[1]) ]),
-				E('pre', { 'class': 'qos-ex-pre qos-ex-pre-err', 'style': 'max-height:30vh;overflow:auto;margin:0' }, [ e[2] ])
+				E('pre', { 'class': 'qos-ex-pre qos-ex-pre-err', 'tabindex': '0', 'style': 'max-height:30vh;overflow:auto;margin:0' }, [ e[2] ])
 			]);
 		}) : E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, _('nft load errors')),

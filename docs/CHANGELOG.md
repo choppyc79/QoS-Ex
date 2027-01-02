@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.62 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
+Current: **LuCI app 1.5.5.64 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
 
 ## Installer
 
@@ -14,6 +14,15 @@ Current: **LuCI app 1.5.5.62 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.64
+
+- Fixed: with the Footstrap theme the column titles of the Servers list and the Dashboard's Quality ladder scrolled away with the rows. They stay at the top of the box now.
+- Changed: the Quality ladder no longer looks like a box inside a box: its table sits straight on the card.
+- Fixed: a table scrolled sideways jumped back to the left at each refresh: Gaming flow on the Overview, Lag spikes, and the Dashboard's Now playing row.
+- Fixed: Gaming flow on the Overview cut off ordinary IPv4 addresses, and its Total column ran off the card under Bootstrap. Its columns fit their contents now, in slightly smaller text when the card is narrow.
+- Fixed: on a phone an IPv4 address in the Servers list broke over two lines, and under Footstrap the Allow, Block and × buttons ran past the end of the table.
+- Changed: every scroll box can be reached and scrolled with the keyboard, warnings in the logs are readable on a light page, and a device name cut short in Setup and Auto Setup shows in full when pointed at.
 
 ## LuCI app 1.5.5.62
 

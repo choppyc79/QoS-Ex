@@ -443,7 +443,7 @@ return view.extend({
 		});
 		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, _('Lag spikes')),
-			E('div', { 'class': 'qos-ex-conn-wrap' }, [ E('table', { 'class': 'table qos-ex-conn' }, [
+			E('div', { 'class': 'qos-ex-conn-wrap', 'tabindex': '0', 'role': 'region', 'aria-label': _('Lag spikes') }, [ E('table', { 'class': 'table qos-ex-conn' }, [
 				E('tr', { 'class': 'tr table-titles' }, [ _('When'), _('Ping'), _('Lasted'), _('Cause'), _('Busiest device'), _('In a match'), _('Fix') ]
 					.map(function(c, k) { return E('th', { 'class': 'th' + (k === 1 || k === 2 ? ' right' : '') }, c); }))
 			].concat(rows.length ? rows : [ E('tr', { 'class': 'tr placeholder' }, [
@@ -461,7 +461,7 @@ return view.extend({
 			E('h3', { 'class': 'qos-ex-card-title' }, [ _('Prime Time'), E('span', { 'class': 'qx-pfctl' }, sw) ])
 		].concat(view.prime)));
 
-		dom.content(view.root, kids);
+		h.scrollKeepAll(view.root, [ '.qos-ex-conn-wrap' ], function() { dom.content(view.root, kids); });
 		paintChart(view.chart, view.win === DAY ? view.day || [] : S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30), view.win, d.events || [], d.int || 5);
 	},
 

@@ -143,7 +143,7 @@ return view.extend({
 			E('div', { 'class': 'cbi-section qos-ex-card pro-lobbycard' }, [
 				E('h3', { 'class': 'qos-ex-card-title' }, _('Server lobby')),
 				chips, bar,
-				E('div', { 'class': 'pf-serverlist-wrap' }, table),
+				E('div', { 'class': 'pf-serverlist-wrap', 'tabindex': '0', 'role': 'region', 'aria-label': _('Server lobby') }, table),
 				E('div', { 'class': 'qos-ex-muted pf-keyline' }, [
 					_('Click a server for its details.'), ' ',
 					E('span', { 'class': 'pf-badge-connected' }), ' ', _('on it now'), ' · ',

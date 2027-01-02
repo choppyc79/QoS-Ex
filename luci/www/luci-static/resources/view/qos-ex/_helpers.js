@@ -2517,7 +2517,7 @@ return baseclass.extend({
 	// place.
 	sboxTable: function(summary, tblClass, headRow, closed) {
 		var body = E('tbody', {});
-		var box = E('div', { 'class': 'qos-ex-sbox' }, E('table', { 'class': tblClass }, [ E('thead', {}, headRow), body ]));
+		var box = E('div', { 'class': 'qos-ex-sbox', 'tabindex': '0', 'role': 'region', 'aria-label': summary || _('Flows') }, E('table', { 'class': tblClass }, [ E('thead', {}, headRow), body ]));
 		var node = summary ? E('details', closed ? { 'class': 'qos-ex-raw' } : { 'class': 'qos-ex-raw', 'open': '' },
 			[ E('summary', {}, summary), box ]) : box;
 		// Scrollbar track starts under the sticky header: follow its height.
@@ -2885,7 +2885,7 @@ return baseclass.extend({
 				return [
 					E('td', {}, [ conn ? E('span', { 'class': 'pf-badge-connected' + (playing ? ' pf-live' : ''),
 						'title': playing ? _('Playing on this server now') : _('Connected now') }) : '', conn ? ' ' : '', badge ].concat(tags, dropTxt)),
-					E('td', {}, [ E('code', {}, [ r.ip ]),
+					E('td', {}, [ E('code', { 'class': r.ip.indexOf(':') < 0 ? 'qx-nb' : '' }, [ r.ip ]),
 						r.gname ? E('span', { 'class': 'qos-ex-muted' }, [ ' \u00b7 ' + r.gname ]) : '',
 						r.fam === 'v6' ? E('span', { 'class': 'label pf-fam6', 'title': _('IPv6 server') }, 'v6') : '' ]),
 					E('td', {}, [ loc ]),

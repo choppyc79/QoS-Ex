@@ -845,8 +845,8 @@ function buildRules(view, scope, loaded) {
 				'data-q': [ d.name, d.ip, v ].join(' ').toLowerCase(),
 				'dragstart': function(ev) { dragging = v; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', v); c.classList.add('drag'); },
 				'dragend': function() { dragging = null; c.classList.remove('drag'); } }, [
-				E('div', { 'class': 'pro-chip-id' }, [ E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
-					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]), sel ]);
+				E('div', { 'class': 'pro-chip-id' }, [ E('div', { 'class': 'qos-ex-dev-name', 'title': name }, [ name ]),
+					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted', 'title': sub }, [ sub || ' ' ]) ]), sel ]);
 			return chipOf[v] = c;
 		}
 		var lanes = E('div', { 'class': 'pro-lanes' }, CH.map(function(c) {
@@ -1107,7 +1107,7 @@ function buildRules(view, scope, loaded) {
 	var rsEmpty = _('(table not loaded — is QoS-Ex running?)');
 	var rsText = (loaded && loaded[1] && loaded[1].output) || '';
 	var pre = E('pre', {
-		'class': 'qos-ex-pre',
+		'class': 'qos-ex-pre', 'tabindex': '0',
 		'style': 'max-height:60vh;overflow:auto;margin:0;white-space:pre'
 	}, [ rsText || '\u2026' ]);
 

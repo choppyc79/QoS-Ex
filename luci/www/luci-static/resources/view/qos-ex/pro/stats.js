@@ -33,7 +33,7 @@ function fmtUs(us) {
 }
 function num(v) { return (v == null || v === '') ? '\u2014' : String(v); }
 function stockTable(cols, rows, empty) {
-	return E('div', { 'class': 'qos-ex-conn-wrap' }, [
+	return E('div', { 'class': 'qos-ex-conn-wrap', 'tabindex': '0', 'role': 'region', 'aria-label': _('Queue details') }, [
 		E('table', { 'class': 'table qos-ex-conn' }, [
 			E('tr', { 'class': 'tr table-titles' }, cols.map(function(c) {
 				return E('th', { 'class': 'th' + (c[1] ? ' right' : '') }, [ c[0] ]);
@@ -470,7 +470,7 @@ return view.extend({
 				]),
 				E('div', { 'class': 'cbi-section qos-ex-card' }, [
 					E('h3', { 'class': 'qos-ex-card-title' }, [ label, ' — ', cntLabel ]),
-					E('div', { 'class': 'qos-ex-ctbl-wrap' },
+					E('div', { 'class': 'qos-ex-ctbl-wrap', 'tabindex': '0', 'role': 'region', 'aria-label': cntLabel },
 						E('table', { 'class': 'qos-ex-tbl qos-ex-ctbl' }, [ E('thead', {}, head), P.tbody, P.tfoot ]))
 				]),
 				E('div', { 'class': 'cbi-section qos-ex-card' }, [

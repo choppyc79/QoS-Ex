@@ -914,6 +914,7 @@ details.qos-ex-raw > summary {
 :is(.pf2-ladder, .pf-rows) tr.open > td { background: var(--background-color-low, #f7f7f7); }
 .pf-rows td.pf-acts { white-space: nowrap; }
 .pf-rows td.pf-acts .pf-actbtn { margin-left: 4px; }
+#view .pf-rows .pf-actbtn { white-space: nowrap; }
 .qos-ex-pf-adv-rows { grid-template-columns: max-content 1fr; align-items: center; }
 .qos-ex-pf-adv-rows .qos-ex-pf-adv-btn { width: 100%; }
 @media (max-width: 600px) { .qos-ex-pf-adv-rows { grid-template-columns: 1fr; } .qos-ex-pf-adv-rows > div:nth-child(even) { padding-top: 0; } }
@@ -1028,8 +1029,10 @@ details.qos-ex-raw > summary {
 	border: 3px solid var(--background-color-medium, #eee);
 	border-radius: 6px;
 }
-/* The ladder fits its rows, up to 360px, then scrolls. */
-.qos-ex-sbox.pf2-ladder-scroll { height: auto; max-height: 360px; min-height: 0; overflow-y: auto; }
+/* The ladder fits its rows, up to 360px, then scrolls. No frame of its own:
+ * its card is the box. */
+.qos-ex-sbox.pf2-ladder-scroll { height: auto; max-height: 360px; min-height: 0; overflow-y: auto; border: 0; background: none; }
+#view .pf2-ladder-scroll .pf2-ladder > thead th { background: var(--px-p1, var(--background-color-high, #fff)); }
 .qos-ex-sbox > table { border-collapse: separate; border-spacing: 0; margin: 0; }
 .qos-ex-sbox > table > thead th {
 	position: sticky;
@@ -1047,6 +1050,11 @@ details.qos-ex-raw > summary {
  * a cascade layer, and so does the <head> copy of this sheet under footstrap:
  * #view keeps this ahead of it there too. */
 #view :is(.qos-ex-sbox, .qos-ex-conn-wrap, .qos-ex-ctbl-wrap, .pf-serverlist-wrap, .qx-hscroll, .pf2-now-wrap) :is(th, .th) { top: 0; }
+/* footstrap makes a plain table its own sideways scroll box (display: block;
+ * overflow-x: auto), so in our boxes the titles stuck to the table, not the
+ * box, and scrolled away with the rows. Our box does the scrolling. */
+#view :is(.qos-ex-sbox, .qos-ex-ctbl-wrap, .pf-serverlist-wrap, .pf2-now-wrap) > table:not(.table):not(.cbi-section-table):not(.fs-dt) { display: table; max-width: none; overflow: visible; }
+.qos-ex-tbl code.qx-nb { white-space: nowrap; overflow-wrap: normal; }
 
 /* The map sits in a faint frame. */
 .pf-map-only #pf-map {
@@ -1336,7 +1344,9 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-now .pf2-spark { margin: 4px 0 0; }
 .qx-nowstats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--qx-line); font-size: 12.5px; }
 .qx-nowstats b { font-variant-numeric: tabular-nums; }
-.qx-hscroll { overflow-x: auto; }
+.qx-hscroll { overflow-x: auto; container-type: inline-size; }
+.qx-gflow .qos-ex-conn :is(.td, .th) { padding-inline: 4px !important; }
+@container (max-width: 760px) { #view .qx-gflow table.qos-ex-conn { font-size: 11px; } }
 .qx-gflow table.qos-ex-conn { table-layout: fixed; width: 100%; min-width: 92ch; margin: 0; }
 .qx-gflow-empty { padding: 8px 0 4px; }
 @media (max-width: 800px) {
@@ -1442,7 +1452,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 /* System (1.3.2.0): health dots while the shaper is off, log levels. */
 .qos-ex-check.idle .dot { background: color-mix(in srgb, currentColor 30%, transparent); }
 .qx-log-err  { color: var(--qx-bad); font-weight: bold; }
-.qx-log-warn { color: var(--qx-ok); }
+.qx-log-warn { color: color-mix(in srgb, var(--qx-ok) 40%, currentColor); }
 
 /* Dashboard: the Now playing server's row table, under its stats. */
 .pf2-now-wrap { overflow-x: auto; margin: 10px 0 0; }
@@ -2230,7 +2240,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 /* Overview Gaming flow: keep a port from reading as part of the neighbouring
  * address (59330 | 63.187.31.154), and mute the ports against the addresses. */
 .qx-gflow .td:nth-child(4), .qx-gflow .th:nth-child(4),
-.qx-gflow .td:nth-child(6), .qx-gflow .th:nth-child(6) { padding-right: 22px !important; }
+.qx-gflow .td:nth-child(6), .qx-gflow .th:nth-child(6) { padding-right: 10px !important; }
 .qx-gflow .td:nth-child(4), .qx-gflow .td:nth-child(6) { color: var(--text-color-medium, var(--qx-mute-fb)); }
 
 /* Header pills: state pills keep their ring and dot; the facts beside them

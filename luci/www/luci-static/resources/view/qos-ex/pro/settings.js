@@ -493,7 +493,7 @@ return view.extend({
 	tools: function() {
 		// Shared result panel -- declared first so the handlers can write into it.
 		resultMeta = E('div', { 'class': 'qos-ex-pf-adv-meta qos-ex-muted' }, _('Idle. Run any action above.'));
-		resultBox  = E('pre', { 'class': 'qos-ex-pre',
+		resultBox  = E('pre', { 'class': 'qos-ex-pre', 'tabindex': '0',
 			'style': 'min-height:240px;max-height:520px' }, _('(no output yet)'));
 		return [
 			E('div', { 'class': 'cbi-section qos-ex-card' }, [

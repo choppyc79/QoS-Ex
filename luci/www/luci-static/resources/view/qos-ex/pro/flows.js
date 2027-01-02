@@ -114,7 +114,7 @@ function addr(ip, port) { return (ip.indexOf(':') >= 0 ? '[' + ip + ']' : ip) + 
 // the columns; source and destination are clipped with an ellipsis, full
 // value in the tooltip.
 var COLS = [
-	[ 'rank', _('Class'), 0, '13ch' ], [ 'proto', _('Proto'), 0, '7ch' ],
+	[ 'rank', _('Class'), 0, '15ch' ], [ 'proto', _('Proto'), 0, '7ch' ],
 	[ 'src', _('Source'), 0, '15ch' ], [ 'sport', _('Sport'), 1, '7ch' ],
 	[ 'dst', _('Destination'), 0, '15ch' ], [ 'dport', _('Dport'), 1, '7ch' ],
 	[ '', _('Trend'), 0, '14ch' ],

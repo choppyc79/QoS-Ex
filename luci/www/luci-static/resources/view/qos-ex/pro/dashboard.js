@@ -418,7 +418,7 @@ return view.extend({
 						return view.refresh();
 					}).catch(function() { h.notifyErr(_('Action failed')); });
 				} }) ].concat(nowOpen ? [ h.pfDetRow(live, 8, { home: home, liveIp: view._liveIp }) ] : []));
-			var nowTbl = E('div', { 'class': 'pf2-now-wrap' },
+			var nowTbl = E('div', { 'class': 'pf2-now-wrap', 'tabindex': '0', 'role': 'region', 'aria-label': _('Now playing') },
 				E('table', { 'class': 'qos-ex-tbl pf-rows' }, [ h.pfSrvHead(), nowBody ]));
 		}
 
@@ -567,7 +567,7 @@ return view.extend({
 		// Only what is not shown again goes: the kept nodes (the banner's
 		// row, the tiles, the ladder card) never leave the document, so a
 		// scroll box keeps its place and a gauge moves instead of jumping.
-		h.scrollKeepAll(box, [ '.pf-devbox' ], function() {
+		h.scrollKeepAll(box, [ '.pf-devbox', '.pf2-now-wrap' ], function() {
 			Array.prototype.slice.call(box.childNodes).forEach(function(n) {
 				if (els.indexOf(n) < 0) box.removeChild(n);
 			});
