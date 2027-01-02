@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.54 · Ping Filter 2.2.0.11 · shaper 3.3.2.18**
+Current: **LuCI app 1.5.5.55 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 
 ## Installer
 
@@ -14,6 +14,11 @@ Current: **LuCI app 1.5.5.54 · Ping Filter 2.2.0.11 · shaper 3.3.2.18**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.55
+
+- Fixed: the 5-minute charts on Live → Lag Monitor drew a line across a time with no readings.
+- Fixed: the Overview's **Lag Monitor** card gave the average and peak of about 25 minutes, not the last 5.
 
 ## LuCI app 1.5.5.54
 
@@ -49,6 +54,19 @@ Current: **LuCI app 1.5.5.54 · Ping Filter 2.2.0.11 · shaper 3.3.2.18**
 - Added: Live → Lag Monitor's chart has a **24 h** button. It shows the last 24 hours the router already keeps, one point every 5 minutes (the highest minute in each). A reboot clears it.
 - Fixed: **Prime Time** was empty. It drew the Gaming queue's wait, which is 0 ms in nearly every hour; it now draws the browsing ping of each hour, from the history already saved.
 - Added: the lag spike log, the Overview module and the Last match card name the new causes **Connection lost** and **Internet lost**, and show the browsing ping when that is what rose (shaper 3.3.2.17).
+
+## Shaper 3.3.2.19
+
+Lag Monitor:
+
+- Fixed: the 24-hour chart showed figures under the wrong names (the gateway with the downloads ping, a ping with the line's speed) for every minute in which game packets never waited, and Prime Time left those minutes out. The last 24 hours are put right at the update where the router still holds them; Prime Time fills in from now on.
+- Fixed: a lost connection was closed in the log after about 25 minutes (5 with 1-second readings) while it was still down.
+- Fixed: after a change of WAN or ping target, a higher normal ping was logged as one long lag spike.
+- Fixed: with CAKE, the last wait of a game could stay on show after the game ended, and be logged as a spike.
+- Fixed: a long lag spike with a few lost pings in it was logged as a lost connection.
+- Fixed: with readings a minute apart, some had no game packet or drop count.
+- Fixed: a full flash could replace the saved 24 hours with a cut file.
+- Fixed: two lines in the system log at each reading while the WAN was gone.
 
 ## Shaper 3.3.2.18
 
