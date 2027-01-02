@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.20"
+VERSION="3.3.2.21"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4772,9 +4772,10 @@ lm_gw() {
 # that size) goes LE both ways, in the Bulk class (1:15 / CAKE's Bulk tin),
 # where the rule sets put big downloads. The browsing ping (80 data bytes,
 # IP length 108) goes CS0 both ways, in the default class (1:13 / CAKE's
-# Best Effort tin), where browsing and streaming go.
+# Best Effort tin), where browsing and streaming go. The two go to different
+# addresses: one of them in trouble is not the line.
 # The file sits where the fw4 include finds it after a firewall restart.
-#   lm_nft add GW TGT | lm_nft del
+#   lm_nft add GW TGT TGT2 | lm_nft del
 lm_nft() {
 	local f="$LM_RUN/qos_ex_lagmon.nft" g=''
 	if [ "$1" = del ]; then
@@ -4788,7 +4789,7 @@ lm_nft() {
 		'table inet qos_ex_lagmon {' '	chain out {' \
 		'		type filter hook output priority -150; policy accept;' \
 		${g:+"$g"} \
-		"		ip daddr $3 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
+		"		ip daddr $4 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
 		"		ip daddr $3 icmp type echo-request ip length 108 ip dscp set cs0 meta priority set 1:13 ct mark set ct mark and 0x00ffff40 or 0x00000080" \
 		'	}' '}' > "$f.t" || return 1
 	# Kept for the fw4 include only once it has loaded: a file that does not
@@ -4850,6 +4851,7 @@ lm_conf() {
 	LM_SIRQ=$(lm_num "$($u get qos-ex.autosetup.fit_sirq_pct)" 80)
 	LM_TGT=$($u get qos-ex.lagmon.target)
 	[ -n "$LM_TGT" ] || LM_TGT=$($u get qos-ex.autosetup.ping_host)
+	LM_TGT2=$($u get qos-ex.lagmon.target2)
 	LM_WAN=$(sed -n 's/^WAN=//p' "$LM_STAMP" 2>/dev/null)
 	[ -n "$LM_WAN" ] || LM_WAN=$($u get qos-ex.settings.wan)
 	# The LAN side: every IPv4 subnet of the router but the WAN's (guest
@@ -4859,34 +4861,38 @@ lm_conf() {
 }
 
 # LM_TGT, a host name perhaps -> its address (none found: the one it had last,
-# else 1.1.1.1), and LM_SINCE: when the WAN or the target last changed. Another
-# line has another normal ping, so the lows start again from there.
-# RUN/line: "since address wan/target", address - = none found yet.
+# else 1.1.1.1), LM_TGT2, the Downloads ping's (never the same one: 8.8.8.8, or
+# 1.1.1.1 when LM_TGT is that), and LM_SINCE: when the WAN or a target last
+# changed. Another line has another normal ping, so the lows start again from there.
+# RUN/line: "since address wan/target/target2", address - = none found yet.
 lm_target() {
-	local s='' a='' k='' key="$LM_WAN/$LM_TGT"
+	local s='' a='' k='' key="$LM_WAN/$LM_TGT/$LM_TGT2"
 	{ read -r s a k < "$LM_RUN/line"; } 2>/dev/null
 	LM_TGT=$(lm_ip4 "$LM_TGT")
 	[ -n "$LM_TGT" ] || [ "$k" != "$key" ] || LM_TGT=${a#-}
 	LM_SINCE=$(lm_num "$s" 0)
 	if [ -n "$k" ] && { [ "$k" != "$key" ] || { [ "$a" = - ] && [ -n "$LM_TGT" ]; }; }; then
 		LM_SINCE=$(date +%s)
-		[ "$LM_DOWN" = 1 ] || LM_BASEV='' LM_WBASE='' LM_GBASE=''
+		[ "$LM_DOWN" = 1 ] || LM_BASEV='' LM_WBASE='' LM_GBASE='' LM_DBASE=''
 	fi
 	echo "$LM_SINCE ${LM_TGT:--} $key" > "$LM_RUN/line"
 	[ -n "$LM_TGT" ] || LM_TGT=1.1.1.1
+	LM_TGT2=$(lm_ip4 "$LM_TGT2")
+	[ -n "$LM_TGT2" ] && [ "$LM_TGT2" != "$LM_TGT" ] && return 0
+	LM_TGT2=8.8.8.8; [ "$LM_TGT" != 8.8.8.8 ] || LM_TGT2=1.1.1.1
 }
 
 # An open spike, dropped: a speed test or a stop of the shaper is no lag.
 lm_drop() {
 	[ "$LM_OPEN" = 1 ] && rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
-	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_LOSTN=0 LM_LOSTR=0 LM_DOWN=0 LM_GWN=0
+	LM_OPEN=0 LM_GOODN=0 LM_LOSTN=0 LM_DOWN=0 LM_GWN=0 LM_LAST=''
 }
 
 # Spike state, back to nothing.
 lm_reset() {
 	lm_defaults
 	mkdir -p "$LM_RUN"
-	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_WBASE='' LM_GBASE='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_LOSTR=0 LM_DOWN=0 LM_SINCE=0 LM_GWN=0 LM_GOODT=0 LM_PAUSE=0
+	LM_OPEN=0 LM_GOODN=0 LM_LAST='' LM_BASEV='' LM_WBASE='' LM_GBASE='' LM_DBASE='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_DOWN=0 LM_SINCE=0 LM_GWN=0 LM_GOODT=0 LM_PAUSE=0
 	LM_GT='' LM_GPU=- LM_GPN=- LM_GPD=-
 }
 
@@ -5005,7 +5011,7 @@ lm_close() { # NOW
 	echo "$EV_START $now ${EV_BASE:--} $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP - - ${sq:--} $EV_WB $EV_DR" >> "$LM_RUN/events"
 	logger -t QoS-Ex-lagmon "lag spike: game queue ${EV_BASE:--} -> ${EV_PEAK} ms, browsing ping ${EV_WB} -> ${EV_WEBP} ms for $((now - EV_START)) s, game packets dropped $EV_DR, cause $cause" 2>/dev/null
 	rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
-	LM_OPEN=0 LM_GOODN=0 LM_LOSTN=0 LM_LOSTR=0 LM_DOWN=0 LM_GWN=0
+	LM_OPEN=0 LM_GOODN=0 LM_LOSTN=0 LM_DOWN=0 LM_GWN=0 LM_LAST=''
 }
 
 # Shaping or the service stops: a lost connection still open ends now (a PPPoE
@@ -5095,20 +5101,39 @@ lm_flush() {
 
 # A browsing ping over the line: lag a game feels too? Yes if the gateway's
 # ping rose with it, or the line has room. Else it waits in its own class
-# behind this line's traffic, which the Gaming class does not.
-#   lm_real GW RX_KBPS TX_KBPS
+# behind this line's traffic, which the Gaming class does not. Nor when the
+# other address's ping did not rise: then it is that one address, not the line.
+#   lm_real GW RX_KBPS TX_KBPS DEF
 lm_real() {
 	case "$1:$LM_GBASE" in [0-9]*:[0-9]*) [ $((($1 - LM_GBASE) * 2)) -gt "$LM_THR" ] && return 0 ;; esac
+	case "$4:$LM_DBASE" in [0-9]*:[0-9]*) [ $((($4 - LM_DBASE) * 2)) -gt "$LM_THR" ] || return 1 ;; esac
 	lm_rates
 	[ "$LM_RDL" -gt 0 ] && [ $(($2 * 100)) -ge $((LM_RDL * LM_FULL)) ] && return 1
 	[ "$LM_RUL" -gt 0 ] && [ $(($3 * 100)) -ge $((LM_RUL * LM_FULL)) ] && return 1
 	return 0
 }
 
+# The last bad_n + 2 readings in LM_LAST ("kind time" joined: 0 fine, 1 lag,
+# 2 lost) -> LM_BADN and LM_LOSTR, how many were bad and lost, and LM_T0, the
+# first bad one's time. Not in a row: lag that comes and goes has good ones too.
+#   lm_vote KIND NOW
+lm_vote() {
+	local r
+	LM_LAST="$LM_LAST $1$2" LM_BADN=0 LM_LOSTR=0 LM_T0=''
+	# shellcheck disable=SC2086
+	set -- $LM_LAST
+	[ $# -le $((LM_BAD + 2)) ] || shift $(($# - LM_BAD - 2))
+	LM_LAST="$*"
+	for r in "$@"; do
+		case "$r" in 0*) continue ;; 2*) LM_LOSTR=$((LM_LOSTR + 1)) ;; esac
+		LM_BADN=$((LM_BADN + 1)); : "${LM_T0:=${r#?}}"
+	done
+}
+
 # One reading of every stream.
 #   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU UP_PPS DN_PPS DROPS
 # CPU: the busiest core's softirq share since the last reading, in % (- = none).
-# A spike: bad_n readings in a row with the Gaming queue's wait or the
+# A spike: bad_n of the last bad_n + 2 readings with the Gaming queue's wait or the
 # browsing ping (lm_real) over its own low of the last hour + thr_ms, or with
 # both internet pings lost after they had answered. Dropped game packets
 # (2 or more and 1% of them in one reading) open one at once: a burst is over
@@ -5125,6 +5150,7 @@ lm_step() {
 		# None answered for an hour: the low from before still tells lost.
 		b=$(lm_base "$1" "$LM_RUN/samples" "$LM_RUN/minutes" 10 10); LM_WBASE=${b:-$LM_WBASE}
 		LM_GBASE=$(lm_base "$1" "$LM_RUN/samples" "$LM_RUN/minutes" 2 5)
+		LM_DBASE=$(lm_base "$1" "$LM_RUN/samples" "$LM_RUN/minutes" 4 6)
 	fi
 	if [ "$h" != "$LM_HR" ]; then
 		[ "$LM_HR" -ge 0 ] && lm_hour $((LM_HR * 3600))
@@ -5139,29 +5165,28 @@ lm_step() {
 	case "${10}:$4" in
 	x:x)	[ -n "$LM_WBASE" ] && k=2 ;;
 	[0-9]*)	[ "$k" = - ] && k=0
-		[ -n "$LM_WBASE" ] && [ "${10}" -gt $((LM_WBASE + LM_THR)) ] && lm_real "$2" "$5" "$6" && k=1 ;;
+		[ -n "$LM_WBASE" ] && [ "${10}" -gt $((LM_WBASE + LM_THR)) ] && lm_real "$2" "$5" "$6" "$4" && k=1 ;;
 	esac
 	case "${15:-}" in [0-9]*)
 		[ "${15}" -ge 2 ] && [ $((${15} * 100)) -ge $((($(lm_num "${13}" 0) + $(lm_num "${14}" 0)) * LM_INT)) ] && dr=1
 		[ "$dr$k" = 12 ] || [ "$dr" = 0 ] || k=1 ;;
 	esac
-	[ "$k" = 2 ] || LM_LOSTR=0
+	[ "$k" = - ] || lm_vote "$k" "$1"
 	case "$k" in
-	0)	LM_GOODN=$((LM_GOODN + 1)); LM_BADN=0
+	0)	LM_GOODN=$((LM_GOODN + 1))
 		[ "$LM_GOODN" = 1 ] && LM_GOODT=$1
 		[ "$LM_OPEN" = 1 ] || LM_LOSTN=0 LM_GWN=0
 		if [ "$LM_OPEN" = 1 ] && [ "$LM_GOODN" -ge "$LM_GOOD" ]; then
 			# A lost connection ends at its first reply, drops with the last.
 			if [ "$LM_DOWN" = 1 ] || [ "$EV_DQ" = 1 ]; then lm_close "$LM_GOODT"; else lm_close "$1"; fi
 		fi ;;
-	[12])	LM_BADN=$((LM_BADN + 1)); LM_GOODN=0
+	[12])	LM_GOODN=0
 		if [ "$k" = 2 ]; then
-			# Lost bad_n times in a row, not now and then during lag: a lost connection.
-			LM_LOSTN=$((LM_LOSTN + 1)) LM_LOSTR=$((LM_LOSTR + 1))
+			# bad_n of these lost, not one now and then during lag: a lost connection.
+			LM_LOSTN=$((LM_LOSTN + 1))
 			[ "$LM_LOSTR" -lt "$LM_BAD" ] || LM_DOWN=1
 			case "$2" in [0-9]*) LM_GWN=$((LM_GWN + 1)) ;; esac
 		fi
-		[ "$LM_BADN" = 1 ] && LM_T0=$1
 		if [ "$LM_OPEN" = 0 ]; then
 			if [ "$LM_BADN" -ge "$LM_BAD" ]; then lm_open
 			elif [ "$dr" = 1 ]; then LM_T0=$1; lm_open; EV_DQ=1; fi
@@ -5298,9 +5323,9 @@ lm_run() {
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
 	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.udp "$LM_RUN"/cpu.p "$LM_RUN"/cpu.n
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
-	lm_ping def "$LM_TGT" 64; lm_ping web "$LM_TGT" 80
+	lm_ping def "$LM_TGT2" 64; lm_ping web "$LM_TGT" 80
 	LM_STREAMS="$LM_STREAMS def web"
-	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
+	lm_nft add "$gw" "$LM_TGT" "$LM_TGT2" 2>/dev/null
 	while :; do
 		lm_nap "$LM_INT"
 		read -r up a < "$LM_UPT"; LM_UP=${up%.*} LM_UPC=${up%.*}${up#*.}
