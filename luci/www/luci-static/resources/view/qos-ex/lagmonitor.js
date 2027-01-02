@@ -393,26 +393,19 @@ return view.extend({
 		// it is out of the page finds a shorter page, and the scroll jumps up.
 		var pw = view.root.clientWidth - 40;
 		var S = d.samples || [], ev = (d.events || []).slice().reverse(), lost = d.lost || {};
-		// The server in play and its ping, from the newest sample: after a
-		// match the server column reads "-" and no older ping shows.
-		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
-		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
-			if (S[si][8] != null) { sms = S[si][8]; break; }
 		var now = S[S.length - 1], near = S.filter(function(s) { return now[0] - s[0] <= WIN; });
 		var gr = shapeGrade(d), ok = gr && gr.g;
 		function more(l, lost) { return last(near, l[1]) == null ? '' : tile(_('%s ping').format(l[0]), ms(last(near, l[1])), usual(near, l[1]).concat(_('%s class').format(l[0]) + ' \u00b7 ' + _('lost %d').format(lost || 0))); }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Shaping grade'), ok ? E('span', { 'class': 'qx-lm-gr ' + gr.g.band }, gr.g.grade) : '\u2014',
 				ok ? _('games +%d ms on a busy line').format(gr.game) : _('needs a busy line')),
-			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
-			tile(_('Game packets'), now && playing(now) ? '\u2193' + (now[DN_COL] || 0) + ' \u2191' + (now[UP_COL] || 0) : '\u2014',
-				(now && now[DROP_COL] == null ? _('not counted with this queue') : now && playing(now) ? (h.qdiscCfg() === 'cake' ? _('a second, calls too') : _('a second')) : _('no game running')) + (drops(near) ? ' \u00b7 ' + _('dropped %d').format(drops(near)) : '')),
+			tile(_('Game queue'), ms(last(S, 2)), [ _('wait of game packets'), E('br'),
+				(now && now[DROP_COL] == null ? _('packets not counted') : now && playing(now) ? '\u2193' + (now[DN_COL] || 0) + ' \u2191' + (now[UP_COL] || 0) + ' ' + (h.qdiscCfg() === 'cake' ? _('a second, calls too') : _('a second')) : _('no game running')) +
+				(drops(near) ? ' \u00b7 ' + _('dropped %d').format(drops(near)) : '') ]),
 			tile(_('Browsing ping'), ms(last(S, 9)), usual(near, 9).concat(_('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0))),
 			tile(_('Downloads ping'), ms(last(S, 3)), usual(near, 3).concat(_('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0))),
 			more(MORE[1], lost.voice), more(MORE[2], lost.low),
-			tile(_('Gateway'), ms(last(S, 1)), usual(near, 1).concat(d.gw && d.gw !== '-' ? d.gw : _('not found'))),
-			tile(_('Router CPU'), last(S, CPU_COL) != null ? last(S, CPU_COL) + '%' : '\u2014', _('busiest core, softirq')),
-			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
+			tile(_('Gateway'), ms(last(S, 1)), usual(near, 1).concat(d.gw && d.gw !== '-' ? d.gw : _('not found')))
 		]));
 		if (!d.running) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Starting\u2026 the first readings come within a few seconds.')));
 		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [

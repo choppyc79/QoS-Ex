@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.59**. For installing and first
+changes. It is written for LuCI app **1.5.5.60**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -726,13 +726,11 @@ the Voice and Low classes, so every class but Gaming has a ping. The Gaming queu
 router, so it has no round-trip time: it shows waiting inside your router,
 not delay out on the internet.
 
-- **Tiles**: Shaping grade (below), Game queue, **Game packets** (a second,
-  down and up, and any dropped in the last 5 minutes; a dash when no game
-  runs), Browsing ping, Downloads ping, Gateway, **Router
-  CPU** (the busiest core's softirq share, the newest reading, or a dash
-  when there is none) and the server you are playing on (from the Ping
-  Filter, during a match). With HFSC or HTB there are **Voice ping** and
-  **Low ping** too. Under the pings
+- **Tiles**: Shaping grade (below), **Game queue** (with the game packets a
+  second, down and up, and any dropped in the last 5 minutes), Browsing
+  ping, Downloads ping and Gateway. With HFSC or HTB there are **Voice
+  ping** and **Low ping** too. The router's CPU and the game server's ping
+  are on the chart, not on a tile. Under the pings
   are the typical one of the last 5 minutes (the median) and the figure that
   95 in 100 stayed within. The busiest device of a spike can be on any
   LAN-side network (a guest network too).
