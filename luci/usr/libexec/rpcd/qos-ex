@@ -1206,7 +1206,7 @@ EOL
 					function n(v) { return (v ~ /^-?[0-9]+$/) ? v + 0 : (v == "x" ? -1 : "null") }
 					function w(v) { return (v ~ /^[0-9A-Za-z.:_-]+$/) ? "\"" v "\"" : "\"-\"" }
 					function top(k, v) { if (v ~ /^[0-9]+$/ && (D[k] == "" || v + 0 > D[k])) D[k] = v + 0 }
-					function put(  i, r) { if (B == "") return; r = B; for (i = 1; i < 15; i++) r = r "," (D[i] == "" ? "null" : D[i]); d = d (d != "" ? "," : "") "[" r "]"; split("", D) }
+					function put(  i, r) { if (B == "") return; r = B; for (i = 1; i < 17; i++) r = r "," (D[i] == "" ? "null" : D[i]); d = d (d != "" ? "," : "") "[" r "]"; split("", D) }
 					function kv(k,   i, a, m) { m = split(st, a, " "); for (i = 1; i <= m; i++) if (index(a[i], k "=") == 1) return substr(a[i], length(k) + 2); return "" }
 					function row(t,   s, i) { s = "["; for (i = 1; i <= NF; i++) s = s (i > 1 ? "," : "") ((i in t) ? w($i) : n($i)); return s "]" }
 					BEGIN { sec = "s"; S[8] = 1; E[10] = 1; E[12] = 1; X[0] = 0 }
@@ -1217,7 +1217,7 @@ EOL
 					sec == "e" && NF >= 12 { e = e (e != "" ? "," : "") row(E); next }
 					sec == "d" && $1 >= now - 86400 {
 						b = $1 - $1 % 300; if (b != B) { put(); B = b }
-						top(1, $5); top(2, $4); top(3, $6); top(4, $7); top(5, $8); top(6, $9); top(9, $10); top(11, $13); top(12, $14); top(13, $15)
+						top(1, $5); top(2, $4); top(3, $6); top(4, $7); top(5, $8); top(6, $9); top(9, $10); top(11, $13); top(12, $14); top(13, $15); top(15, $17); top(16, $18); top(8, $19)
 						if ($16 ~ /^[0-9]+$/) D[14] += $16; next }
 					sec == "h" { h = h (h != "" ? "," : "") row(X); next }
 					END {
@@ -1225,7 +1225,7 @@ EOL
 						run = (kv("run") == "1" && it > 0 && now - ts <= 3 * it + 5) ? 1 : 0
 						printf "{\"enabled\":%d,\"running\":%d,\"gw\":%s,\"tgt\":%s,\"udp\":%s,\"int\":%d,\"base\":%s,\"ubase\":%s,\"open\":%d,\"shaping\":%d,", (en == "1"), run, w(kv("gw")), w(kv("tgt")), w(kv("udp")), it, n(kv("base")), n(kv("ubase")), kv("open") + 0, (kv("noshape") != "1")
 						printf "\"dl\":%d,\"ul\":%d,\"since\":%d,", dl, ul, sa
-						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp")
+						printf "\"lost\":{\"gw\":%d,\"game\":%d,\"def\":%d,\"web\":%d,\"udp\":%d,\"voice\":%d,\"low\":%d},", kv("lost_gw"), kv("lost_game"), kv("lost_def"), kv("lost_web"), kv("lost_udp"), kv("lost_voice"), kv("lost_low")
 						put()
 						printf "\"samples\":[%s],\"events\":[%s],\"hourly\":%s,\"day\":%s}\n", s, e, (hy == "/dev/null") ? "null" : "[" h "]", (dy == "/dev/null") ? "null" : "[" d "]"
 					}'

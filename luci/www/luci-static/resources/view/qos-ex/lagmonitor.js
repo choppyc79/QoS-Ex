@@ -9,8 +9,9 @@
 // Lag Monitor (Network > QoS-Ex > Live > Lag Monitor): the router reads the
 // Gaming class's own queue (what game packets wait: nothing of Lag Monitor's
 // goes in that class), pings its gateway (Video class) and the internet in
-// the Bulk class (what big downloads feel) and the default class (what
-// browsing and streaming feel), and logs each lag spike and lost connection
+// the Bulk class (what big downloads feel), the default class (what
+// browsing and streaming feel) and, with HFSC or HTB, the Voice and Low
+// classes, and logs each lag spike and lost connection
 // with its cause. The data comes from the shim's `lagmon` method, which
 // reads the ring files of the lagmon procd instance (the shaper's LAGMON
 // block); the columns are those of its samples / minutes / events / hourly files.
@@ -21,6 +22,10 @@ var WIN = 300, DAY = 86400;
 // Col 2 is the Gaming queue's wait in ms (shaper 3.3.2.11: no game ping).
 var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
+// Drawn only when the readings have them: the server played (the Ping Filter's
+// ping, in a match) and the Voice and Low classes' pings (HFSC / HTB, shaper 3.3.2.22).
+var MORE = [ [ _('Game server'), 8 ], [ _('Voice'), 15, 'Voice' ], [ _('Low'), 16, 'Low' ] ];
+function lineCol(l) { return l[2] ? h.classColor(l[2], true) : 'var(--text-color-high, currentColor)'; }
 
 // Col 11: the busiest core's softirq share in % (shaper 3.3.2.16), on a
 // strip of its own under the pings, 0 to 100%.
@@ -107,18 +112,19 @@ function paintChart(ch, S, base, thr, win, ev, int) {
 	ev = ev.filter(function(e) { return e[1] >= now - win; });
 	function val(k) { return function(s) { return s[k] != null && s[k] >= 0 ? s[k] : null; }; }
 	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
+	var lines = LINES.concat(MORE.filter(function(l) { return S.some(function(s) { return s[l[1]] != null; }); }));
 	var games = S.some(playing), dn = packets(DN_COL), up = packets(UP_COL);
 	ch.set({ S: S, x: function(s) { return s[0]; }, win: win, gap: day ? 0 : Math.max(15, 3 * int),
 		tip: function(s) {
 			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
-			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat(!games || s[DROP_COL] == null && !playing(s) ? [] : [
+			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), lines.map(function(l) { return [ lineCol(l), l[0], ms(s[l[1]]) ]; }).concat(!games || s[DROP_COL] == null && !playing(s) ? [] : [
 				[ h.classColor('Gaming'), _('Game packets down'), pps(dn(s)) ], [ h.classColor('Video'), _('Game packets up'), pps(up(s)) ] ], s[DROP_COL] > 0 ? [
 				[ 'var(--qx-bad)', _('Game packets dropped'), s[DROP_COL] ] ] : [], [
 				[ 'var(--qx-acc)', _('Router CPU'), cpu != null ? cpu + '%' : '\u2014' ] ])).concat(spike(s) ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('Lag spike')) ] : []);
 		},
 		plots: [
 			{ title: _('Ping'), mark: _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
-				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null }
+				keys: lines.map(function(l) { return { n: l[0], col: lineCol(l), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null }
 			].concat(!games ? [] : [ { title: _('Game packets'), mark: _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
 				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: dn }, { n: _('Up'), col: h.classColor('Video'), val: up } ] } ], [
 			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
@@ -394,6 +400,7 @@ return view.extend({
 			if (S[si][8] != null) { sms = S[si][8]; break; }
 		var now = S[S.length - 1], near = S.filter(function(s) { return now[0] - s[0] <= WIN; });
 		var gr = shapeGrade(d), ok = gr && gr.g;
+		function more(l, lost) { return last(near, l[1]) == null ? '' : tile(_('%s ping').format(l[0]), ms(last(near, l[1])), usual(near, l[1]).concat(_('%s class').format(l[0]) + ' \u00b7 ' + _('lost %d').format(lost || 0))); }
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Shaping grade'), ok ? E('span', { 'class': 'qx-lm-gr ' + gr.g.band }, gr.g.grade) : '\u2014',
 				ok ? _('games +%d ms on a busy line').format(gr.game) : _('needs a busy line')),
@@ -402,6 +409,7 @@ return view.extend({
 				(now && now[DROP_COL] == null ? _('not counted with this queue') : now && playing(now) ? (h.qdiscCfg() === 'cake' ? _('a second, calls too') : _('a second')) : _('no game running')) + (drops(near) ? ' \u00b7 ' + _('dropped %d').format(drops(near)) : '')),
 			tile(_('Browsing ping'), ms(last(S, 9)), usual(near, 9).concat(_('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0))),
 			tile(_('Downloads ping'), ms(last(S, 3)), usual(near, 3).concat(_('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0))),
+			more(MORE[1], lost.voice), more(MORE[2], lost.low),
 			tile(_('Gateway'), ms(last(S, 1)), usual(near, 1).concat(d.gw && d.gw !== '-' ? d.gw : _('not found'))),
 			tile(_('Router CPU'), last(S, CPU_COL) != null ? last(S, CPU_COL) + '%' : '\u2014', _('busiest core, softirq')),
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))

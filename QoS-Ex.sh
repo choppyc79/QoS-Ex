@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.21"
+VERSION="3.3.2.22"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4710,9 +4710,9 @@ stats_counters() {
 ### line: the Gaming class from its own queue (1:10's backlog, CAKE's Voice
 ### tin delay), the gateway in the Video class, the internet in the Bulk class
 ### (where big downloads go) and in the default class (where browsing and
-### streaming go), and logs each lag spike and lost connection with its
-### cause. Nothing of its own goes in the Gaming class: only game packets are
-### there.
+### streaming go), the last in the Voice and Low classes too (HFSC / HTB), and
+### logs each lag spike and lost connection with its cause. Nothing of its
+### own goes in the Gaming class: only game packets are there.
 
 # The cause of a spike, the first that fits. An empty argument is not known
 # and skips its test.
@@ -4774,16 +4774,22 @@ lm_gw() {
 # IP length 108) goes CS0 both ways, in the default class (1:13 / CAKE's
 # Best Effort tin), where browsing and streaming go. The two go to different
 # addresses: one of them in trouble is not the line.
+# With LEAF = 1 (HFSC / HTB) the browsing ping's address gets two more: 72 data
+# bytes (IP length 100) as CS5 in the Voice class (1:11), 88 (116) as CS1 in
+# the Low class (1:14). Not with CAKE: its CS5 is in the game's tin, and its CS1
+# in the downloads ping's.
 # The file sits where the fw4 include finds it after a firewall restart.
-#   lm_nft add GW TGT TGT2 | lm_nft del
+#   lm_nft add GW TGT TGT2 LEAF | lm_nft del
 lm_nft() {
-	local f="$LM_RUN/qos_ex_lagmon.nft" g=''
+	local f="$LM_RUN/qos_ex_lagmon.nft" g='' v=''
 	if [ "$1" = del ]; then
 		rm -f "$f"
 		nft delete table inet qos_ex_lagmon 2>/dev/null
 		return 0
 	fi
 	[ -n "$2" ] && g="		ip daddr $2 icmp type echo-request ip length 128 ip dscp set af41 meta priority set 1:12 ct mark set ct mark and 0x00ffff40 or 0x000000a2"
+	[ "$5" = 1 ] && v="		ip daddr $3 icmp type echo-request ip length 100 ip dscp set cs5 meta priority set 1:11 ct mark set ct mark and 0x00ffff40 or 0x000000a8
+		ip daddr $3 icmp type echo-request ip length 116 ip dscp set cs1 meta priority set 1:14 ct mark set ct mark and 0x00ffff40 or 0x00000088"
 	mkdir -p "$LM_RUN"
 	printf '%s\n' 'table inet qos_ex_lagmon' 'delete table inet qos_ex_lagmon' \
 		'table inet qos_ex_lagmon {' '	chain out {' \
@@ -4791,6 +4797,7 @@ lm_nft() {
 		${g:+"$g"} \
 		"		ip daddr $4 icmp type echo-request ip length 92 ip dscp set 0x01 meta priority set 1:15 ct mark set ct mark and 0x00ffff40 or 0x00000081" \
 		"		ip daddr $3 icmp type echo-request ip length 108 ip dscp set cs0 meta priority set 1:13 ct mark set ct mark and 0x00ffff40 or 0x00000080" \
+		${v:+"$v"} \
 		'	}' '}' > "$f.t" || return 1
 	# Kept for the fw4 include only once it has loaded: a file that does not
 	# load would fail every firewall load after it.
@@ -5021,7 +5028,7 @@ lm_end() {
 	lm_drop
 }
 
-# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg udp_min udp_avg cpu_max up_pps dn_pps drops
+# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg udp_min udp_avg cpu_max up_pps dn_pps drops voice_avg low_avg srv_avg
 # (the game packets' averages: over the readings that had any)
 lm_minute() { # MINUTE_START
 	awk -v f="$1" -v t=$(($1 + 60)) '$1 >= f && $1 < t {
@@ -5034,12 +5041,16 @@ lm_minute() { # MINUTE_START
 			if ($13 ~ /^[0-9]/) { pu += $13; pn++ }
 			if ($14 ~ /^[0-9]/) { pd += $14; qn++ }
 			if ($15 ~ /^[0-9]/) { dr += $15; rn++ }
+			if ($16 ~ /^[0-9]/) { vs += $16; vn++ }
+			if ($17 ~ /^[0-9]/) { os += $17; on++ }
+			if ($9 ~ /^[0-9]/) { ps += $9; zn++ }
 			k++; rx += $5; tx += $6; if ($7 == 1) m = 1 }
-		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s %s %s %s %s %s %s\n", f,
+		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s %s %s %s %s %s %s %s %s %s\n", f,
 			n ? lo : "-", n ? int(s / n + 0.5) : "-", n ? hi + 0 : "-",
 			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", rx / k, tx / k, m,
 			wn ? int(ws / wn + 0.5) : "-", un ? ul : "-", un ? int(us / un + 0.5) : "-", cn ? cm : "-",
-			pn ? int(pu / pn + 0.5) : "-", qn ? int(pd / qn + 0.5) : "-", rn ? dr : "-" }' \
+			pn ? int(pu / pn + 0.5) : "-", qn ? int(pd / qn + 0.5) : "-", rn ? dr : "-",
+			vn ? int(vs / vn + 0.5) : "-", on ? int(os / on + 0.5) : "-", zn ? int(ps / zn + 0.5) : "-" }' \
 		"$LM_RUN/samples" >> "$LM_RUN/minutes"
 	[ "$(wc -l < "$LM_RUN/minutes")" -le 1584 ] || lm_trim "$LM_RUN/minutes" 1440
 }
@@ -5066,10 +5077,10 @@ lm_hour() { # HOUR_START
 # The last 24 hours of per-minute lines in steps of 5 minutes, for flash: the
 # same columns, each the highest of its 5 (col 2 the lowest, drops the sum).
 lm_day() {
-	awk 'function put(  i, r) { r = b; for (i = 2; i <= 16; i++) r = r " " ((i in v) ? v[i] : "-"); print r; split("", v) }
+	awk 'function put(  i, r) { r = b; for (i = 2; i <= 19; i++) r = r " " ((i in v) ? v[i] : "-"); print r; split("", v) }
 		NR == FNR { last = $1; next }
 		$1 > last - 86400 { t = $1 - $1 % 300; if (b != "" && t != b) put(); b = t
-			for (i = 2; i <= 16; i++) if ($i ~ /^[0-9]/) {
+			for (i = 2; i <= 19; i++) if ($i ~ /^[0-9]/) {
 				if (!(i in v)) v[i] = $i + 0
 				else if (i == 16) v[i] += $i
 				else if (i == 2 ? $i + 0 < v[i] : $i + 0 > v[i]) v[i] = $i + 0 } }
@@ -5131,7 +5142,8 @@ lm_vote() {
 }
 
 # One reading of every stream.
-#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU UP_PPS DN_PPS DROPS
+#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU UP_PPS DN_PPS DROPS VOICE LOW
+# VOICE and LOW are for the page only: a spike is not judged by them.
 # CPU: the busiest core's softirq share since the last reading, in % (- = none).
 # A spike: bad_n of the last bad_n + 2 readings with the Gaming queue's wait or the
 # browsing ping (lm_real) over its own low of the last hour + thr_ms, or with
@@ -5268,6 +5280,15 @@ lm_gp() {
 	LM_GT=$LM_UPC LM_GPU=$2 LM_GPN=$3 LM_GPD=$4
 }
 
+# 1 when a shaped device has the classes (HFSC / HTB), 0 with CAKE.
+lm_leaf() {
+	local d
+	for d in $(sed -n 's/^WAN=//p; s/^IFB=//p' "$LM_STAMP" 2>/dev/null); do
+		tc qdisc show dev "$d" root 2>/dev/null | grep -qE '^qdisc (hfsc|htb) ' && { echo 1; return; }
+	done
+	echo 0
+}
+
 lm_read() { # NAME -> sets LM_V (ms | x lost | - no stream) and LM_L (lost)
 	local u ms l
 	LM_V=- LM_L=0
@@ -5311,7 +5332,7 @@ lm_nap() { sleep "$1" & LM_SLP=$!; wait "$LM_SLP"; LM_SLP=''; }
 
 # Runs until the config turns it off or changes what it pings.
 lm_run() {
-	local gw up rx tx prx ptx pu st ts srv sms m w ud cpu n=0 a gat=''
+	local gw up rx tx prx ptx pu st ts srv sms m w ud cpu n=0 a gat='' leaf vo lo lv ll
 	lm_target
 	gw=$(lm_gw "$LM_WAN")
 	for a in events hourly minutes; do [ -s "$LM_RUN/$a" ] || cp "$LM_FLASH/$a" "$LM_RUN/$a" 2>/dev/null; done
@@ -5321,11 +5342,17 @@ lm_run() {
 	[ ! -s "$LM_RUN/minutes" ] || { awk '{ sub(/  /, " 0 ") } $9 == 0 || $9 == 1' "$LM_RUN/minutes" > "$LM_RUN/minutes.t" &&
 		mv -f "$LM_RUN/minutes.t" "$LM_RUN/minutes"; }
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
-	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.udp "$LM_RUN"/cpu.p "$LM_RUN"/cpu.n
+	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.voice "$LM_RUN"/p.low "$LM_RUN"/p.udp "$LM_RUN"/cpu.p "$LM_RUN"/cpu.n
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
 	lm_ping def "$LM_TGT2" 64; lm_ping web "$LM_TGT" 80
 	LM_STREAMS="$LM_STREAMS def web"
-	lm_nft add "$gw" "$LM_TGT" "$LM_TGT2" 2>/dev/null
+	leaf=$(lm_leaf)
+	# Marked before the first one goes out: with no rule they would all be in
+	# the default class.
+	if lm_nft add "$gw" "$LM_TGT" "$LM_TGT2" "$leaf" 2>/dev/null && [ "$leaf" = 1 ]; then
+		lm_ping voice "$LM_TGT" 72; lm_ping low "$LM_TGT" 88
+		LM_STREAMS="$LM_STREAMS voice low"
+	fi
 	while :; do
 		lm_nap "$LM_INT"
 		read -r up a < "$LM_UPT"; LM_UP=${up%.*} LM_UPC=${up%.*}${up#*.}
@@ -5355,6 +5382,8 @@ lm_run() {
 		lm_gp $(lm_gq); b=$LM_GM; LGM=0
 		lm_read def; c="$LM_V"; LD=$LM_L
 		lm_read web; w="$LM_V"; LW=$LM_L
+		lm_read voice; vo="$LM_V"; lv=$LM_L
+		lm_read low; lo="$LM_V"; ll=$LM_L
 		ud=-; LU=0
 		# The busiest core's softirq share since the last reading (none on the
 		# first): one small /proc/stat copy and an awk a reading.
@@ -5363,8 +5392,8 @@ lm_run() {
 		mv -f "$LM_RUN/cpu.n" "$LM_RUN/cpu.p" 2>/dev/null
 		case "$cpu" in [0-9]*) ;; *) cpu=- ;; esac
 		LM_PAUSE=0; lm_astest && LM_PAUSE=1
-		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud" "$cpu" "$LM_GU" "$LM_GN" "$LM_GD"
-		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=- int=$LM_INT base=${LM_BASEV:--} ubase=- open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
+		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud" "$cpu" "$LM_GU" "$LM_GN" "$LM_GD" "$vo" "$lo"
+		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=- int=$LM_INT base=${LM_BASEV:--} ubase=- open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU lost_voice=$lv lost_low=$ll ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
 		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ] || ! lm_shaping; then
 			return 0
