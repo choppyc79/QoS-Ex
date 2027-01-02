@@ -5,12 +5,18 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.50 · Ping Filter 2.2.0.11 · shaper 3.3.2.17**
+Current: **LuCI app 1.5.5.51 · Ping Filter 2.2.0.11 · shaper 3.3.2.18**
 
 ## Installer
 
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.51
+
+- Added: Live → Lag Monitor shows **Game packets** a second, down and up, as a tile and a chart of its own over 5 minutes or 24 hours. The chart is there only when a game has run in that time. A red mark is a reading with dropped game packets. Needs shaper 3.3.2.18.
+- Added: the cause **Game packets dropped** in the lag spike log, the Overview module and the Last match card, with a link to the Gaming rate (HFSC, HTB). Other spikes say how many game packets were dropped during them.
+- Changed: the 24-hour chart is saved to flash once an hour, so a reboot no longer clears it.
 
 ## LuCI app 1.5.5.50
 
@@ -28,6 +34,12 @@ Current: **LuCI app 1.5.5.50 · Ping Filter 2.2.0.11 · shaper 3.3.2.17**
 - Added: Live → Lag Monitor's chart has a **24 h** button. It shows the last 24 hours the router already keeps, one point every 5 minutes (the highest minute in each). A reboot clears it.
 - Fixed: **Prime Time** was empty. It drew the Gaming queue's wait, which is 0 ms in nearly every hour; it now draws the browsing ping of each hour, from the history already saved.
 - Added: the lag spike log, the Overview module and the Last match card name the new causes **Connection lost** and **Internet lost**, and show the browsing ping when that is what rose (shaper 3.3.2.17).
+
+## Shaper 3.3.2.18
+
+- Added: Lag Monitor counts the packets and the drops of the Gaming class (CAKE: the Voice tin, so calls too) from the queue output it already reads. It sends nothing in that class. CAKE's `besteffort`, `precedence` and `diffserv8` have no tin of the game's own, so nothing is counted there.
+- Added: two or more game packets dropped in one reading, and at least 1% of them, log a lag spike at once with the cause **Game packets dropped** (`drop`). A game that stops sending is not logged.
+- Added: the last 24 hours are saved to `/etc/qos-ex/lagmon/minutes` once an hour and on a stop (one line per 5 minutes, about 15 KB), and read back after a reboot. Not router-tested.
 
 ## Shaper 3.3.2.17
 

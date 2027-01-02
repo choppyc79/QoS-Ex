@@ -26,6 +26,13 @@ var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 // strip of its own under the pings, 0 to 100%.
 var CPU_COL = 11;
 
+// Cols 12-14: game packets a second up and down (null: none, no game runs) and
+// the game packets dropped since the last reading (shaper 3.3.2.18).
+var UP_COL = 12, DN_COL = 13, DROP_COL = 14;
+function playing(s) { return s[UP_COL] != null || s[DN_COL] != null; }
+function drops(S) { return S.reduce(function(t, s) { return t + (s[DROP_COL] || 0); }, 0); }
+function pps(v) { return v == null ? '\u2014' : Math.round(v) + '/s'; }
+
 var CAUSE = h.lagCause, when = h.lagWhen;
 
 function ms(v) { return (v == null) ? '\u2014' : v < 0 ? _('lost') : v + ' ms'; }
@@ -80,8 +87,8 @@ function dayRows(R) {
 	return out;
 }
 
-// The chart of the last 5 minutes or 24 hours: one line a stream, and the router
-// CPU below. ev: the lag spikes, marked over the readings they cover (of the 24
+// The chart of the last 5 minutes or 24 hours: one line a stream, the game's
+// packets while there are any, and the router CPU below. ev: the lag spikes, marked over the readings they cover (of the 24
 // hours, a row covers 5 minutes).
 function paintChart(ch, S, base, thr, win, ev) {
 	var day = win === DAY, step = day ? 300 : 0, now = S.length ? S[S.length - 1][0] : 0;
@@ -89,15 +96,20 @@ function paintChart(ch, S, base, thr, win, ev) {
 	ev = ev.filter(function(e) { return e[1] >= now - win; });
 	function val(k) { return function(s) { return s[k] != null && s[k] >= 0 ? s[k] : null; }; }
 	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
+	ch.node.children[1].style.display = S.some(playing) ? '' : 'none';
 	ch.set({ S: S, x: function(s) { return s[0]; }, win: win,
 		tip: function(s) {
 			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
-			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat([
+			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat(!playing(s) ? [] : [
+				[ h.classColor('Gaming'), _('Game packets down'), pps(s[DN_COL]) ], [ h.classColor('Video'), _('Game packets up'), pps(s[UP_COL]) ] ], s[DROP_COL] > 0 ? [
+				[ 'var(--qx-bad)', _('Game packets dropped'), s[DROP_COL] ] ] : [], [
 				[ 'var(--qx-acc)', _('Router CPU'), cpu != null ? cpu + '%' : '\u2014' ] ])).concat(spike(s) ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('Lag spike')) ] : []);
 		},
 		plots: [
 			{ title: _('Ping'), note: '\u25bc ' + _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
 				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null },
+			{ title: _('Game packets'), note: '\u25bc ' + _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
+				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: val(DN_COL) }, { n: _('Up'), col: h.classColor('Video'), val: val(UP_COL) } ] },
 			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
 				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ] });
 }
@@ -196,7 +208,7 @@ return view.extend({
 			} }, o[1]);
 		});
 		view.winSw = winSw;
-		view.chart = h.chChart(2);
+		view.chart = h.chChart(3);
 		view.paint(d);
 
 		var RATES = [ [ 1, _('1s') ], [ 2, _('2s') ], [ 5, _('5s') ], [ 10, _('10s') ], [ 0, _('pause') ] ];
@@ -305,6 +317,9 @@ return view.extend({
 			if (inList('lowprio')) return E('span', { 'class': 'qos-ex-muted' }, _('Already Low priority'));
 			return E('button', { 'class': 'cbi-button qx-mini', 'click': function() { view.makeLow(dev); } },
 				[ _('Make %s Low priority').format(dev.name) ]);
+		case 'drop':
+			return h.qdiscCfg() === 'cake' ? E('span', { 'class': 'qos-ex-muted' }, _('More in the Voice tin than it can carry'))
+				: E('a', { 'href': L.url('admin/network/qos-ex/setup') + '#queue' }, _('Raise the gaming rate'));
 		case 'isp':
 			return E('span', { 'class': 'qos-ex-muted' }, _("Your provider's network"));
 		case 'down':
@@ -363,11 +378,14 @@ return view.extend({
 		var srv = S.length ? S[S.length - 1][7] : null, sms = null;
 		for (var si = S.length - 1; srv && srv !== '-' && si >= 0 && S[si][7] === srv; si--)
 			if (S[si][8] != null) { sms = S[si][8]; break; }
+		var now = S[S.length - 1], near = S.filter(function(s) { return now[0] - s[0] <= WIN; });
 		var gr = shapeGrade(d), ok = gr && gr.g;
 		kids.push(E('div', { 'class': 'qos-ex-tiles' }, [
 			tile(_('Shaping grade'), ok ? E('span', { 'class': 'qx-lm-gr ' + gr.g.band }, gr.g.grade) : '\u2014',
 				ok ? _('games +%d ms on a busy line').format(gr.game) : _('needs a busy line')),
 			tile(_('Game queue'), ms(last(S, 2)), _('Gaming class') + ' \u00b7 ' + _('wait of game packets')),
+			tile(_('Game packets'), now && playing(now) ? '\u2193' + (now[DN_COL] || 0) + ' \u2191' + (now[UP_COL] || 0) : '\u2014',
+				(now && now[DROP_COL] == null ? _('not counted with this queue') : now && playing(now) ? (h.qdiscCfg() === 'cake' ? _('a second, calls too') : _('a second')) : _('no game running')) + (drops(near) ? ' \u00b7 ' + _('dropped %d').format(drops(near)) : '')),
 			tile(_('Browsing ping'), ms(last(S, 9)), _('Default class') + ' \u00b7 ' + _('lost %d').format(lost.web || 0)),
 			tile(_('Downloads ping'), ms(last(S, 3)), _('Bulk class') + ' \u00b7 ' + _('lost %d').format(lost.def || 0)),
 			tile(_('Gateway'), ms(last(S, 1)), d.gw && d.gw !== '-' ? d.gw : _('not found')),
@@ -379,7 +397,7 @@ return view.extend({
 			E('h3', { 'class': 'qos-ex-card-title' }, [ view.win === DAY ? _('Last 24 hours') : _('Last 5 minutes'), E('span', { 'class': 'qx-pfctl' }, view.winSw) ]), view.chart.node,
 			view.win !== DAY ? '' : E('div', { 'class': 'qx-lm-read qos-ex-muted' }, !view.day ? _('Reading\u2026')
 			: view.day.length < 2 ? _('Not enough history yet: each 5 minutes adds a point.')
-			: _('The highest minute in each 5. A reboot clears this chart.')) ]));
+			: _('The highest minute in each 5. Saved once an hour: a power cut can lose the last one.')) ]));
 
 		if (gr) kids.push(E('p', { 'class': 'qx-lm-sum' }, !ok
 			? _('Shaping grade: start a big download for about a minute and it shows here.')

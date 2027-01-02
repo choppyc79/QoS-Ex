@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.50**. For installing and first
+changes. It is written for LuCI app **1.5.5.51**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -721,7 +721,9 @@ Bulk class (what a big download feels). The Gaming queue is read from the
 router, so it has no round-trip time: it shows waiting inside your router,
 not delay out on the internet.
 
-- **Tiles**: Shaping grade (below), Game queue, Browsing ping, Downloads ping, Gateway, **Router
+- **Tiles**: Shaping grade (below), Game queue, **Game packets** (a second,
+  down and up, and any dropped in the last 5 minutes; a dash when no game
+  runs), Browsing ping, Downloads ping, Gateway, **Router
   CPU** (the busiest core's softirq share, the newest reading, or a dash
   when there is none) and the server you are playing on (from the Ping
   Filter, during a match). The busiest device of a spike can be on any
@@ -741,9 +743,14 @@ not delay out on the internet.
   a spike, and below them **Router CPU** in a strip of its own, 0 to 100%.
   A red mark at the top is a lag spike or a lost connection. Point at either
   one to read both.
+  Between them, **Game packets** a second, down and up, shows only when a
+  game ran in that time; a red mark there is a reading with game packets
+  dropped. They are counted in the Gaming class. With CAKE that is the Voice
+  tin, so calls count too; its `besteffort`, `precedence` and `diffserv8`
+  priorities have no tin for games, so there is no count.
   The 24 hours have a point every 5 minutes, the highest minute in each, and
-  a break where nothing was measured. They are kept in memory: a reboot
-  clears them.
+  a break where nothing was measured. They are saved once an hour,
+  so a reboot keeps them; a power cut can lose the last hour.
 - **Lag spikes**: when the wait in the Gaming queue, or the browsing ping,
   stays 30 ms over its lowest of the last hour, or the internet stops
   answering. A browsing ping that rises only because your own traffic fills
@@ -757,6 +764,10 @@ not delay out on the internet.
     **Lower the rates** on Setup → Line.
   - **Line full**: a download filled the line. **Make … Low priority** moves
     the busiest device down (it asks first; QoS-Ex reloads its rules).
+  - **Game packets dropped**: the Gaming queue threw away 2 or more packets,
+    and at least 1% of them, in one reading. **Raise the gaming rate** on
+    Setup → Queue (HFSC, HTB). Logged at once, without the wait of the other
+    causes.
   - **ISP network** (the gateway rose too) or **Past the ISP**: outside your home;
     nothing to change here.
   - **Connection lost** (the gateway stopped answering too) or **Internet

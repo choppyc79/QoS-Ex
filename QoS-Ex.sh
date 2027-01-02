@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.17"
+VERSION="3.3.2.18"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -4869,6 +4869,7 @@ lm_reset() {
 	lm_defaults
 	mkdir -p "$LM_RUN"
 	LM_OPEN=0 LM_BADN=0 LM_GOODN=0 LM_BASEV='' LM_WBASE='' LM_GBASE='' LM_MIN=-1 LM_HR=-1 LM_NS=0 LM_LOSTN=0 LM_GWN=0 LM_GOODT=0 LM_PAUSE=0
+	LM_GT='' LM_GPU=- LM_GPN=- LM_GPD=-
 }
 
 lm_trim() { # FILE KEEP
@@ -4932,7 +4933,7 @@ lm_rates() {
 }
 
 lm_open() {
-	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_WEBP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0
+	LM_OPEN=1 EV_START=$LM_T0 EV_BASE=$LM_BASEV EV_PEAK=0 EV_GWP=0 EV_DEFP=0 EV_WEBP=0 EV_RX=0 EV_TX=0 EV_M=- EV_B=0 EV_BT=0 EV_DR=0 EV_DQ=0
 	EV_WB=${LM_WBASE:--}
 	EV_GWB=$(awk '$2 ~ /^[0-9]/ && (m == "" || $2 + 0 < m) { m = $2 + 0 } END { print m }' "$LM_RUN/samples")
 	lm_snap a
@@ -4949,6 +4950,7 @@ lm_track() { # as lm_step's arguments
 	case "${10}" in [0-9]*) [ "${10}" -gt "$EV_WEBP" ] && EV_WEBP=${10} ;; esac
 	case "$5" in [0-9]*) [ "$5" -gt "$EV_RX" ] && EV_RX=$5 ;; esac
 	case "$6" in [0-9]*) [ "$6" -gt "$EV_TX" ] && EV_TX=$6 ;; esac
+	case "${15:-}" in [0-9]*) EV_DR=$((EV_DR + ${15})) ;; esac
 	case "$7" in 1) EV_M=1 ;; 0) [ "$EV_M" = - ] && EV_M=0 ;; esac
 }
 
@@ -4975,14 +4977,15 @@ lm_close() { # NOW
 		cause=down
 		[ $((LM_GWN * 2)) -gt "$LM_LOSTN" ] && cause=nonet
 	else
+		dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANS")
 		cause=$(lm_cause "$sq" "$LM_SIRQ" "$qd" "$qb" "$rxp" "$txp" "$LM_FULL" "$gwr" "$LM_THR" 0 "$cb")
 		# It did wait: that is never the line outside.
 		case "$gq$cause" in 1isp|1net) cause=queue ;; esac
-		dev=$(lm_busy "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_LANS")
+		[ "$EV_DQ" = 1 ] && cause=drop
 	fi
 	# Cols 14-15 were the UDP query's (shaper 3.3.2.3 to 3.3.2.10).
-	echo "$EV_START $now ${EV_BASE:--} $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP - - ${sq:--} $EV_WB" >> "$LM_RUN/events"
-	logger -t QoS-Ex-lagmon "lag spike: game queue ${EV_BASE:--} -> ${EV_PEAK} ms, browsing ping ${EV_WB} -> ${EV_WEBP} ms for $((now - EV_START)) s, cause $cause" 2>/dev/null
+	echo "$EV_START $now ${EV_BASE:--} $EV_PEAK ${EV_GWB:--} $EV_GWP $EV_DEFP $EV_RX $EV_TX $cause $EV_M ${dev:--} $EV_WEBP - - ${sq:--} $EV_WB $EV_DR" >> "$LM_RUN/events"
+	logger -t QoS-Ex-lagmon "lag spike: game queue ${EV_BASE:--} -> ${EV_PEAK} ms, browsing ping ${EV_WB} -> ${EV_WEBP} ms for $((now - EV_START)) s, game packets dropped $EV_DR, cause $cause" 2>/dev/null
 	rm -f "$LM_RUN/ct.a" "$LM_RUN/ct.b" "$LM_RUN/q.a" "$LM_RUN/q.b" "$LM_RUN/st.a" "$LM_RUN/st.b"
 	LM_OPEN=0 LM_GOODN=0 LM_LOSTN=0 LM_GWN=0
 }
@@ -4994,7 +4997,8 @@ lm_end() {
 	lm_drop
 }
 
-# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg udp_min udp_avg cpu_max
+# One minute of readings: ts game_min game_avg game_max gw_avg def_avg rx tx match web_avg udp_min udp_avg cpu_max up_pps dn_pps drops
+# (the game packets' averages: over the readings that had any)
 lm_minute() { # MINUTE_START
 	awk -v f="$1" -v t=$(($1 + 60)) '$1 >= f && $1 < t {
 			if ($3 ~ /^[0-9]/) { g = $3 + 0; n++; s += g; if (n == 1 || g < lo) lo = g; if (g > hi) hi = g }
@@ -5003,11 +5007,15 @@ lm_minute() { # MINUTE_START
 			if ($10 ~ /^[0-9]/) { wn++; ws += $10 }
 			if ($11 ~ /^[0-9]/) { u = $11 + 0; un++; us += u; if (un == 1 || u < ul) ul = u }
 			if ($12 ~ /^[0-9]/) { c = $12 + 0; if (!cn || c > cm) cm = c; cn++ }
+			if ($13 ~ /^[0-9]/) { pu += $13; pn++ }
+			if ($14 ~ /^[0-9]/) { pd += $14; qn++ }
+			if ($15 ~ /^[0-9]/) { dr += $15; rn++ }
 			k++; rx += $5; tx += $6; if ($7 == 1) m = 1 }
-		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s %s %s %s\n", f,
+		END { if (k) printf "%d %s %s %s %s %s %.0f %.0f %d %s %s %s %s %s %s %s\n", f,
 			n ? lo : "-", n ? int(s / n + 0.5) : "-", n ? hi : "-",
 			gn ? int(gs / gn + 0.5) : "-", dn ? int(ds / dn + 0.5) : "-", rx / k, tx / k, m,
-			wn ? int(ws / wn + 0.5) : "-", un ? ul : "-", un ? int(us / un + 0.5) : "-", cn ? cm : "-" }' \
+			wn ? int(ws / wn + 0.5) : "-", un ? ul : "-", un ? int(us / un + 0.5) : "-", cn ? cm : "-",
+			pn ? int(pu / pn + 0.5) : "-", qn ? int(pd / qn + 0.5) : "-", rn ? dr : "-" }' \
 		"$LM_RUN/samples" >> "$LM_RUN/minutes"
 	[ "$(wc -l < "$LM_RUN/minutes")" -le 1584 ] || lm_trim "$LM_RUN/minutes" 1440
 }
@@ -5031,8 +5039,21 @@ lm_hour() { # HOUR_START
 	lm_flush
 }
 
+# The last 24 hours of per-minute lines in steps of 5 minutes, for flash: the
+# same columns, each the highest of its 5 (col 2 the lowest, drops the sum).
+lm_day() {
+	awk 'function put(  i, r) { r = b; for (i = 2; i <= 16; i++) r = r " " ((i in v) ? v[i] : "-"); print r; split("", v) }
+		NR == FNR { last = $1; next }
+		$1 > last - 86400 { t = $1 - $1 % 300; if (b != "" && t != b) put(); b = t
+			for (i = 2; i <= 16; i++) if ($i ~ /^[0-9]/) {
+				if (!(i in v)) v[i] = $i + 0
+				else if (i == 16) v[i] += $i
+				else if (i == 2 ? $i + 0 < v[i] : $i + 0 > v[i]) v[i] = $i + 0 } }
+		END { if (b != "") put() }' "$1" "$1"
+}
+
 # RAM -> flash: append the lines flash does not have; past the cap + 10%,
-# trim both and rewrite.
+# trim both and rewrite. The 24 hours are written whole.
 lm_flush() {
 	local f cap n k
 	mkdir -p "$LM_FLASH" 2>/dev/null || return 0
@@ -5048,6 +5069,9 @@ lm_flush() {
 			tail -n +$((k + 1)) "$LM_RUN/$f" >> "$LM_FLASH/$f"
 		fi
 	done
+	[ -s "$LM_RUN/minutes" ] && lm_day "$LM_RUN/minutes" > "$LM_FLASH/minutes.t" &&
+		mv -f "$LM_FLASH/minutes.t" "$LM_FLASH/minutes"
+	return 0
 }
 
 # A browsing ping over the line: lag a game feels too? Yes if the gateway's
@@ -5063,13 +5087,15 @@ lm_real() {
 }
 
 # One reading of every stream.
-#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU
+#   lm_step NOW GW GAME DEF RX_KBPS TX_KBPS MATCH SRV SRV_MS WEB UDP CPU UP_PPS DN_PPS DROPS
 # CPU: the busiest core's softirq share since the last reading, in % (- = none).
 # A spike: bad_n readings in a row with the Gaming queue's wait or the
 # browsing ping (lm_real) over its own low of the last hour + thr_ms, or with
-# both internet pings lost after they had answered.
+# both internet pings lost after they had answered. Dropped game packets
+# (2 or more and 1% of them in one reading) open one at once: a burst is over
+# before bad_n readings, but the drop counter never misses it.
 lm_step() {
-	local m=$(($1 / 60)) h=$(($1 / 3600)) k=-
+	local m=$(($1 / 60)) h=$(($1 / 3600)) k=- dr=0
 	echo "$*" >> "$LM_RUN/samples"
 	LM_NS=$((LM_NS + 1))
 	[ "$LM_NS" -lt 30 ] || { lm_trim "$LM_RUN/samples" 300; LM_NS=0; }
@@ -5095,13 +5121,17 @@ lm_step() {
 	[0-9]*)	[ "$k" = - ] && k=0
 		[ -n "$LM_WBASE" ] && [ "${10}" -gt $((LM_WBASE + LM_THR)) ] && lm_real "$2" "$5" "$6" && k=1 ;;
 	esac
+	case "${15:-}" in [0-9]*)
+		[ "${15}" -ge 2 ] && [ $((${15} * 100)) -ge $((($(lm_num "${13}" 0) + $(lm_num "${14}" 0)) * LM_INT)) ] && dr=1
+		[ "$dr$k" = 12 ] || [ "$dr" = 0 ] || k=1 ;;
+	esac
 	case "$k" in
 	0)	LM_GOODN=$((LM_GOODN + 1)); LM_BADN=0
 		[ "$LM_GOODN" = 1 ] && LM_GOODT=$1
 		[ "$LM_OPEN" = 1 ] || LM_LOSTN=0 LM_GWN=0
 		if [ "$LM_OPEN" = 1 ] && [ "$LM_GOODN" -ge "$LM_GOOD" ]; then
-			# A lost connection ends at its first reply.
-			if [ "$LM_LOSTN" -ge "$LM_BAD" ]; then lm_close "$LM_GOODT"; else lm_close "$1"; fi
+			# A lost connection ends at its first reply, drops with the last.
+			if [ "$LM_LOSTN" -ge "$LM_BAD" ] || [ "$EV_DQ" = 1 ]; then lm_close "$LM_GOODT"; else lm_close "$1"; fi
 		fi ;;
 	[12])	LM_BADN=$((LM_BADN + 1)); LM_GOODN=0
 		if [ "$k" = 2 ]; then
@@ -5109,7 +5139,10 @@ lm_step() {
 			case "$2" in [0-9]*) LM_GWN=$((LM_GWN + 1)) ;; esac
 		fi
 		[ "$LM_BADN" = 1 ] && LM_T0=$1
-		[ "$LM_OPEN" = 0 ] && [ "$LM_BADN" -ge "$LM_BAD" ] && lm_open ;;
+		if [ "$LM_OPEN" = 0 ]; then
+			if [ "$LM_BADN" -ge "$LM_BAD" ]; then lm_open
+			elif [ "$dr" = 1 ]; then LM_T0=$1; lm_open; EV_DQ=1; fi
+		fi ;;
 	esac
 	[ "$LM_OPEN" = 1 ] && lm_track "$@"
 	return 0
@@ -5133,9 +5166,11 @@ lm_ping() { # NAME HOST SIZE
 # (what the game's packets would wait if the queue drained at line speed:
 # at least that). CAKE: the Voice tin's peak delay. Nothing of Lag Monitor's
 # is in that class, so only game packets (and calls, CAKE's tin) show.
-# Nothing if the queue cannot be read.
+# The same output has the class's packets so far, up and down, and its drops:
+# "wait up down drops", - where one cannot be read (CAKE: only with 3 or 4
+# tins, where the last is Voice).
 lm_gq() {
-	local d r v m=''
+	local d r v p m=- u=- n=- q=-
 	lm_rates
 	for d in $(sed -n 's/^WAN=//p; s/^IFB=//p' "$LM_STAMP" 2>/dev/null); do
 		r=$LM_RDL; [ "$d" = "$LM_WAN" ] && r=$LM_RUL
@@ -5147,12 +5182,38 @@ lm_gq() {
 				if (u ~ /^us/) n /= 1000; else if (u ~ /^s/) n *= 1000
 				return n }
 			$1 == "qdisc" { g = ($0 ~ / parent 1:10 /); if ($2 == "cake") ck = 1 }
+			ck && $1 == "thresh" { voice = (NF == 4 || NF == 5) }
 			ck && $1 == "pk_delay" { v = ms($NF); k = 1 }
+			ck && voice && $1 == "pkts" { p = $NF; c = 1 }
+			ck && voice && $1 == "drops" { dr = $NF }
+			g && $1 == "Sent" { p = $4; dr = $7 + 0; c = 1 }
 			g && $1 == "backlog" && r > 0 { v = sz($2) * 8 / r; k = 1 }
-			END { if (k) printf "%.0f\n", v }')
-		case "$v" in [0-9]*) [ -z "$m" ] || [ "$v" -gt "$m" ] && m=$v ;; esac
+			END { printf "%s %s %s\n", k ? sprintf("%.0f", v) : "-", c ? sprintf("%.0f", p) : "-", c ? sprintf("%.0f", dr) : "-" }')
+		p=${v#* }; v=${v%% *}
+		case "$v" in [0-9]*) [ "$m" = - ] || [ "$v" -gt "$m" ] && m=$v ;; esac
+		case "$p" in [0-9]*)
+			if [ "$d" = "$LM_WAN" ]; then u=${p% *}; else n=${p% *}; fi
+			q=$(($(lm_num "$q" 0) + ${p#* })) ;;
+		esac
 	done
-	echo "$m"
+	echo "$m $u $n $q"
+}
+
+# lm_gq's counts -> LM_GM (the wait), packets a second up LM_GU and down LM_GN
+# (rounded up; - with none either way: no game runs) and the packets dropped
+# since the last reading LM_GD. A count that went back (the queue was made
+# again) or a gap of over a minute is a first reading.
+#   lm_gp WAIT UP DOWN DROPS
+lm_gp() {
+	local dt=$((LM_UP - ${LM_GT:-$LM_UP}))
+	LM_GM=$1 LM_GU=- LM_GN=- LM_GD=-
+	if [ "$dt" -gt 0 ] && [ "$dt" -le 60 ]; then
+		case "$2:$LM_GPU" in [0-9]*:[0-9]*) [ "$2" -ge "$LM_GPU" ] && LM_GU=$((($2 - LM_GPU + dt - 1) / dt)) ;; esac
+		case "$3:$LM_GPN" in [0-9]*:[0-9]*) [ "$3" -ge "$LM_GPN" ] && LM_GN=$((($3 - LM_GPN + dt - 1) / dt)) ;; esac
+		case "$4:$LM_GPD" in [0-9]*:[0-9]*) [ "$4" -ge "$LM_GPD" ] && LM_GD=$(($4 - LM_GPD)) ;; esac
+		case "$LM_GU$LM_GN" in *[1-9]*) ;; *) LM_GU=- LM_GN=- ;; esac
+	fi
+	LM_GT=$LM_UP LM_GPU=$2 LM_GPN=$3 LM_GPD=$4
 }
 
 lm_read() { # NAME -> sets LM_V (ms | x lost | - no stream) and LM_L (lost)
@@ -5200,7 +5261,7 @@ lm_nap() { sleep "$1" & LM_SLP=$!; wait "$LM_SLP"; LM_SLP=''; }
 lm_run() {
 	local gw up rx tx prx ptx pu st ts srv sms m w ud cpu n=0 a gat=''
 	gw=$(lm_gw "$LM_WAN")
-	for a in events hourly; do [ -s "$LM_RUN/$a" ] || cp "$LM_FLASH/$a" "$LM_RUN/$a" 2>/dev/null; done
+	for a in events hourly minutes; do [ -s "$LM_RUN/$a" ] || cp "$LM_FLASH/$a" "$LM_RUN/$a" 2>/dev/null; done
 	[ -w "$LM_ACCT" ] && [ "$(cat "$LM_ACCT")" != 1 ] && echo 1 > "$LM_ACCT"
 	rm -f "$LM_RUN"/p.gw "$LM_RUN"/p.game "$LM_RUN"/p.def "$LM_RUN"/p.web "$LM_RUN"/p.udp "$LM_RUN"/cpu.p "$LM_RUN"/cpu.n
 	[ -n "$gw" ] && { lm_ping gw "$gw" 100; LM_STREAMS=gw; }
@@ -5233,7 +5294,8 @@ lm_run() {
 			fi
 		fi
 		lm_read gw; a="$LM_V"; LG=$LM_L
-		b=$(lm_gq); [ -n "$b" ] || b=-; LGM=0
+		# shellcheck disable=SC2046
+		lm_gp $(lm_gq); b=$LM_GM; LGM=0
 		lm_read def; c="$LM_V"; LD=$LM_L
 		lm_read web; w="$LM_V"; LW=$LM_L
 		ud=-; LU=0
@@ -5244,7 +5306,7 @@ lm_run() {
 		mv -f "$LM_RUN/cpu.n" "$LM_RUN/cpu.p" 2>/dev/null
 		case "$cpu" in [0-9]*) ;; *) cpu=- ;; esac
 		LM_PAUSE=0; lm_astest && LM_PAUSE=1
-		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud" "$cpu"
+		lm_step $((LM_UP + LM_EOFF)) "$a" "$b" "$c" "$1" "$2" "$m" "$srv" "$sms" "$w" "$ud" "$cpu" "$LM_GU" "$LM_GN" "$LM_GD"
 		echo "en=1 run=1 gw=${gw:--} tgt=$LM_TGT udp=- int=$LM_INT base=${LM_BASEV:--} ubase=- open=$LM_OPEN lost_gw=$LG lost_game=$LGM lost_def=$LD lost_web=$LW lost_udp=$LU ts=$((LM_UP + LM_EOFF))" > "$LM_RUN/status"
 		n=$((n + 1))
 		if [ "$LM_CF" -nt "$LM_RUN/.cfg" ] || [ $((n % 600)) = 0 ] || ! lm_shaping; then

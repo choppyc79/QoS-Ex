@@ -622,7 +622,7 @@ lagmon() {
 		&& fail "Lag Monitor still marks packets for the Gaming class" || pass "nothing of Lag Monitor's goes in the Gaming class (shaper 3.3.2.11)"
 	_n=$(tail -n 20 "$_L/samples" 2>/dev/null | awk '$3 ~ /^[0-9]/ { n++ } END { print n + 0 }')
 	[ "$_n" -gt 0 ] && pass "Gaming queue readings: $_n of the last 20" || fail "no Gaming queue reading in the last 20 (tc shows no 1:10 queue or CAKE Voice tin?)"
-	for _f in events:330 hourly:792; do
+	for _f in events:330 hourly:792 minutes:290; do
 		_n=$(lines "/etc/qos-ex/lagmon/${_f%:*}")
 		[ "$_n" -le "${_f#*:}" ] && pass "flash ${_f%:*}: $_n lines (cap ${_f#*:})" || fail "flash ${_f%:*}: $_n lines, over the cap ${_f#*:}"
 	done

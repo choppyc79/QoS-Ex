@@ -1184,16 +1184,20 @@ return baseclass.extend({
 	},
 	// Lag Monitor's causes in words, and the day and time of a spike.
 	lagCause: { cpu: _('Router CPU'), queue: _('QoS-Ex queue'), full: _('Line full'),
-		isp: _('ISP network'), net: _('Past the ISP'), down: _('Connection lost'), nonet: _('Internet lost') },
+		isp: _('ISP network'), net: _('Past the ISP'), down: _('Connection lost'), nonet: _('Internet lost'), drop: _('Game packets dropped') },
 	// How far one of Lag Monitor's spikes rose: the Gaming queue's wait, or the
 	// stream that rose more, the browsing ping (col 16 its low, shaper 3.3.2.17)
-	// or the old UDP query (cols 13-14, shaper 3.3.2.3).
+	// or the old UDP query (cols 13-14, shaper 3.3.2.3). Col 17: game packets
+	// dropped (shaper 3.3.2.18).
 	lagRise: function(e) {
 		if (e[9] === 'down' || e[9] === 'nonet') return _('no reply');
+		var lost = e[17] > 0 ? _('%d dropped').format(e[17]) : '';
+		if (e[9] === 'drop') return lost;
+		lost = lost && ', ' + lost;
 		var g = e[3] - (e[2] != null ? e[2] : e[3]);
-		if (e[16] != null && e[12] - e[16] > g) return e[16] + ' \u2192 ' + e[12] + ' ms';
+		if (e[16] != null && e[12] - e[16] > g) return e[16] + ' \u2192 ' + e[12] + ' ms' + lost;
 		if (e[13] != null && e[14] != null && e[14] - e[13] > g) return e[13] + ' \u2192 ' + e[14] + ' ms UDP';
-		return (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms';
+		return (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms' + lost;
 	},
 	lagWhen: function(ts) {
 		var d = new Date(ts * 1000), p = function(n) { return (n < 10 ? '0' : '') + n; };
