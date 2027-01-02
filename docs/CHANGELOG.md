@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.20**
+Current: **LuCI app 1.5.5.57 · Ping Filter 2.2.0.11 · shaper 3.3.2.20**
 
 ## Installer
 
@@ -14,6 +14,14 @@ Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.20**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.57
+
+- Fixed: the big ping under **Now playing** (Overview and Ping Filter Dashboard) was the lowest ever kept for that server. It is now the last reading taken while you play, with the lowest beside it. The Dashboard's **Ping now** tile, the Radar's label, and the Overview's **Ping Filter** and **Gaming flow** cards follow it.
+- Fixed: **Bufferbloat** and **Last speed test** on the Overview graded the ping only, so they could show a better grade than Auto Setup for the same test. They now also take the worse of the ping and the web requests.
+- Fixed: with CAKE, a class that sent nothing kept showing its last wait on Live → Stats and **Traffic by class**. It now reads 0.
+- Fixed: the Overview's **Lag Monitor** card spilled out of its frame in the Footstrap theme, and its graph drew a 1 ms wait at full height. The graph's scale now goes to at least 10 ms.
+- Fixed: with CAKE, Gaming and Voice had the same colour on Live → Flows.
 
 ## LuCI app 1.5.5.56
 

@@ -154,24 +154,6 @@ function size(mb) {
 	mb = +mb || 0;
 	return mb >= 1024 ? +(mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
 }
-// The rise under load over idle, graded as line tests grade bufferbloat
-// (h.riseGrade). Two readings: the
-// router's ping and small web requests to the test server (shaper 3.3.2.2:
-// a line can let ping through a queue that holds the rest). The larger
-// rise counts; the tile shows that reading's figures.
-function bloat(r) {
-	var b = null;
-	[ [ 'ping', r.ping_idle, r.ping_down, r.ping_up ], [ 'web', r.lat_idle, r.lat_down, r.lat_up ] ].forEach(function(p) {
-		var i = +p[1], d = +p[2], u = +p[3];
-		if (!(i > 0) || !(d > 0 || u > 0)) return;
-		var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-		if (!b || x > b.x) b = { src: p[0], x: x, idle: p[1], down: p[2], up: p[3] };
-	});
-	if (!b) return null;
-	var g = h.riseGrade(b.x);
-	b.grade = g.grade; b.band = g.band;
-	return b;
-}
 // A test result as fresh as suggest takes it: under an hour old (now= is
 // the router's uptime when the shim read the file, at= when it was written).
 function age(r) { return +r.now - +r.at; }
@@ -497,7 +479,7 @@ return view.extend({
 				return '↓ ' + mbit(view.typed.d) + ' ↑ ' + mbit(view.typed.u) + ' · ' + _('manual') + ' (' +
 					(o.d && o.u ? _('typed in') : o.d ? _('download typed in') : _('upload typed in')) + ')' + lt;
 			}
-			var b = bloat(r);
+			var b = h.bloat(r);
 			return '↓ ' + mbit(r.down_kbps) + ' ↑ ' + mbit(r.up_kbps) + ' · ' + _('auto (speed test)') +
 				(b ? ' · ' + _('bufferbloat %s').format(b.grade) : '') + lt;
 		case 1:
@@ -589,7 +571,7 @@ return view.extend({
 			h.setText(x[0].sub, x[2]);
 			x[0].g.set(view.pr.cores ? x[1] / scale : 0);
 		});
-		var res = view.res, b = !s && res.phase === 'done' ? bloat(res) : null;
+		var res = view.res, b = !s && res.phase === 'done' ? h.bloat(res) : null;
 		h.setText(view.fitBox, !s && res.phase === 'done' ? fitText(res) : '');
 		view.bl.grade.className = 'qx-grade' + (b ? ' ' + b.band : '');
 		h.setText(view.bl.grade, b ? b.grade : '—');

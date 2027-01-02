@@ -69,7 +69,7 @@ CLASSES.forEach(function(c, i) {
 	c[2].forEach(function(d) { DSCP_CLS[d] = c[0]; });
 });
 
-function sw(nm) { return E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(nm) }); }
+function sw(nm) { return E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(nm, 1) }); }
 
 // Rate trend of one flow over the kept samples: download filled in the class
 // colour, upload a thin line.
@@ -503,7 +503,7 @@ return view.extend({
 			var why = has(r, 'b') ? _('sticky') : has(r, 'f') ? _('fast') : '';
 			var ping = s ? (s.ping | 0) : 0;
 			return E('tr', { 'class': 'tr flow class-flow' + (shown(r) ? ' exp' : ''), 'data-key': r.key,
-				'style': '--qx-cc:' + (r.cls ? h.classColor(r.cls) : 'transparent') }, [
+				'style': '--qx-cc:' + (r.cls ? h.classColor(r.cls, 1) : 'transparent') }, [
 				E('td', { 'class': 'td', 'title': r.cls ? CLS_LEAF[r.cls] : '' }, [
 					r.cls ? sw(r.cls) : '', r.cls, r.cls ? E('br') : '', E('code', {}, [ r.dscp || '-' ]),
 					why ? E('span', { 'class': 'qos-ex-muted' }, [ ' · ' + why ]) : '' ]),
@@ -517,7 +517,7 @@ return view.extend({
 						[ ping > 0 ? ping + ' ms' : String(s.state) ]) : '',
 					s && s.country ? ' ' + s.country : '' ]),
 				td(r.dport || '', 1),
-				td(trend(view.hist[r.key] || { ub: [], db: [] }, r.cls ? h.classColor(r.cls) : 'currentColor').svg),
+				td(trend(view.hist[r.key] || { ub: [], db: [] }, r.cls ? h.classColor(r.cls, 1) : 'currentColor').svg),
 				td(updn(r.avgUpBps, r.avgDnBps, fmtBits), 1),
 				td(updn(r.avgUpPps, r.avgDnPps), 1),
 				td(r.hasDir ? updn(r.upBytes, r.dnBytes, h.fmtBytes) : h.fmtBytes(r.bytes), 1)
@@ -528,7 +528,7 @@ return view.extend({
 		// leave out, why the classifier put it there, and its rate trend.
 		function detRow(r) {
 			var kv = [], s = view.pf[r.dst] || view.pf[r.src], t = trend(view.hist[r.key] || { ub: [], db: [] },
-				r.cls ? h.classColor(r.cls) : 'currentColor', true);
+				r.cls ? h.classColor(r.cls, 1) : 'currentColor', true);
 			function add(k, v) { kv.push(E('div', { 'class': 'qos-ex-muted' }, [ k ]), E('div', {}, v)); }
 			add(_('Flow'), [ r.proto + ' ' + addr(r.src, r.sport) + ' → ' + addr(r.dst, r.dport) ]);
 			if (r.dev !== OTHER) add(_('Device'), [ r.dev.name + (r.dev.ip && r.dev.ip !== r.dev.name ? ' (' + r.dev.ip + ')' : '') ]);

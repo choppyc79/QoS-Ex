@@ -235,6 +235,8 @@ return view.extend({
 					dr[row.name] = row.drops;
 				});
 				if (q.est) q.dl = estDelay(rows, r, shaped);
+				// CAKE moves its average only as a packet leaves: an idle tin waits 0.
+				else if (q.dl) rows.forEach(function(row) { if (!r[row.name] && !row.backlog && q.dl[row.name] != null) q.dl[row.name] = 0; });
 				var ev = Math.max(0, drops - pe.drops) +
 					((q.ecn != null && pe.ecn != null) ? Math.max(0, q.ecn - pe.ecn) : 0);
 				view.prevEv[d] = { drops: drops, ecn: q.ecn != null ? q.ecn : pe.ecn };

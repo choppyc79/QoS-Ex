@@ -48,7 +48,7 @@ function drawRadar(box, j, view) {
 		}) : [];
 		var playIp = pfOn ? h.liveIp(view, all, pps) : null;
 		var sig = JSON.stringify([ home, rad, bm, pfOn, playIp, rows.map(function(r) {
-			return [ r.ip, r.state, r.lat, r.lon, r.ping ];
+			return [ r.ip, r.state, r.lat, r.lon, r.ip === playIp ? h.pfPing(r) : r.ping ];
 		}) ]);
 		if (box.__sig === sig) return;
 		box.__sig = sig;
@@ -145,7 +145,7 @@ function drawRadar(box, j, view) {
 			// The label sits on the side away from home, or toward it near the rim.
 			var rt = (near.p[0] > C) === (Math.abs(near.p[0] - C) < RR * 0.4), tx = near.p[0] + (rt ? 16 : -16), an = rt ? 'start' : 'end';
 			var a = el('text', { 'x': tx, 'y': near.p[1], 'text-anchor': an, 'class': 'pro-radar-txt play' }, svg);
-			a.textContent = (near.r.city || near.r.ip) + (near.r.ping > 0 ? ', ' + near.r.ping + ' ms' : '');
+			a.textContent = (near.r.city || near.r.ip) + (h.pfPing(near.r) ? ', ' + h.pfPing(near.r) + ' ms' : '');
 			var b = el('text', { 'x': tx, 'y': near.p[1] + 16, 'text-anchor': an, 'class': 'pro-radar-txt' }, svg);
 			b.textContent = _('in play');
 		}
@@ -199,15 +199,11 @@ function segMeter() {
 		i.style.width = Math.max(0, Math.min(100, (f || 0) * 100)).toFixed(1) + '%';
 	} };
 }
-// The speed test's ping rise under load over its idle ping, graded as line
-// tests grade bufferbloat (h.riseGrade).
+// The speed test's grade (h.bloat) with its rise each way, and the idle ping.
 function bloat(r) {
-	var i = +r.ping_idle, d = +r.ping_down, u = +r.ping_up;
-	if (!(i > 0) || !(d > 0 || u > 0)) return null;
-	var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
-	var g = h.riseGrade(x);
-	return { grade: g.grade, band: g.band, idle: i,
-		dn: d > 0 ? Math.max(0, d - i) : null, up: u > 0 ? Math.max(0, u - i) : null };
+	var b = h.bloat(r);
+	function up(v) { return +v > 0 ? Math.max(0, v - b.idle) : null; }
+	return b && { grade: b.grade, band: b.band, web: b.src === 'web', idle: +r.ping_idle || 0, dn: up(b.down), up: up(b.up) };
 }
 
 // Health checks: the dots from the light `state` every tick; the warnings
@@ -635,7 +631,8 @@ return view.extend({
 					if (pb !== undefined) L.cls[d][x.name] = Math.max(0, x.bytes - pb) * 8 / dt;
 					var drain = L.cls[d][x.name] || shaped;
 					if (!cake) L.wait[d][x.name] = (x.backlog > 0 && drain > 0) ? Math.min(1000, x.backlog * 8000 / drain) : 0;
-					else if (q && x.tin >= 0 && q.tins && q.tins[x.tin]) L.wait[d][x.name] = (+q.tins[x.tin].avg_delay_us || 0) / 1000;
+					// CAKE moves its average only as a packet leaves: an idle tin waits 0.
+					else if (q && x.tin >= 0 && q.tins && q.tins[x.tin]) L.wait[d][x.name] = L.cls[d][x.name] || x.backlog > 0 ? (+q.tins[x.tin].avg_delay_us || 0) / 1000 : 0;
 				});
 				dl = L.wait[d][g.name];
 				if (dl == null) dl = null;
@@ -807,13 +804,13 @@ return view.extend({
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
 		b.now.classList.toggle('playing', !!lv);
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
-			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, view.idle ? view.idle.idle : null ]), function() {
+			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, view.idle ? view.idle.idle : null, lv ? lv.lv : 0 ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
 				lv ? _('Now playing') : _('Ping'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]);
 			function big(v, cls) {
 				return E('div', { 'class': 'pro-ping ' + (cls || '') }, [ E('span', { 'class': 'pro-ping-n' }, v), E('span', { 'class': 'pro-ping-u' }, v === '—' ? '' : ' ms') ]);
 			}
-			var idle = view.idle ? String(Math.round(view.idle.idle)) : '—';
+			var idle = view.idle && view.idle.idle ? String(Math.round(view.idle.idle)) : '—';
 			if (!pfOn) return [ hd, big(idle, 'idle'),
 				E('div', { 'class': 'qx-now-title' }, view.idle ? _('Idle ping') : _('Ping Filter is off')),
 				E('div', { 'class': 'qx-sub' }, view.idle ? _('From the last speed test. Turn the Ping Filter on to see your game server here.')
@@ -827,18 +824,19 @@ return view.extend({
 			var where = [ lv.city, lv.country ].filter(Boolean).join(', ') || _('Unknown location');
 			if (lv.gname) where = lv.gname + ' \u00b7 ' + where;
 			var ok = /^(allowed|whitelist)$/.test(lv.state);
-			var meas = /^(real|icmp)$/.test(lv.ping_source || '');
+			var png = h.pfPing(lv), meas = lv.lv > 0 || /^(real|icmp)$/.test(lv.ping_source || '');
 			function stat(v, k) { return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, k), E('div', { 'class': 'qx-big qx-mid ' }, v) ]); }
 			return [ hd,
-				big(lv.ping > 0 ? String(lv.ping) : '—', band),
+				big(png ? String(png) : '—', band),
 				E('div', { 'class': 'qx-now-where' }, [
 					E('div', { 'class': 'qx-now-title' }, [ where ]),
 					E('div', { 'class': 'qx-sub' }, [ E('code', {}, [ lv.ip ]), ' ',
-						E('span', { 'class': 'label pf-pill ' + (ok ? 'on' : 'off') }, [ lv.state || '?' ]) ]) ]),
+						E('span', { 'class': 'label pf-pill ' + (ok ? 'on' : 'off') }, [ lv.state || '?' ]),
+						lv.lv > 0 && lv.ping > 0 && lv.ping < lv.lv ? ' ' + _('lowest %d ms').format(lv.ping) : '' ]) ]),
 				E('div', { 'class': 'pro-stats' }, [
 					stat([ '±' + (lv.jitter || 0), E('small', {}, ' ms') ], _('Jitter')),
 					stat([ String(lv.pps | 0), E('small', {}, ' pps') ], _('Packets')),
-					stat(!meas ? _('estimate') : lv.ping_source === 'real' ? _('handshake') : _('ICMP'), _('Source')),
+					stat(!meas ? _('estimate') : !(lv.lv > 0) && lv.ping_source === 'real' ? _('handshake') : _('ICMP'), _('Source')),
 					E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, _('Score')),
 						E('div', { 'class': 'qx-big qx-mid ' + band, 'title': _('Score %s').format(h.scoreTxt(sc)) },
 							h.grade(sc) + (sc >= 0 ? ' \u00b7 ' + sc : '')) ]) ])
@@ -850,16 +848,16 @@ return view.extend({
 		var bl = view.idle;
 		var blAge = view.speed ? Math.max(0, (+view.speed.now || 0) - (+view.speed.at || 0)) : -1;
 		var BLW = { 'A+': _('Excellent'), 'A': _('Great'), 'B': _('Good'), 'C': _('Fair'), 'D': _('Poor'), 'F': _('Bad') };
-		fill(b.bloat, JSON.stringify(bl ? [ bl.grade, bl.dn, bl.up, bl.idle, Math.round(blAge / 60) ] : null), function() {
+		fill(b.bloat, JSON.stringify(bl ? [ bl.grade, bl.dn, bl.up, bl.idle, bl.web, Math.round(blAge / 60) ] : null), function() {
 			if (!bl) return [ E('div', { 'class': 'qx-label' }, _('Bufferbloat')),
 				E('div', { 'class': 'pro-ring none' }, '—'),
 				E('div', { 'class': 'qx-sub' }, _('Not measured yet. Run the speed test on Auto Setup.')) ];
 			return [ E('div', { 'class': 'qx-label' }, _('Bufferbloat')),
-				E('div', { 'class': 'pro-ring ' + bl.band, 'title': _('The ping rise under load, from the last speed test') }, bl.grade),
+				E('div', { 'class': 'pro-ring ' + bl.band, 'title': bl.web ? _('The rise of web requests under load, from the last speed test') : _('The ping rise under load, from the last speed test') }, bl.grade),
 				E('div', { 'class': 'qx-now-title' }, BLW[bl.grade] || ''),
 				E('div', { 'class': 'qx-sub' }, (bl.dn != null ? '+' + Math.round(bl.dn) + ' ms ↓' : '') +
-					(bl.dn != null && bl.up != null ? ' · ' : '') + (bl.up != null ? '+' + Math.round(bl.up) + ' ms ↑' : '') + ' ' + _('under load')),
-				E('div', { 'class': 'qx-sub' }, _('Idle ping %d ms').format(Math.round(bl.idle)) + (blAge >= 0 ? ' · ' + _('tested %s ago').format(agoText(blAge)) : '')) ];
+					(bl.dn != null && bl.up != null ? ' · ' : '') + (bl.up != null ? '+' + Math.round(bl.up) + ' ms ↑' : '') + ' ' + (bl.web ? _('web, under load') : _('under load'))),
+				E('div', { 'class': 'qx-sub' }, [ bl.idle ? _('Idle ping %d ms').format(Math.round(bl.idle)) : '', blAge >= 0 ? _('tested %s ago').format(agoText(blAge)) : '' ].filter(Boolean).join(' · ')) ];
 		});
 
 		// ---- Traffic by class: each class's rate, both ways, in the colour the
@@ -947,7 +945,7 @@ return view.extend({
 		var C = view.ct, frows = (C.rows || []).slice(0, FLOW_MAX);
 		fill(b.flows, JSON.stringify([ running, pfo, C.n | 0, frows.map(function(r) {
 			var s = pfm[r.dst] || pfm[r.src];
-			return [ r.key, r.upPps, r.dnPps, r.upBps, r.dnBps, s ? s.state + s.ping : '' ];
+			return [ r.key, r.upPps, r.dnPps, r.upBps, r.dnBps, s ? s.state + h.pfPing(s) : '' ];
 		}), Object.keys(gset).length ]), function() {
 			var title = E('h3', { 'class': 'qos-ex-card-title' }, [ _('Gaming flow'),
 				E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'flows' ], _('Flows'))) ]);
@@ -964,7 +962,7 @@ return view.extend({
 				}))
 			].concat(frows.map(function(r) {
 				var game = !!(gset[r.src.toLowerCase()] || gset[(r.rsrc || '').toLowerCase()]);
-				var s = pfm[r.dst] || pfm[r.src], ping = s ? (s.ping | 0) : 0;
+				var s = pfm[r.dst] || pfm[r.src], ping = s ? h.pfPing(s) : 0;
 				return E('tr', { 'class': 'tr flow' }, [
 					E('td', { 'class': 'td', 'title': '1:10', 'data-title': FCOLS[0][0] }, [
 						E('i', { 'class': 'sw', 'style': 'background:' + h.classColor('Gaming') }), 'Gaming', E('br'),
@@ -1057,7 +1055,8 @@ return view.extend({
 				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; }), gs = stat(2);
 				var lost = (lt.game | 0) + (lt.web | 0) + (lt.def | 0) + (lt.gw | 0) + (lt.udp | 0);
 				return mini(_('Lag Monitor'), lk, [
-					h.qxSpark(gp, function(hi) { return _('Game queue wait over the last minutes, peak %d ms').format(hi); }),
+					// In a box of its own: Footstrap widens a styled box that holds an svg.
+					E('div', {}, h.qxSpark(gp, function(hi) { return _('Game queue wait over the last minutes, peak %d ms').format(hi); }, 10)),
 					line(_('Game queue'), msTxt(lastOf(2)) + (gs ? ' \u00b7 ' + _('avg %d, peak %d').format(gs.avg, gs.max) : '')),
 					line(_('Browsing ping'), msTxt(lastOf(9))), line(_('Gateway'), msTxt(lastOf(1))),
 					note(!n ? _('No lag spikes in 24 hours.') + (lost ? ' ' + _('%d lost pings.').format(lost) : '')
@@ -1108,7 +1107,7 @@ return view.extend({
 				return mini(_('Last speed test'), lk3, [
 					E('div', { 'class': 'pro-mini-2' }, [ big('dn', dKb, dlEff, _('Download')), big('up', uKb, ulEff, _('Upload')) ]),
 					sp.ping_idle ? line(_('Idle ping'), msTxt(+sp.ping_idle)) : '',
-					view.idle ? line(_('Bufferbloat'), view.idle.grade + ' \u00b7 ' + (view.idle.dn != null ? '+' + Math.round(view.idle.dn) + ' \u2193' : '') +
+					view.idle ? line(view.idle.web ? _('Bufferbloat, web requests') : _('Bufferbloat'), view.idle.grade + ' \u00b7 ' + (view.idle.dn != null ? '+' + Math.round(view.idle.dn) + ' \u2193' : '') +
 						(view.idle.up != null ? ' +' + Math.round(view.idle.up) + ' \u2191 ms' : ' ms')) : '',
 					note(_('Run %s ago').format(agoText(age)) + ', ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' +
 						when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })) ]);
@@ -1139,13 +1138,13 @@ return view.extend({
 				if (x.state === 'held') held++;
 				if (/^(allowed|whitelist)$/.test(x.state) && x.ping > 0 && (!bestMs || x.ping < bestMs)) bestMs = x.ping;
 			});
-			fill(b.pfact, JSON.stringify([ pfOn, act, cnt.live, cnt.allowed, cnt.blocked, held, nd, pfProfile(j), j.game || '', lv ? [ lv.ip, lv.ping ] : 0, bestMs ]), function() {
+			fill(b.pfact, JSON.stringify([ pfOn, act, cnt.live, cnt.allowed, cnt.blocked, held, nd, pfProfile(j), j.game || '', lv ? [ lv.ip, h.pfPing(lv) ] : 0, bestMs ]), function() {
 				var lk5 = h.go([ 'pingfilter', 'dashboard' ], _('Open'));
 				if (!pfOn) return mini(_('Ping Filter'), lk5, [ note(_('Off. It blocks game servers that are too far or too slow.')) ]);
 				var where = lv ? lv.city || lv.country || lv.ip : '';
 				return mini(_('Ping Filter'), lk5, [ line(_('Mode'), pfProfile(j)),
 					line(_('Status'), (act === 'active' ? _('In match') : act === 'matchmaking' ? _('Matchmaking') : _('Watching')) + (j.game ? ' \u00b7 ' + j.game : '')),
-					lv ? line(_('Playing on'), where + (lv.ping > 0 ? ' \u00b7 ' + lv.ping + ' ms' : '')) : '',
+					lv ? line(_('Playing on'), where + (h.pfPing(lv) ? ' \u00b7 ' + h.pfPing(lv) + ' ms' : '')) : '',
 					line(_('Servers'), _('%d allowed \u00b7 %d blocked').format(cnt.allowed, cnt.blocked) + (held ? ' \u00b7 ' + _('%d held').format(held) : '')),
 					bestMs ? line(_('Lowest ping'), bestMs + ' ms') : '',
 					line(_('Devices watched'), String(nd)) ]);

@@ -1228,6 +1228,26 @@ return baseclass.extend({
 		return { grade: x < 5 ? 'A+' : x < 30 ? 'A' : x < 60 ? 'B' : x < 200 ? 'C' : x < 400 ? 'D' : 'F',
 			band: x < 30 ? 'good' : x < 200 ? 'ok' : 'poor' };
 	},
+	// A speed test's rise under load over its idle ping, graded. Two readings:
+	// the router's ping and small web requests to the test server (shaper
+	// 3.3.2.2: a line can let ping through a queue that holds the rest). The
+	// larger rise counts, and its figures are the ones to show.
+	bloat: function(r) {
+		var b = null;
+		[ [ 'ping', r.ping_idle, r.ping_down, r.ping_up ], [ 'web', r.lat_idle, r.lat_down, r.lat_up ] ].forEach(function(p) {
+			var i = +p[1], d = +p[2], u = +p[3];
+			if (!(i > 0) || !(d > 0 || u > 0)) return;
+			var x = Math.max(0, d > 0 ? d - i : 0, u > 0 ? u - i : 0);
+			if (!b || x > b.x) b = { src: p[0], x: x, idle: p[1], down: p[2], up: p[3] };
+		});
+		if (!b) return null;
+		var g = this.riseGrade(b.x);
+		b.grade = g.grade; b.band = g.band;
+		return b;
+	},
+	// A server's ping now: the last in-play reading while it is played, else the
+	// figure its row keeps (which only ever moves down).
+	pfPing: function(s) { return s.lv > 0 ? s.lv : s.ping > 0 ? s.ping : 0; },
 	// Lag Monitor's causes in words, and the day and time of a spike.
 	lagCause: { cpu: _('Router CPU'), queue: _('QoS-Ex queue'), full: _('Line full'),
 		isp: _('ISP network'), net: _('Past the ISP'), down: _('Connection lost'), nonet: _('Internet lost'), drop: _('Game packets dropped') },
@@ -1351,11 +1371,12 @@ return baseclass.extend({
 
 	// Fixed hexes, not theme tokens: a class keeps its colour when the LuCI
 	// theme flips. Neighbours in the stack order stay apart for red-green colour blindness too. CAKE has
-	// no Gaming class: games sit in its Voice tin, so Voice takes the colour.
-	classColor: function(name) {
+	// no Gaming class: games sit in its Voice tin, so Voice takes the colour; own: its own colour, where
+	// Gaming shows beside it (Flows lists the markings, not the tins).
+	classColor: function(name, own) {
 		var C = {
 			'Gaming':      '#12a48a',
-			'Voice':       this.qdiscCfg() === 'cake' ? '#12a48a' : '#d95926',
+			'Voice':       !own && this.qdiscCfg() === 'cake' ? '#12a48a' : '#d95926',
 			'Video':       '#9085e9',
 			'Default':     '#c98500',
 			'Best Effort': '#c98500',
@@ -2170,16 +2191,16 @@ return baseclass.extend({
 
 	// A small area sparkline of a list of values (the Overview's Gaming
 	// traffic, the Dashboard's server count), the newest as a dot. label(peak)
-	// names it for screen readers.
-	qxSpark: function(v, label) {
+	// names it for screen readers; min: the least top of the scale.
+	qxSpark: function(v, label, min) {
 		if (!v || v.length < 2) return E('div', { 'class': 'qx-spark qx-spark-empty' });
-		var hi = Math.max.apply(null, v.concat([ 1 ])), W = 300, H = 36;
-		var d = chPath(v.map(function(x, i) { return [ i * W / (v.length - 1), H - 2 - x * (H - 8) / hi ]; }));
+		var hi = Math.max.apply(null, v.concat([ 1 ])), top = Math.max(hi, min || 0), W = 300, H = 36;
+		var d = chPath(v.map(function(x, i) { return [ i * W / (v.length - 1), H - 2 - x * (H - 8) / top ]; }));
 		var svg = pfSvg('svg', { 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none', 'class': 'qx-spark', 'role': 'img', 'aria-label': label(hi) });
 		pfSvg('path', { 'class': 'a', 'style': 'fill:' + chFade(svg, 'var(--qx-acc-2)', 0.4, 0.02), 'd': d + 'L' + W + ',' + H + 'L0,' + H + 'Z' }, svg);
 		pfSvg('path', { 'd': d }, svg);
 		// A zero-length round stroke: a dot the stretched viewBox leaves round.
-		pfSvg('path', { 'class': 'd', 'd': 'M' + W + ',' + (H - 2 - v[v.length - 1] * (H - 8) / hi).toFixed(1) + 'h0' }, svg);
+		pfSvg('path', { 'class': 'd', 'd': 'M' + W + ',' + (H - 2 - v[v.length - 1] * (H - 8) / top).toFixed(1) + 'h0' }, svg);
 		return svg;
 	},
 
