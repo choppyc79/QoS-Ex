@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.49**. For installing and first
+changes. It is written for LuCI app **1.5.5.50**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -331,10 +331,10 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 | **Shaper** | mid | The shaper and Ping Filter switches (below), the queue type and rule set, how long the shaper has run, and the rates it shapes at. |
 | **Bufferbloat** | small | How much your ping rises when the line is busy, as a word grade with the idle ping. |
 | **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
-| **Radar** | large | A compact map of the game servers around your home, with the radius ring, and a sweep. The full map is on **Ping Filter → Map**. |
-| **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server and a chart of the last minute of game traffic. Opens **Flows**. |
+| **Radar** | large | A compact map of the game servers around your home, with the radius ring, a line to the server in play with its ping, and a sweep. The full map is on **Ping Filter → Map**. |
+| **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server and a chart of the last 5 minutes of game traffic. Opens **Flows**. |
 | **Best servers** | large | The lowest-ping servers the Ping Filter has seen. |
-| **Gaming queue** (titled **Traffic by class**) | mid | How much of the shaped rate is in use (outer ring download, inner ring upload) and each class's rate, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
+| **Gaming queue** (titled **Traffic by class**) | mid | Download and upload, each filling toward its shaped rate in the class colours, and each class's rates and wait, with the Gaming queue's wait and the drops or ECN marks of the last 5 minutes. Opens **Stats**. |
 | **Lag Monitor** | small | The game queue now, its average and peak over 5 minutes, browsing ping, gateway, lost pings and the latest spike with its cause. |
 | **Top devices** | small | Each busy device's download, upload and share, and how many are active. |
 | **Last speed test** | small | Download and upload with the share shaped, idle ping, bufferbloat and when it ran. |
@@ -664,10 +664,10 @@ the shaper is not running, the page says so and offers the switch or
 - **Class cards** — one per class, or per tin under CAKE: the rate now,
   drops and backlog. A class that is dropping packets or holding a backlog
   is outlined in red.
-- **Throughput** — the last minute, one ribbon per class with Gaming (or
-  Voice) in front. Each grid line is ten times the one below, so a small
-  game stream shows beside a big download; read the exact rates on the
-  cards above.
+- **Throughput** — the last 5 minutes, the classes stacked with Gaming (or
+  Voice) at the bottom, and the shaped rate as a line: nothing can go past
+  it. Under it, the game class again on its own scale, so a small game
+  stream shows beside a big download.
 - **Queue delay** — how long packets wait in each class. This is the chart
   that shows shaping working: start a big download, and Bulk or Default
   rises while Gaming stays flat. Under HFSC / HTB the delay is estimated
@@ -676,6 +676,12 @@ the shaper is not running, the page says so and offers the switch or
   with the delay (CAKE) or ECN marks (HFSC / HTB).
 - **CAKE tins** or **Queue details** — the full table from the queue for
   that direction. The raw output is `qos-ex.sh stats` over SSH.
+
+Every chart in QoS-Ex ends at the right in the value now, with its name
+beside it (on a phone, in a key under the chart). Point at a chart, or touch
+it, to read that moment on all of them: here each class's rate, share and
+delay. Point at a name, a class card or a table row (on a phone, tap a name in
+the key) to pick that class out.
 
 The charts start again when the page is reloaded.
 
@@ -693,6 +699,8 @@ class row (Gaming … Bulk).
 - Click a device to open it, and a connection for its detail.
 - The strip under the banner shows the connections and rate in each class.
   Click a class to show only that one.
+- **Trend** is each connection's rate over the last readings: download filled,
+  upload the thin line. Its detail has a larger one.
 - The search box filters by address, port, protocol, DSCP, class or device
   name.
 - Idle connections (no traffic now, or two packets or fewer) are hidden, and
@@ -731,7 +739,8 @@ not delay out on the internet.
 - **Last 5 minutes** or **24 hours** (the buttons beside the title): the
   pings and the Gaming queue, with the line the Gaming queue has to cross for
   a spike, and below them **Router CPU** in a strip of its own, 0 to 100%.
-  Point at either one to read both.
+  A red mark at the top is a lag spike or a lost connection. Point at either
+  one to read both.
   The 24 hours have a point every 5 minutes, the highest minute in each, and
   a break where nothing was measured. They are kept in memory: a reboot
   clears them.
@@ -756,8 +765,8 @@ not delay out on the internet.
     5 seconds at 1 s.
 - **Prime Time**: the average browsing ping by hour of the day over 7 or 30
   days, with the best and the worst hour to play. Each bar is one hour
-  (lower is better); hover a bar for its average and how many days it
-  comes from.
+  (lower is better); point at a bar, or tap it, for its average and how many
+  days it comes from.
 
 Off: one **Turn on** button. It runs only while QoS-Ex shapes the line (not in Ping Filter only); Auto Setup
 turns it on, except on a low-spec router.

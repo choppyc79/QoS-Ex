@@ -5,12 +5,23 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.49 · Ping Filter 2.2.0.11 · shaper 3.3.2.17**
+Current: **LuCI app 1.5.5.50 · Ping Filter 2.2.0.11 · shaper 3.3.2.17**
 
 ## Installer
 
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.50
+
+- Changed: a new chart design on every page, in place of the ribbons and the gauge of 1.5.5.48. Each chart ends at the right in the value now, with the class or line named beside it (on a phone, in a key under the chart). The line moves on smoothly between readings, and stands still between them with the browser set to reduce motion. Point at a chart to read that moment on every chart of the group; point at a name, or tap it on a phone, to pick one out.
+- Changed: **Throughput** on Live → Stats is the five-minute stacked chart again, with the line at the shaped rate and the hover reading. Under it, the game class has a chart on its own scale, so a small game stream shows beside a big download.
+- Changed: Ping Filter → Dashboard gives jitter and packets a second a chart each, no longer one scale for all three. The ping is red only where it passes the limit.
+- Added: Live → Lag Monitor marks the lag spikes and lost connections on the ping chart, over 5 minutes and 24 hours, and its hover reading has the router CPU too. **Prime Time** names the best and the worst hour's figures, and reads out the hour pointed at.
+- Changed: **Traffic by class** on the Overview shows each direction filling toward its shaped rate, then each class's download, upload and wait.
+- Changed: **Gaming flow** on the Overview charts five minutes of game traffic, up from one.
+- Added: Live → Flows has a **Trend** column, a small chart of each connection's download and upload rate.
+- Changed: the Overview radar has a scale at the rim, a line to the server in play and its name and ping beside it. Not router-tested.
 
 ## LuCI app 1.5.5.49
 

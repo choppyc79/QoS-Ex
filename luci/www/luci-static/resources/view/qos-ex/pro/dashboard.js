@@ -50,8 +50,6 @@ function srvSample(view) {
 	G.push({ t: now, n: h.pfCounts(view.payload).live });
 	while (G.length > 1 && G[0].t < now - SRV_WIN * 1000) G.shift();
 }
-// The live latency chart is shared with the Overview (h.pfChart).
-var C_LAT = h.PFC.lat, C_JIT = h.PFC.jit, C_PPS = h.PFC.pps;
 function makeChart() { return h.pfChart(); }
 function paintChart(ch, tele, basePing, limit) { h.pfChartPaint(ch, tele, basePing, limit); }
 
@@ -453,11 +451,7 @@ return view.extend({
 					nstat('\u00b1' + (live.jitter || 0) + ' ms', _('jitter')),
 					nstat(String(live.pps | 0), _('pps')),
 					gaps ? nstat(String(gaps), _('stutters')) : '',
-					live.hist_sessions > 0 ? nstat('\u00b1' + live.hist_jitter + ' ms', _('over %d graded segment(s)').format(live.hist_sessions | 0)) : '',
-					E('span', { 'class': 'qx-nowkey' }, [
-						E('i', { 'style': 'background:' + C_LAT }), _('latency'),
-						E('i', { 'style': 'background:' + C_JIT }), _('jitter'),
-						E('i', { 'style': 'background:' + C_PPS }), _('pps') ])
+					live.hist_sessions > 0 ? nstat('\u00b1' + live.hist_jitter + ' ms', _('over %d graded segment(s)').format(live.hist_sessions | 0)) : ''
 				]),
 				nowTbl
 			]);

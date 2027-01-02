@@ -153,20 +153,6 @@ body.qx-app .cbi-map-descr {
 	height: 9px;
 	flex: 0 0 auto;
 }
-.qos-ex-chart-wrap {
-	padding: 6px 8px 2px;
-	margin: 0 0 10px 0;
-}
-.qos-ex-chart-h {
-	display: flex;
-	justify-content: space-between;
-	align-items: baseline;
-	margin-bottom: 2px;
-}
-.qos-ex-chart-note {
-	text-align: center;
-	flex: 1 1 auto;
-}
 /* Stats: the Download / Upload tabs with the refresh selector at the right. */
 .qos-ex-chart-rate {
 	display: inline-flex;
@@ -178,11 +164,6 @@ body.qx-app .cbi-map-descr {
 	height: auto;
 	min-width: 0;
 	width: auto;
-}
-.qos-ex-chart {
-	width: 100%;
-	height: 132px;
-	display: block;
 }
 .qos-ex-sharewrap {
 	display: flex;
@@ -690,9 +671,6 @@ details.qos-ex-raw > summary {
 		flex-basis: 44%;
 		min-width: 0;
 	}
-	.qos-ex-chart {
-		height: 108px;
-	}
 	.qos-ex-tbl td,
 	.qos-ex-tbl thead th {
 		padding: 5px 6px;
@@ -992,9 +970,8 @@ details.qos-ex-raw > summary {
 .qos-ex-conn tr.grp td { background: color-mix(in srgb, currentColor 6%, transparent); }
 .qos-ex-conn tr.det .td { white-space: normal; padding: 8px 12px !important; }
 .qos-ex-conn-det { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; overflow-wrap: anywhere; }
-.qos-ex-conn-spark { width: 220px; max-width: 60%; height: 30px; vertical-align: middle; overflow: visible; }
-.qos-ex-conn-spark polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
-.qos-ex-conn-spark polygon { stroke: none; fill-opacity: .18; }
+.qx-trend { display: block; width: 90px; height: 24px; }
+.qx-trend.big { display: inline-block; width: 220px; max-width: 60%; height: 36px; vertical-align: middle; }
 .qos-ex-conn .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .qos-ex-conn-wrap { overflow-x: auto; }
 .qos-ex-conn {
@@ -1003,7 +980,7 @@ details.qos-ex-raw > summary {
 	font-variant-numeric: tabular-nums;
 }
 .qos-ex-conn .td { vertical-align: top; white-space: nowrap; }
-.qos-ex-sbox > table.qos-ex-conn { table-layout: fixed; width: 100%; min-width: calc(98ch + 9 * 10px); }
+.qos-ex-sbox > table.qos-ex-conn { table-layout: fixed; width: 100%; min-width: calc(112ch + 10 * 10px); }
 .qos-ex-conn .td, .qos-ex-conn .th { overflow: hidden; }
 .qos-ex-conn .th { white-space: nowrap; }
 .qos-ex-conn .td, .qos-ex-conn .th { padding: 5px !important; }
@@ -1066,47 +1043,45 @@ details.qos-ex-raw > summary {
 	border: 1px solid var(--border-color-low, #eee);
 	border-radius: 6px;
 }
-/* Stats charts (1.1.1.4): the SVG viewBox follows the box's pixel width, so
- * axis text is never stretched; hover crosshair + tooltip; class chips; the
- * counters table with trend sparklines and a totals row. */
-.qos-ex-ch-plot { position: relative; }
-.qos-ex-chart { overflow: visible; }
-.qos-ex-ch-grid { stroke: currentColor; stroke-opacity: .10; }
-.qos-ex-ch-base { stroke: currentColor; stroke-opacity: .30; }
-.qos-ex-ch-ref { stroke: var(--qx-bad); stroke-opacity: .85; stroke-dasharray: 5 4; }
-.qos-ex-ch-band { fill: var(--qx-good); fill-opacity: .09; }
-.qos-ex-ch-ax { fill: currentColor; fill-opacity: .55; font-size: 10px; }
-.qos-ex-ch-mark { fill: var(--qx-bad); font-size: 9px; }
-.qos-ex-ch-cross { stroke: currentColor; stroke-opacity: .45; pointer-events: none; }
-/* The ribbon charts (h.ribbon): grid and axis text take this colour. */
-.qx-ribbon { display: block; width: 100%; color: inherit; }
-.qx-gflow-ch { margin: 0 0 10px; }
-.qx-gflow-ch .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 6px 0 0; }
-.qx-gflow-ch b { margin-right: 16px; font-variant-numeric: tabular-nums; }
-.qos-ex-ch-tip {
-	position: absolute;
-	top: 4px;
-	display: none;
-	z-index: 3;
-	pointer-events: none;
-	white-space: nowrap;
-	font-size: 12px;
-	line-height: 1.5;
-	padding: 6px 10px;
-	border-radius: 6px;
-	background: var(--background-color-high, #fff);
-	border: 1px solid var(--border-color-medium, #ddd);
-	box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
-}
-.qos-ex-ch-tip .sw, .qos-ex-chip .sw, .qos-ex-ctbl .sw {
-	display: inline-block;
-	width: 9px;
-	height: 9px;
-	border-radius: 2px;
-	margin-right: 6px;
-	vertical-align: -1px;
-}
-.qos-ex-ch-tot { border-top: 1px solid var(--border-color-low, #eee); margin-top: 3px; padding-top: 3px; }
+/* Charts (h.chChart): plots on one time axis, each ending in a live edge. */
+.qx-ch { position: relative; touch-action: pan-y; }
+.qx-ch-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 10px 0 4px; font-size: 12.5px; }
+.qx-ch > :first-child > .qx-ch-h { margin-top: 0; }
+.qx-ch-p { display: block; }
+.qx-ch-p > svg { display: block; width: 100%; overflow: visible; background: none; }
+.qx-ch svg text { fill: var(--text-color-medium, var(--qx-mute-fb)); font-size: 11px; font-variant-numeric: tabular-nums; }
+.qx-ch svg :is(.qx-ch-n, .qx-ch-v, .qx-ch-reft) { fill: var(--text-color-high, currentColor); }
+.qx-ch svg :is(.qx-ch-n, .qx-ch-v) { font-size: 12px; cursor: default; }
+.qx-ch svg .qx-ch-v { font-weight: 650; }
+.qx-ch svg .qx-ch-reft { paint-order: stroke; stroke: var(--qx-panel); stroke-width: 4px; }
+.qx-ch-grid { stroke: currentColor; stroke-opacity: .09; }
+.qx-ch-base { stroke: currentColor; stroke-opacity: .22; }
+.qx-ch-ref { stroke: currentColor; stroke-opacity: .65; }
+.qx-ch-hatch { stroke: currentColor; stroke-opacity: .16; stroke-width: 2; }
+.qx-ch-band { fill: var(--qx-good); fill-opacity: .07; }
+.qx-ch-mark { fill: var(--qx-bad); }
+.qx-ch-cross { stroke: currentColor; stroke-opacity: .7; pointer-events: none; }
+.qx-ch-l { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.qx-ch-sep { stroke: var(--qx-panel); }
+.qx-ch-dot { stroke: var(--qx-panel); stroke-width: 2; }
+.qx-ch-over { fill: var(--qx-bad); fill-opacity: .3; stroke: none; }
+.qx-ch-over > .qx-ch-l { stroke: var(--qx-bad); }
+.qx-ch-slide { animation: qx-ch-slide linear both; }
+.qx-ch-move { animation: qx-ch-move linear both; }
+.qx-ch-grow { animation: qx-ch-grow linear both; }
+@keyframes qx-ch-slide { from { transform: translateX(var(--dx)); } }
+@keyframes qx-ch-move { from { transform: translateY(var(--dy)); } }
+@keyframes qx-ch-grow { from { y: var(--y0); height: var(--h0); } }
+@media (prefers-reduced-motion: reduce) { .qx-ch-slide, .qx-ch-move, .qx-ch-grow { animation: none; } }
+.qx-ch-key { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12.5px; }
+.qx-ch-key button { font: inherit; color: inherit; background: none; border: 0; box-shadow: none; padding: 5px 0; margin: 0; min-width: 0; cursor: pointer; }
+.qx-ch-key button.dim { opacity: .45; }
+.qx-ch-key b { font-variant-numeric: tabular-nums; }
+.qx-ch-tip { position: absolute; top: 30px; display: none; z-index: 3; pointer-events: none; white-space: nowrap; font-size: 12px; line-height: 1.55; padding: 8px 11px; border-radius: 8px; background: var(--background-color-high, #fff); border: 1px solid var(--border-color-medium, #ddd); box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
+.qx-ch-tip > div { display: flex; gap: 14px; }
+.qx-ch-tip > div > span { flex: 1; }
+.qx-ch-tip b { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+:is(.qx-ch-tip, .qx-ch-key, .qx-cls-t) .sw, .qos-ex-chip .sw, .qos-ex-ctbl .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .qos-ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
 /* Flows: the class strip, and the tab's own figures at its right. */
 .qos-ex-flowbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 2px 0 12px; }
@@ -1298,8 +1273,9 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 .qx-grade.poor { --qx-g: var(--qx-bad); }
 .qx-spark { display: block; width: 100%; height: 40px; overflow: visible; }
 .qx-spark-empty { height: 0; }
-.qx-spark polyline { fill: none; stroke: var(--qx-acc-2); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.qx-spark polygon { fill: var(--qx-acc-2); fill-opacity: .15; stroke: none; }
+.qx-spark path { fill: none; stroke: var(--qx-acc-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.qx-spark path.a { fill: var(--qx-acc-2); fill-opacity: .15; stroke: none; }
+.qx-spark path.d { stroke-width: 8; }
 .qx-ctl { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .qx-ctl-row { display: flex; align-items: center; gap: 12px; }
 .qx-ctl-txt { flex: 1 1 auto; min-width: 0; }
@@ -1338,19 +1314,15 @@ body.qx-app .cbi-tabmenu > li.cbi-tab > a { color: var(--qx-acc); box-shadow: in
 /* Reserve the sparkline's height with a baseline so the tile never reads as empty. */
 .qx-tile-spark { margin-top: auto; min-height: 36px; background: linear-gradient(var(--qx-line), var(--qx-line)) bottom / 100% 1px no-repeat; }
 .qx-tile-spark > .qx-spark { height: 36px; }
-.qx-now .qos-ex-chart.qx-chart-mini { display: block; width: 100%; margin-top: 4px; }
 .qx-now .pf2-spark { margin: 4px 0 0; }
 .qx-nowstats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--qx-line); font-size: 12.5px; }
 .qx-nowstats b { font-variant-numeric: tabular-nums; }
-.qx-nowkey { margin-left: auto; display: inline-flex; align-items: center; gap: 4px 6px; font-size: 11px; color: var(--text-color-medium, var(--qx-mute-fb)); }
-.qx-nowkey > i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-left: 6px; }
 .qx-hscroll { overflow-x: auto; }
 .qx-gflow table.qos-ex-conn { table-layout: fixed; width: 100%; min-width: 92ch; margin: 0; }
 .qx-gflow-empty { padding: 8px 0 4px; }
 @media (max-width: 800px) {
 	.qx-hero { grid-template-columns: minmax(0, 1fr); }
 	.qx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.qx-nowkey { margin-left: 0; }
 }
 @media (max-width: 600px) {
 	.qx-gflow table.qos-ex-conn { min-width: 0; table-layout: auto; }
@@ -1925,9 +1897,11 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .pro-radar-txt { font-size: 11px; letter-spacing: .12em; fill: var(--text-color-medium, var(--qx-mute-fb)); font-weight: 600; }
 .pro-radar-txt.rad { fill: var(--qx-acc); }
 .pro-radar-txt.home { fill: var(--text-color-high, currentColor); }
-.pro-radar-txt.play { fill: var(--qx-good); }
+.pro-radar-txt.play { fill: var(--text-color-high, currentColor); font-size: 14px; }
+.pro-radar-txt { paint-order: stroke; stroke: var(--qx-panel); stroke-width: 4px; }
 .pro-radar-home { fill: var(--text-color-high, currentColor); }
-.pro-radar-box { fill: var(--background-color-low, #000); stroke: var(--qx-good); stroke-width: 1; }
+.pro-radar-tick { stroke: currentColor; stroke-opacity: .25; }
+.pro-radar-dot, .pro-radar-home { stroke: var(--qx-panel); stroke-width: 2; }
 .pro-radar-play { animation: pro-radar-p 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes pro-radar-p { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pro-radar-play { animation: none; opacity: .6; } }
@@ -1972,25 +1946,19 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-mini-2 .qx-big small { font-size: 11px; }
 .pro-upd-new { color: var(--qx-ok, #ffb020); font-weight: 600; }
 .pro-cls-foot { margin-top: 8px; }
-/* Traffic by class: the line-in-use dial beside the class bars. */
-.pro-cls { container-type: inline-size; }
-.pro-cls-split { display: flex; align-items: center; gap: 12px 28px; }
-.pro-cls-split > :last-child { flex: 1 1 0; min-width: 0; }
-/* A span around the svg: Footstrap restyles any svg directly inside a styled div. */
-.qx-dial { flex: 0 0 200px; width: 200px; }
-.qx-dial svg { display: block; width: 100%; height: auto; }
-.pro-cls .pro-cls-row { grid-template-columns: 90px minmax(0, 1fr) 21em; }
-.pro-cls .pro-cls-v { white-space: nowrap; }
-@container (max-width: 720px) { .pro-cls-split { flex-direction: column; align-items: stretch; } .qx-dial { flex: none; align-self: center; } }
-@container (max-width: 480px) { .pro-cls .pro-cls-row { grid-template-columns: auto 1fr; gap: 4px 10px; } .pro-cls .pro-cls-row > :nth-child(2) { grid-area: 2 / 1 / auto / span 2; } }
-.qx-dial-rail, .qx-dial-arc { fill: none; stroke-linecap: round; }
-.qx-dial-rail { stroke: var(--qx-line); }
-.qx-dial-arc { transition: stroke-dashoffset .8s ease; }
-@media (prefers-reduced-motion: reduce) { .qx-dial-arc { transition: none; } }
-.qx-dial text { fill: currentColor; text-anchor: middle; }
-.qx-dial .qx-dial-ax { font-size: 9px; fill-opacity: .7; }
-.qx-dial-dn { font: 700 20px var(--qx-mono); }
-.qx-dial-up { font: 600 14px var(--qx-mono); }
+/* Traffic by class: each way filling toward its shaped rate, then the figures. */
+.qx-use { margin: 0 0 14px; }
+.qx-use-h, .qx-use-t { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.qx-use-h { margin-bottom: 5px; }
+.qx-use-t { margin-top: 3px; font-size: 11px; color: var(--text-color-medium, var(--qx-mute-fb)); }
+.qx-use-bar { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--px-p3); }
+.qx-use-bar > i { min-width: 2px; transition: width .8s ease; }
+@media (prefers-reduced-motion: reduce) { .qx-use-bar > i { transition: none; } }
+.qx-cls-t { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1.2fr)) minmax(0, .8fr); font-size: 13px; font-variant-numeric: tabular-nums; }
+.qx-cls-t > span { padding: 5px 0; border-bottom: 1px solid var(--qx-line); text-align: right; white-space: nowrap; }
+.qx-cls-t > :nth-child(4n+1) { text-align: left; }
+.qx-cls-t > :nth-child(-n+4) { font-size: 12px; color: var(--text-color-medium, var(--qx-mute-fb)); }
+.qx-cls-t > :nth-last-child(-n+4) { border-bottom: 0; }
 /* A card with room (few modules on, or a wide screen) lays its figures out in columns, not stretched edge to edge. */
 .pro-mini { container-type: inline-size; }
 @container (min-width: 520px) {
@@ -2107,23 +2075,16 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-form.pro-setup .cbi-section.qos-ex-card > .qos-ex-pf-adv-meta { margin: 0; padding: 12px 18px 0; }
 .pro-form.pro-setup .cbi-section.qos-ex-card > .qos-ex-pre { margin: 10px 18px 18px; }
 /* Lag Monitor: the chart key, the 24 h line, the Prime Time bars. */
-.qx-lm .qos-ex-chart-h { flex-wrap: wrap; gap: 6px 12px; }
-.qx-lm .qx-lm-key { margin-left: 10px; white-space: nowrap; }
-.qx-lm .qx-lm-key .sw { display: inline-block; width: 10px; height: 3px; vertical-align: middle; }
 .qx-lm .qx-lm-gr.good { color: var(--qx-good); }
 .qx-lm .qx-lm-gr.ok { color: var(--qx-ok); }
 .qx-lm .qx-lm-gr.poor { color: var(--qx-bad); }
 .pf2-match .pf2-match-say { margin: 10px 0 0; }
 .pf2-match .pf2-match-ev { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 .qx-lm .qx-lm-sum { margin: 0 0 12px 0; }
-.qx-lm .qx-lm-bar { fill: var(--qx-acc, #2aa198); fill-opacity: 0.55; }
-.qx-lm .qx-lm-bar.best { fill-opacity: 1; }
-.qx-lm .qx-lm-bar.worst { fill: var(--error-color-medium, #d9534f); fill-opacity: 0.8; }
-.qx-lm .qos-ex-card-title > .qx-pfctl { margin-left: auto; }
-.qx-lm .qx-lm-key .sw.pt { width: 10px; height: 10px; background: var(--qx-acc, #2aa198); opacity: 0.55; }
-.qx-lm .qx-lm-key .sw.pt.best { opacity: 1; }
-.qx-lm .qx-lm-key .sw.pt.worst { background: var(--error-color-medium, #d9534f); opacity: 0.8; }
-.qx-lm .qx-lm-pthead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0 0 6px 0; }
+.qx-lm .qx-lm-bar { fill: #12a48a; fill-opacity: .55; transition: opacity .15s; }
+.qx-lm .qx-lm-bar.best { fill: var(--qx-good); fill-opacity: 1; }
+.qx-lm .qx-lm-bar.worst { fill: var(--qx-bad); fill-opacity: 1; }
+.qx-lm .qx-lm-read { margin-top: 6px; }
 /* Pro Maintenance: Diagnostics on the left, the other three stacked on its right, bottoms aligned. */
 .pro-maint-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 12px; align-items: stretch; }
 .pro-maint-grid > .qos-ex-card { margin: 0; min-width: 0; }

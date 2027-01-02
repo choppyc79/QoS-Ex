@@ -16,19 +16,6 @@
 // block); the columns are those of its samples / minutes / events / hourly files.
 
 var WIN = 300, DAY = 86400;
-var PAD_L = 46, PAD_R = 8, PAD_T = 10, PAD_B = 20;
-
-function svgEl(name, attrs) {
-	var el = document.createElementNS('http://www.w3.org/2000/svg', name);
-	for (var k in attrs) if (attrs[k] != null) el.setAttribute(k, attrs[k]);
-	return el;
-}
-function scale(v) {
-	if (!(v > 0)) v = 1;
-	var raw = v / 4, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), m = raw / p;
-	var step = p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10);
-	return { max: Math.ceil(v / step - 1e-9) * step, step: step };
-}
 
 // The lines: [ label, sample column, colour class ].
 // Col 2 is the Gaming queue's wait in ms (shaper 3.3.2.11: no game ping).
@@ -93,109 +80,26 @@ function dayRows(R) {
 	return out;
 }
 
-// The chart of the last 5 minutes or 24 hours: one line a stream, newest on the
-// right, and the router CPU on its own strip below. Pointing at either shows
-// that moment's figures. sw: the buttons that pick which.
-var CPU_H = 76;
-function makeChart(H, sw) {
-	function key(l) {
-		return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), ' ', l[0] ]);
-	}
-	function part(ph) {
-		var p = { H: ph, body: svgEl('g', {}), cross: svgEl('line', { 'class': 'qos-ex-ch-cross', 'y1': PAD_T, 'y2': ph - PAD_B, 'visibility': 'hidden' }),
-			svg: svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + ph + 'px' }) };
-		p.svg.appendChild(p.body); p.svg.appendChild(p.cross);
-		p.svg.addEventListener('mousemove', function(ev) { ch.hx = ev.clientX - p.svg.getBoundingClientRect().left; hover(ch); });
-		p.svg.addEventListener('mouseleave', function() { ch.hx = null; hover(ch); });
-		return p;
-	}
-	var ch = { W: 680, hx: null, S: [], xs: [], win: WIN, title: E('b', {}), tip: E('div', { 'class': 'qos-ex-ch-tip' }) };
-	ch.ping = part(H); ch.cpu = part(CPU_H);
-	ch.node = E('div', { 'class': 'qos-ex-chart-wrap' }, [
-		E('div', { 'class': 'qos-ex-chart-h' }, [ E('span', { 'class': 'qx-pfctl' }, [ ch.title ].concat(sw)), ' ',
-			E('span', { 'class': 'qos-ex-muted' }, LINES.map(key)) ]),
-		E('div', { 'class': 'qos-ex-ch-plot' }, [ ch.ping.svg, ch.tip ]),
-		E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Router CPU')), ' ',
-			E('span', { 'class': 'qos-ex-muted' }, _('busiest core, softirq')) ]),
-		E('div', { 'class': 'qos-ex-ch-plot' }, [ ch.cpu.svg ]) ]);
-	return ch;
-}
-
-function hover(ch) {
-	var on = ch.hx != null && ch.xs.length, b = 0, i;
-	if (on) for (i = 1; i < ch.xs.length; i++)
-		if (Math.abs(ch.xs[i] - ch.hx) < Math.abs(ch.xs[b] - ch.hx)) b = i;
-	[ ch.ping, ch.cpu ].forEach(function(p) {
-		p.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
-		if (on) { p.cross.setAttribute('x1', ch.xs[b]); p.cross.setAttribute('x2', ch.xs[b]); }
-	});
-	ch.tip.style.display = on ? 'block' : 'none';
-	if (!on) return;
-	var s = ch.S[b], ago = Math.round(ch.S[ch.S.length - 1][0] - s[0]), cpu = s[CPU_COL];
-	dom.content(ch.tip, [ E('div', { 'class': 'qos-ex-muted' }, ch.win === DAY ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now')) ].concat(LINES.map(function(l) {
-		return E('div', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), l[0] + ' ', E('b', {}, ms(s[l[1]])) ]);
-	}), [ E('div', { 'class': 'qos-ex-ch-tot' }, [ _('Router CPU') + ' ', E('b', {}, cpu != null && cpu >= 0 ? cpu + '%' : '\u2014') ]) ]));
-	var tw = ch.tip.offsetWidth, x = ch.xs[b];
-	ch.tip.style.left = (x + 14 + tw > ch.W ? Math.max(0, x - tw - 14) : x + 14) + 'px';
-}
-
-function paintChart(ch, S, base, thr, win) {
-	var day = win === DAY;
-	ch.win = win;
-	ch.title.textContent = day ? _('Last 24 hours') : _('Last 5 minutes');
-	var W = Math.round(ch.ping.svg.getBoundingClientRect().width) || ch.W;
-	ch.W = W;
-	var now = S.length ? S[S.length - 1][0] : 0, pw = W - PAD_L - PAD_R, mx = 0;
+// The chart of the last 5 minutes or 24 hours: one line a stream, and the router
+// CPU below. ev: the lag spikes, marked over the readings they cover (of the 24
+// hours, a row covers 5 minutes).
+function paintChart(ch, S, base, thr, win, ev) {
+	var day = win === DAY, step = day ? 300 : 0, now = S.length ? S[S.length - 1][0] : 0;
 	S = S.filter(function(s) { return now - s[0] <= win; });
-	S.forEach(function(s) { LINES.forEach(function(l) { if (s[l[1]] > mx) mx = s[l[1]]; }); });
-	var ref = (base != null) ? base + thr : 0;
-	function X(t) { return PAD_L + pw * (1 - (now - t) / win); }
-	// One plot: gridlines and labels, then each line ([ column, colour, width ]), broken where a reading is missing.
-	function plot(p, sc, fmt, lines) {
-		var ph = p.H - PAD_T - PAD_B, g = svgEl('g', {}), v, y, t;
-		function Y(v) { return PAD_T + ph * (1 - Math.min(1, Math.max(0, v) / sc.max)); }
-		p.svg.setAttribute('viewBox', '0 0 ' + W + ' ' + p.H);
-		for (v = 0; v <= sc.max + sc.step / 2; v += sc.step) {
-			y = Y(v).toFixed(1);
-			g.appendChild(svgEl('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-			t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
-			t.textContent = v + fmt;
-			g.appendChild(t);
-		}
-		[ [ PAD_L, 'start', day ? '\u221224 h' : '\u22125 min' ] ].concat(day ? [ 18, 12, 6 ].map(function(k) {
-			return [ PAD_L + pw * (1 - k / 24), 'middle', '\u2212' + k + ' h' ];
-		}) : [], [ [ W - PAD_R, 'end', _('now') ] ]).forEach(function(a) {
-			t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': a[0].toFixed(1), 'y': p.H - 5, 'text-anchor': a[1] });
-			t.textContent = a[2];
-			g.appendChild(t);
-		});
-		lines.forEach(function(l) {
-			var segs = [ [] ], n = S.length, end = n ? S[n - 1][l[0]] : null;
-			S.forEach(function(s) {
-				var v = s[l[0]];
-				if (v != null && v >= 0) segs[segs.length - 1].push([ X(s[0]), Y(v) ]);
-				else segs.push([]);
-			});
-			h.chLine(g, segs, Y(0), l[1], { w: l[2], fill: 0.2 });
-			if (end != null && end >= 0) h.chDot(g, X(now), Y(end), l[1]);
-		});
-		p.svg.replaceChild(g, p.body);
-		p.body = g;
-		return [ g, Y ];
-	}
-	var sc = scale(Math.max(mx * 1.1, ref * 1.05, 10));
-	// The game queue is drawn last, over the others.
-	var r = plot(ch.ping, sc, ' ms', LINES.slice().reverse().map(function(l) { return [ l[1], h.classColor(l[2]), l === LINES[0] ? 2.4 : 1.6 ]; }));
-	if (ref > 0 && ref <= sc.max) {
-		var y = r[1](ref).toFixed(1);
-		r[0].appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		var t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': W - PAD_R - 12, 'y': (+y - 4).toFixed(1), 'text-anchor': 'end' });
-		t.textContent = _('lag line');
-		r[0].appendChild(t);
-	}
-	plot(ch.cpu, { max: 100, step: 50 }, '%', [ [ CPU_COL, 'var(--qx-acc)', 1.6 ] ]);
-	ch.S = S; ch.xs = S.map(function(s) { return X(s[0]); });
-	hover(ch);
+	ev = ev.filter(function(e) { return e[1] >= now - win; });
+	function val(k) { return function(s) { return s[k] != null && s[k] >= 0 ? s[k] : null; }; }
+	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
+	ch.set({ S: S, x: function(s) { return s[0]; }, win: win,
+		tip: function(s) {
+			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
+			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat([
+				[ 'var(--qx-acc)', _('Router CPU'), cpu != null ? cpu + '%' : '\u2014' ] ])).concat(spike(s) ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('Lag spike')) ] : []);
+		},
+		plots: [
+			{ title: _('Ping'), note: '\u25bc ' + _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
+				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null },
+			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
+				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ] });
 }
 
 // Prime Time: the average browsing ping for each hour of the day over the last
@@ -211,49 +115,50 @@ function primeTime(hourly, days, W) {
 	});
 	var avg = sum.map(function(s, k) { return cnt[k] ? s / cnt[k] : null; });
 	var have = avg.filter(function(a) { return a != null; });
-	W = Math.max(320, Math.round(W || 680));
-	var H = 170, pw = W - PAD_L - PAD_R, ph = H - PAD_T - PAD_B, bw = pw / 24, v, y, t;
-	var mx = have.length ? Math.max.apply(null, have) : 10, sc = scale(Math.max(mx * 1.1, 10));
-	var svg = svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + H + 'px', 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none' });
+	W = Math.max(280, Math.round(W || 680));
+	var H = 190, L = 50, T = 24, B = H - 22, bw = (W - L) / 24, v, y;
+	var sc = h.chScale(Math.max((have.length ? Math.max.apply(null, have) : 10) * 1.05, 4));
+	var svg = h.svg('svg', { 'viewBox': '0 0 ' + W + ' ' + H, 'style': 'height:' + H + 'px', 'role': 'img', 'aria-label': _('Average browsing ping by hour') });
 	for (v = 0; v <= sc.max + sc.step / 2; v += sc.step) {
-		y = (PAD_T + ph * (1 - v / sc.max)).toFixed(1);
-		svg.appendChild(svgEl('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
-		t.textContent = v + ' ms';
-		svg.appendChild(t);
+		y = Math.round(B - (B - T) * v / sc.max) + 0.5;
+		h.svg('line', { 'class': v ? 'qx-ch-grid' : 'qx-ch-base', 'x1': L, 'x2': W, 'y1': y, 'y2': y }, svg);
+		h.svg('text', { 'x': L - 8, 'y': y + 3.5, 'text-anchor': 'end' }, svg, v + ' ms');
 	}
-	var best = -1, worst = -1;
+	var best = -1, worst = -1, bars = [];
 	avg.forEach(function(a, k) {
 		if (a == null) return;
 		if (best < 0 || a < avg[best]) best = k;
 		if (worst < 0 || a > avg[worst]) worst = k;
 	});
+	function hr(k) { return (k < 10 ? '0' : '') + k + ':00'; }
+	function ping(a) { return h.chMs(Math.round(a * 10) / 10); }
+	var note = have.length < 2 ? _('Not enough history yet: each hour adds a bar.')
+		: _('Best hour to play: %s (%s). Worst: %s (%s).').format(hr(best), ping(avg[best]), hr(worst), ping(avg[worst]));
+	// The line under the chart reads the hour pointed at.
+	var read = E('div', { 'class': 'qx-lm-read' }, note);
 	avg.forEach(function(a, k) {
-		var x = PAD_L + k * bw + 1;
-		if (a != null) {
-			var hh = ph * a / sc.max, hr = function(n) { return (n < 10 ? '0' : '') + n + ':00'; };
-			var bar = svgEl('rect', { 'class': 'qx-lm-bar' + (k === best ? ' best' : k === worst ? ' worst' : ''),
-				'x': x.toFixed(1), 'width': (bw - 2).toFixed(1), 'y': (PAD_T + ph - hh).toFixed(1), 'height': hh.toFixed(1) });
-			var tip = svgEl('title', {});
-			tip.textContent = _('%s\u2013%s: %d ms average, from %d day(s)').format(hr(k), hr((k + 1) % 24), Math.round(a), cnt[k]);
-			bar.appendChild(tip);
-			svg.appendChild(bar);
-		}
-		if (k % 3 === 0) {
-			var t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': (x + bw / 2).toFixed(1), 'y': H - 5, 'text-anchor': 'middle' });
-			t.textContent = (k < 10 ? '0' : '') + k + ':00';
-			svg.appendChild(t);
-		}
+		var x = L + k * bw + bw * 0.16, w = bw * 0.68, mid = (x + w / 2).toFixed(1);
+		if (k % 3 === 0 && (W > 500 || k % 6 === 0)) h.svg('text', { 'x': mid, 'y': H - 5, 'text-anchor': 'middle' }, svg, hr(k));
+		if (a == null) return;
+		y = Math.min(B - 2, B - (B - T) * a / sc.max);
+		var r = Math.min(4, w / 2, B - y), end = have.length > 1 && (k === best || k === worst);
+		bars[k] = h.svg('path', { 'class': 'qx-lm-bar' + (!end ? '' : k === best ? ' best' : ' worst'), 'd': 'M' + x.toFixed(1) + ',' + B + 'V' + (y + r).toFixed(1) +
+			'q0,-' + r + ' ' + r + ',-' + r + 'h' + (w - 2 * r).toFixed(1) + 'q' + r + ',0 ' + r + ',' + r + 'V' + B + 'z' }, svg);
+		if (end) h.svg('text', { 'class': 'qx-ch-n', 'x': mid, 'y': (y - 7).toFixed(1), 'text-anchor': 'middle' }, svg, ping(a));
+		var hit = h.svg('rect', { 'x': (L + k * bw).toFixed(1), 'y': 0, 'width': bw.toFixed(1), 'height': H, 'fill': 'transparent' }, svg);
+		hit.addEventListener('pointerenter', function() {
+			bars.forEach(function(b, n) { b.style.opacity = n === k ? 1 : 0.45; });
+			read.textContent = _('%s\u2013%s: %s average, from %d day(s)').format(hr(k), hr((k + 1) % 24), ping(a), cnt[k]);
+		});
+		// A finger leaves as it lifts: its hour stays up until another is tapped.
+		hit.addEventListener('pointerleave', function(ev) {
+			if (ev.pointerType === 'touch') return;
+			bars.forEach(function(b) { b.style.opacity = ''; });
+			read.textContent = note;
+		});
 	});
-	var note = have.length < 2 ? _('Not enough history yet: each hour adds a line.')
-		: _('Best hour to play: %s:00 (%d ms). Worst: %s:00 (%d ms).').format(
-			(best < 10 ? '0' : '') + best, Math.round(avg[best]), (worst < 10 ? '0' : '') + worst, Math.round(avg[worst]));
-	var sw = function(c, txt) { return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw pt' + c }), ' ', txt ]); };
-	var head = E('div', { 'class': 'qx-lm-pthead' }, [
-		E('span', { 'class': 'qos-ex-muted' }, _('Average browsing ping for each hour of the day, last %d days. Lower is better.').format(days)),
-		E('span', {}, [ sw(' best', _('Best hour')), sw(' worst', _('Worst hour')), sw('', _('Other hours')) ])
-	]);
-	return [ head, svg, E('div', { 'class': 'qos-ex-chart-note' }, note) ];
+	return [ E('div', { 'class': 'qos-ex-muted' }, _('Average browsing ping for each hour of the day, last %d days. Lower is better.').format(days)),
+		E('div', { 'class': 'qx-ch' }, E('span', { 'class': 'qx-ch-p' }, [ svg ])), read ];
 }
 
 return view.extend({
@@ -290,7 +195,8 @@ return view.extend({
 				else if (view.win === DAY) sample();
 			} }, o[1]);
 		});
-		view.chart = makeChart(170, winSw);
+		view.winSw = winSw;
+		view.chart = h.chChart(2);
 		view.paint(d);
 
 		var RATES = [ [ 1, _('1s') ], [ 2, _('2s') ], [ 5, _('5s') ], [ 10, _('10s') ], [ 0, _('pause') ] ];
@@ -469,10 +375,11 @@ return view.extend({
 			tile(_('Server played'), sms != null ? ms(sms) : '\u2014', srv && srv !== '-' ? srv : _('from the Ping Filter, in a match'))
 		]));
 		if (!d.running) kids.push(E('p', { 'class': 'qos-ex-muted' }, _('Starting\u2026 the first readings come within a few seconds.')));
-		kids.push(view.chart.node);
-		if (view.win === DAY) kids.push(E('p', { 'class': 'qx-lm-sum qos-ex-muted' }, !view.day ? _('Reading\u2026')
+		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
+			E('h3', { 'class': 'qos-ex-card-title' }, [ view.win === DAY ? _('Last 24 hours') : _('Last 5 minutes'), E('span', { 'class': 'qx-pfctl' }, view.winSw) ]), view.chart.node,
+			view.win !== DAY ? '' : E('div', { 'class': 'qx-lm-read qos-ex-muted' }, !view.day ? _('Reading\u2026')
 			: view.day.length < 2 ? _('Not enough history yet: each 5 minutes adds a point.')
-			: _('The highest minute in each 5. A reboot clears this chart.')));
+			: _('The highest minute in each 5. A reboot clears this chart.')) ]));
 
 		if (gr) kids.push(E('p', { 'class': 'qx-lm-sum' }, !ok
 			? _('Shaping grade: start a big download for about a minute and it shows here.')
@@ -510,16 +417,19 @@ return view.extend({
 				E('td', { 'class': 'td', 'colspan': '7' }, [ E('em', {}, _('None yet.')) ]) ]) ])) ])
 		]));
 
+		// Kept until it would differ, so pointing at an hour survives a refresh.
+		var pw = view.root.clientWidth - 40, psig = [ view.hAt, view.days, pw ].join();
+		if (view.primeSig !== psig) { view.primeSig = psig; view.prime = primeTime(view.hourly || [], view.days, pw); }
 		var sw = [ 7, 30 ].map(function(k) {
 			return E('button', { 'class': 'cbi-button qx-mini' + (view.days === k ? ' sel' : ''),
 				'click': function() { view.days = k; view.paint(view.last); } }, _('%d days').format(k));
 		});
 		kids.push(E('div', { 'class': 'cbi-section qos-ex-card' }, [
 			E('h3', { 'class': 'qos-ex-card-title' }, [ _('Prime Time'), E('span', { 'class': 'qx-pfctl' }, sw) ])
-		].concat(primeTime(view.hourly || [], view.days, view.root.clientWidth - 40))));
+		].concat(view.prime)));
 
 		dom.content(view.root, kids);
-		paintChart(view.chart, view.win === DAY ? view.day || [] : S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30), view.win);
+		paintChart(view.chart, view.win === DAY ? view.day || [] : S, d.base, +(uci.get('qos-ex', 'lagmon', 'thr_ms') || 30), view.win, d.events || []);
 	},
 
 	handleSave: null, handleSaveApply: null, handleReset: null

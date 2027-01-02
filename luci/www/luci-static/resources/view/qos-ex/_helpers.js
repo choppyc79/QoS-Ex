@@ -261,148 +261,14 @@ function cacheTap(key, fn) {
 	};
 }
 
-// ---- Chart drawing shared by Stats, Lag Monitor and the Ping Filter ------
-var CH_FILL = 0;
-// A glowing line over a soft fill down to y0. segs: [ [ [x, y], ... ], ... ],
-// one list per unbroken run. o: { w, op, fill, dim, stroke }.
-function chLine(g, segs, y0, col, o) {
-	var d = '', a = '', top = y0;
-	segs.forEach(function(s) {
-		if (s.length < 2) return;
-		var p = pfCurve(s, true);
-		d += p;
-		a += p + 'L' + s[s.length - 1][0].toFixed(1) + ',' + y0.toFixed(1) + 'L' + s[0][0].toFixed(1) + ',' + y0.toFixed(1) + 'Z';
-		s.forEach(function(q) { if (q[1] < top) top = q[1]; });
-	});
-	if (!d) return;
-	var op = o.dim ? 0.15 : (o.op || 1), st = o.stroke || col;
-	function path(at) { at.fill = at.fill || 'none'; g.appendChild(pfSvg('path', at)); }
-	if (o.fill && !o.dim && top < y0) {
-		var id = 'qx-chf-' + (++CH_FILL), gr = pfSvg('linearGradient', { 'id': id, 'x1': 0, 'x2': 0, 'y1': top, 'y2': y0, 'gradientUnits': 'userSpaceOnUse' });
-		[ [ 0, o.fill ], [ 1, 0.02 ] ].forEach(function(s) { gr.appendChild(pfSvg('stop', { 'offset': s[0], 'style': 'stop-color:' + col + ';stop-opacity:' + s[1] })); });
-		g.appendChild(gr);
-		path({ 'd': a, 'fill': 'url(#' + id + ')' });
-	}
-	path({ 'd': d, 'style': 'stroke:' + st, 'stroke-width': 7, 'stroke-opacity': op * 0.13, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-	path({ 'd': d, 'style': 'stroke:' + st, 'stroke-width': o.w || 2, 'stroke-opacity': op, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-}
-// The newest reading: a dot in a halo.
-function chDot(g, x, y, col) {
-	g.appendChild(pfSvg('circle', { 'cx': x.toFixed(1), 'cy': y.toFixed(1), 'r': 8, 'style': 'fill:' + col, 'fill-opacity': 0.22 }));
-	g.appendChild(pfSvg('circle', { 'cx': x.toFixed(1), 'cy': y.toFixed(1), 'r': 3, 'style': 'fill:' + col }));
-}
+// ---- Charts: Stats, Lag Monitor, the Ping Filter Dashboard, the Overview --
+var C_LAT = 'var(--qx-good)', C_JIT = '#3987e5', C_PPS = '#9085e9', CH_GAP = 20, CH_SEQ = 0;
 
-// A moving ribbon chart on a canvas: now at the front right, older readings
-// going away to the left, the first lane at the back. set(o) hands it the
-// samples ([{ t (ms), ... }], oldest first), the lanes ([{ col, val(s), dim }])
-// and the scale ({ f(v) -> 0..1, marks: [[v, label]] }). It eases between
-// samples, so it shows one sample spacing behind the newest. Drawn about 30
-// times a second only while it is on screen; once per set() under reduced motion.
-function qxRibbon(H, label) {
-	var cv = E('canvas', { 'class': 'qx-ribbon', 'style': 'height:' + H + 'px', 'role': 'img', 'aria-label': label });
-	var o = null, run = false, last = 0;
-	var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-	function rgba(c, a) {
-		var n = parseInt(c.slice(1), 16);
-		return 'rgba(' + (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
-	}
-	function draw() {
-		var w = cv.clientWidth, S = o.S, n = S.length, L = o.lanes.length, dpr = Math.min(2, window.devicePixelRatio || 1);
-		if (!w || !document.body.contains(cv)) return false;
-		if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr); }
-		var g = cv.getContext('2d'), ink = window.getComputedStyle(cv).color;
-		g.setTransform(dpr, 0, 0, dpr, 0, 0);
-		g.clearRect(0, 0, w, H);
-		g.font = '11px ui-monospace, Menlo, Consolas, monospace';
-		g.lineJoin = g.lineCap = 'round';
-		var gap = n > 1 ? Math.min(15000, (S[n - 1].t - S[Math.max(0, n - 6)].t) / Math.min(5, n - 1)) : 1000;
-		var win = Math.max(60000, gap * 20), end = n ? S[n - 1].t : 0, t = still ? end : Math.min(end, Date.now() - gap * 1.15);
-		var rx = w - 48, fl = H - 12, rise = H * 0.84, vx = w * 0.16, vy = H * 0.1, T = 0.06, D = L > 1 ? Math.min(0.5, 0.05 + 0.13 * (L - 1)) : 0, f = o.scale.f;
-		// Age (ms), height (0..1) and depth to a point on the canvas.
-		function P(a, y, z) {
-			var k = 1 / (1 + z + a / win * 0.85), x = rx - a / win * w * 1.45;
-			return [ vx + (x - vx) * k, vy + (fl - vy - y * rise) * k ];
-		}
-		function line(p) { g.beginPath(); p.forEach(function(q) { g.lineTo(q[0], q[1]); }); }
-		function fade(at) {
-			var gr = g.createLinearGradient(P(win, 0, D)[0], 0, rx, 0);
-			gr.addColorStop(0, at(0)); gr.addColorStop(0.35, at(0.45)); gr.addColorStop(1, at(1));
-			return gr;
-		}
-		g.lineWidth = 1;
-		g.strokeStyle = g.fillStyle = ink;
-		g.globalAlpha = 0.13;
-		var i;
-		for (i = 0; i <= 4; i++) { line([ P(0, 0, (D + T) * i / 4), P(win, 0, (D + T) * i / 4) ]); g.stroke(); }
-		for (i = t % (win / 9); i < win; i += win / 9) { line([ P(i, 0, 0), P(i, 0, D + T) ]); g.stroke(); }
-		o.scale.marks.forEach(function(m) {
-			var y = f(m[0]), p = P(0, y, 0);
-			g.globalAlpha = 0.16;
-			line([ p, P(0, y, D + T), P(win, y, D + T) ]); g.stroke();
-			g.globalAlpha = 0.7;
-			g.fillText(m[1], p[0] + 7, Math.max(10, p[1] + 4));
-		});
-		g.globalAlpha = 1;
-		if (n < 2) return true;
-		var step = win / 170, old = Math.max(S[0].t, t - win);
-		o.lanes.forEach(function(ln, k) {
-			var z = L > 1 ? D * (1 - k / (L - 1)) : 0, j = n - 1, pts = [], q = t;
-			while (q >= old) {
-				while (j > 0 && S[j].t > q) j--;
-				var v = ln.val(S[j]) || 0, e;
-				if (j < n - 1 && q > S[j].t) {
-					e = (q - S[j].t) / (S[j + 1].t - S[j].t); e = e * e * (3 - 2 * e);
-					v = v * (1 - e) + (ln.val(S[j + 1]) || 0) * e;
-				}
-				pts.push([ t - q, f(v) ]);
-				// Fixed time steps, so the shape moves instead of shimmering.
-				q = (Math.ceil(q / step) - 1) * step;
-			}
-			if (pts.length < 2) return;
-			var A = pts.map(function(p) { return P(p[0], p[1], z); }), B = pts.map(function(p) { return P(p[0], p[1], z + T); });
-			var dm = ln.dim ? 0.2 : 1;
-			function tint(a) { return fade(function(s) { return rgba(ln.col, a * s * dm); }); }
-			line(B.concat(A.slice().reverse())); g.closePath(); g.fillStyle = tint(0.6); g.fill();
-			line([ P(0, 0, z) ].concat(A, [ P(pts[pts.length - 1][0], 0, z) ])); g.closePath(); g.fillStyle = tint(0.36); g.fill();
-			[ [ 8, 0.12 ], [ 4, 0.2 ], [ 2, 1 ] ].forEach(function(s) { line(A); g.lineWidth = s[0]; g.strokeStyle = tint(s[1]); g.stroke(); });
-			line([ A[0], B[0], P(0, 0, z + T), P(0, 0, z) ]); g.closePath(); g.fillStyle = rgba(ln.col, 0.75 * dm); g.fill();
-			var x = A[0][0], y = A[0][1], h = g.createRadialGradient(x, y, 0, x, y, 15);
-			h.addColorStop(0, rgba(ln.col, 0.7 * dm)); h.addColorStop(1, rgba(ln.col, 0));
-			g.fillStyle = h; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill();
-			g.fillStyle = ink; g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill();
-		});
-		return true;
-	}
-	// Stops when the chart is hidden or gone; the next set() starts it again.
-	function tick(now) {
-		if (now - last >= 30) {
-			var r = cv.getBoundingClientRect();
-			last = now;
-			if (!document.body.contains(cv) || !r.width) { run = false; return; }
-			if (r.bottom > 0 && r.top < window.innerHeight) draw();
-		}
-		window.requestAnimationFrame(tick);
-	}
-	return { node: cv, set: function(v) {
-		o = v;
-		if (!draw() || still || run) return;
-		run = true;
-		window.requestAnimationFrame(tick);
-	} };
-}
-
-// ---- Ping Filter live chart (Dashboard; a small one on the Overview) -----
-// Built like the Stats charts: the SVG viewBox follows the box's pixel width
-// (axis text is never stretched), x is real time from the ring's timestamps
-// (a break in play is a break in the line), hover gives a crosshair +
-// tooltip. The chart node is made once per view and kept, so hover survives
-// a poll. mini: no axes, grid or labels, 72px high.
-var C_LAT = 'var(--qx-good)', C_JIT = '#3987e5', C_PPS = '#7cb0d0', CH_GAP = 20;
-var CH_FULL = { l: 46, r: 8, t: 10, b: 20, h: 170 }, CH_MINI = { l: 2, r: 2, t: 6, b: 4, h: 72 };
-
-function pfSvg(name, attrs) {
+function pfSvg(name, attrs, parent, text) {
 	var el = document.createElementNS('http://www.w3.org/2000/svg', name);
 	for (var k in attrs) if (attrs[k] != null) el.setAttribute(k, attrs[k]);
+	if (text != null) el.textContent = text;
+	if (parent) parent.appendChild(el);
 	return el;
 }
 // Scale top rounded to a 1/2/2.5/5 x 10^n step (readable gridlines).
@@ -412,146 +278,285 @@ function pfScale(v) {
 	var step = p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10);
 	return { max: Math.ceil(v / step - 1e-9) * step, step: step };
 }
-// Path through the points. Each control point shares its end point's y, so
-// the curve never overshoots a sample: no dip below zero, no false peak.
-function pfCurve(pts, move) {
-	var s = '';
-	for (var i = 0; i < pts.length; i++) {
-		var x = pts[i][0].toFixed(1), y = pts[i][1].toFixed(1);
-		if (!i) { s += (move ? 'M' : 'L') + x + ',' + y; continue; }
-		var xm = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
-		s += 'C' + xm + ',' + pts[i - 1][1].toFixed(1) + ' ' + xm + ',' + y + ' ' + x + ',' + y;
+// A smooth path through the points that never goes past a reading: no dip
+// below zero, no false peak (the slope is 0 at every turn).
+function chPath(p) {
+	var n = p.length, d = [], m = [], s, i, k;
+	if (!n) return '';
+	s = 'M' + p[0][0].toFixed(1) + ',' + p[0][1].toFixed(1);
+	for (i = 0; i < n - 1; i++) d[i] = (p[i + 1][1] - p[i][1]) / ((p[i + 1][0] - p[i][0]) || 1);
+	m[0] = d[0]; m[n - 1] = d[n - 2];
+	for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] > 0 ? 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) : 0;
+	for (i = 0; i < n - 1; i++) {
+		k = (p[i + 1][0] - p[i][0]) / 3;
+		s += 'C' + (p[i][0] + k).toFixed(1) + ',' + (p[i][1] + m[i] * k).toFixed(1) + ' ' + (p[i + 1][0] - k).toFixed(1) + ',' +
+			(p[i + 1][1] - m[i + 1] * k).toFixed(1) + ' ' + p[i + 1][0].toFixed(1) + ',' + p[i + 1][1].toFixed(1);
 	}
 	return s;
 }
-function pfSpan(s) { return s < 120 ? Math.round(s) + ' s' : (+(s / 60).toFixed(1)) + ' min'; }
+function pfSpan(s) { return s >= 7200 ? Math.round(s / 3600) + ' h' : s < 120 && s % 60 ? Math.round(s) + ' s' : (+(s / 60).toFixed(1)) + ' min'; }
+// Short figures for axes and the live edge.
+function chRate(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' Gbit/s' : b >= 1e6 ? (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' Mbit/s' : Math.round((b || 0) / 1e3) + ' kbit/s'; }
+// Axis rate: "250M", "1.5G", "800k".
+function chAxis(b) {
+	var u = b >= 1e9 ? [ 1e9, 'G' ] : b >= 1e6 ? [ 1e6, 'M' ] : b >= 1e3 ? [ 1e3, 'k' ] : [ 1, '' ];
+	return (+(b / u[0]).toFixed(2)) + u[1];
+}
+function chMs(v) { return v == null ? '\u2014' : (v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)) + ' ms'; }
+function chText(n, t) { if (n.textContent !== t) n.textContent = t; }
+// Tooltip: a heading, then [ colour, label, value, ... ] rows.
+function chTip(head, rows) {
+	return [ E('div', { 'class': 'qos-ex-muted' }, head) ].concat(rows.map(function(r) {
+		return E('div', {}, [ E('span', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + (r[0] || 'transparent') }), r[1] ]) ].concat(
+			r.slice(2).map(function(v) { return E('b', {}, v); })));
+	}));
+}
 
-function pfMakeChart(mini) {
-	var G = mini ? CH_MINI : CH_FULL;
-	var svg = pfSvg('svg', { 'class': 'qos-ex-chart' + (mini ? ' qx-chart-mini' : ''), 'style': 'height:' + G.h + 'px', 'viewBox': '0 0 680 ' + G.h });
-	var body = pfSvg('g', {});
-	var cross = pfSvg('line', { 'class': 'qos-ex-ch-cross', 'y1': G.t, 'y2': G.h - G.b, 'visibility': 'hidden' });
-	svg.appendChild(body); svg.appendChild(cross);
-	var ch = { svg: svg, body: body, cross: cross, W: 680, hx: null, last: null, G: G, mini: !!mini,
-		tip: E('div', { 'class': 'qos-ex-ch-tip' }),
-		empty: E('div', { 'class': 'qos-ex-muted', 'style': 'font-size:11.5px;padding:18px 0;text-align:center' },
-			_('Waiting for live packets from a match.')) };
-	ch.plot = E('div', { 'class': 'qos-ex-ch-plot' }, [ svg, ch.tip ]);
-	ch.node = E('div', { 'class': 'pf2-spark' }, [ ch.plot, ch.empty ]);
-	svg.addEventListener('mousemove', function(ev) {
-		ch.hx = ev.clientX - svg.getBoundingClientRect().left; pfHover(ch);
+// Plots one under the other on one time axis, newest at the right, read by
+// one pointer. Each ends in a live edge: every line runs into its name and
+// its value now (on a narrow box a key under the plot, tap to pick one out).
+// A small figure gets a plot of its own instead of a second scale.
+// chChart(n) makes n plots; set(o) draws: { S: samples, x(s): seconds, win: seconds
+// across, gap: a longer wait breaks the lines, focus, onfocus(name), tip(s, i) -> nodes,
+// plots: [{ title, sub, note, h, keys: [{ n, col, val(s, i) -> number or null }],
+//   stack, fill: key to fill under (stack: all), min, max, strip: top figure only,
+//   fmt(v) axis, vf(v) live edge, ref: [v, label], over: red past ref,
+//   band: on target up to v, marks(s, i), axis: show the time }] }
+function chChart(n) {
+	var ch = { o: null, hx: null, foc: null, hov: false, geo: null, now: 0, at: 0, dt: 0 }, P = [], i;
+	ch.tip = E('div', { 'class': 'qx-ch-tip' });
+	for (i = 0; i < n; i++) P.push({ b: E('b'), sub: E('span', { 'class': 'qos-ex-muted' }), note: E('span', { 'class': 'qos-ex-muted' }),
+		svg: pfSvg('svg', { 'role': 'img' }), key: E('div', { 'class': 'qx-ch-key' }) });
+	// A span around each svg: Footstrap restyles any svg directly inside a styled div.
+	ch.node = E('div', { 'class': 'qx-ch' }, P.map(function(p) {
+		return E('div', {}, [ E('div', { 'class': 'qx-ch-h' }, [ E('span', {}, [ p.b, ' ', p.sub ]), p.note ]), E('span', { 'class': 'qx-ch-p' }, [ p.svg ]), p.key ]);
+	}).concat([ ch.tip ]));
+
+	function hover() {
+		var G = ch.geo, on = G && ch.hx != null && ch.hx >= G.L - 4 && ch.hx <= G.R + 4 && G.xs.length > 0, b = 0, i;
+		if (on) for (i = 1; i < G.xs.length; i++) if (Math.abs(G.xs[i] - ch.hx) < Math.abs(G.xs[b] - ch.hx)) b = i;
+		P.forEach(function(p) {
+			if (!p.cross) return;
+			p.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
+			if (on) { p.cross.setAttribute('x1', G.xs[b]); p.cross.setAttribute('x2', G.xs[b]); }
+		});
+		ch.tip.style.display = on ? 'block' : 'none';
+		if (!on) return;
+		dom.content(ch.tip, ch.o.tip(ch.o.S[b], b));
+		var tw = ch.tip.offsetWidth, x = G.xs[b];
+		ch.tip.style.left = (x + 14 + tw > G.R ? Math.max(0, x - tw - 14) : x + 14) + 'px';
+	}
+	function focus(k) {
+		if (ch.foc === k) return;
+		ch.foc = k;
+		if (ch.o.onfocus) ch.o.onfocus(k); else draw();
+	}
+	function point(ev) {
+		clearTimeout(ch.tm);
+		ch.hx = ev.clientX - ch.node.getBoundingClientRect().left;
+		if (ev.pointerType === 'mouse' && ch.o) {
+			var t = ev.target.closest ? ev.target.closest('[data-k]') : null;
+			if (t || ch.hov) focus(t ? t.getAttribute('data-k') : null);
+			ch.hov = !!t;
+		}
+		hover();
+	}
+	ch.node.addEventListener('pointerdown', point);
+	ch.node.addEventListener('pointermove', point);
+	// A finger leaves as it lifts: its reading stays up long enough to read.
+	ch.node.addEventListener('pointerleave', function(ev) {
+		clearTimeout(ch.tm);
+		ch.tm = setTimeout(function() {
+			ch.hx = null;
+			if (ch.hov) { ch.hov = false; focus(null); }
+			hover();
+		}, ev.pointerType === 'touch' ? 4000 : 0);
 	});
-	svg.addEventListener('mouseleave', function() { ch.hx = null; pfHover(ch); });
+
+	function plot(p, c, G, slide) {
+		var o = ch.o, S = o.S, xs = G.xs, L = G.L, R = G.R, W = G.W, H = c.h, T = 8, B = H - (c.axis ? 20 : 6), s = p.svg, id = 'qx-ch' + (++CH_SEQ);
+		var mx = c.min || 0, ks = c.keys, i, v, y;
+		chText(p.b, c.title || ''); chText(p.sub, c.sub || ''); chText(p.note, c.note || '');
+		s.textContent = '';
+		s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+		s.style.height = H + 'px';
+		s.setAttribute('aria-label', c.title || '');
+		S.forEach(function(x, i) {
+			var a = 0;
+			ks.forEach(function(k) { var v = k.val(x, i) || 0; a = c.stack ? a + v : Math.max(a, v); });
+			mx = Math.max(mx, a);
+		});
+		// The reference stays in view until the readings would be squashed flat.
+		var ref = c.ref && c.ref[0] > 0 && c.ref[0] <= mx * (c.stack ? 3 : 5) ? c.ref : null;
+		var sc = c.max ? { max: c.max, step: c.max } : pfScale(Math.max(mx * 1.05, ref ? ref[0] * 1.06 : 0));
+		function Y(v) { return B - (B - T) * Math.min(1, Math.max(0, v) / sc.max); }
+		var defs = pfSvg('defs', {}, s), cp = pfSvg('clipPath', { 'id': id }, defs);
+		pfSvg('rect', { 'x': L, 'y': -4, 'width': Math.max(0, R - L), 'height': H + 8 }, cp);
+		for (v = 0; v <= sc.max + sc.step / 2; v += c.strip ? sc.max : sc.step) {
+			y = Math.round(Y(v)) + 0.5;
+			pfSvg('line', { 'class': v ? 'qx-ch-grid' : 'qx-ch-base', 'x1': L, 'x2': R, 'y1': y, 'y2': y }, s);
+			if (v || !c.strip) pfSvg('text', { 'x': L - 8, 'y': y + 3.5, 'text-anchor': 'end' }, s, c.fmt(v));
+		}
+		if (c.band > 0) pfSvg('rect', { 'class': 'qx-ch-band', 'x': L, 'width': R - L, 'y': Y(c.band), 'height': B - Y(c.band) }, s);
+		// Past the shaped rate: hatched, nothing can go there.
+		if (ref && c.stack) {
+			var pt = pfSvg('pattern', { 'id': id + 'h', 'width': 7, 'height': 7, 'patternUnits': 'userSpaceOnUse', 'patternTransform': 'rotate(45)' }, defs);
+			pfSvg('line', { 'class': 'qx-ch-hatch', 'x1': 0, 'x2': 0, 'y1': 0, 'y2': 7 }, pt);
+			pfSvg('rect', { 'x': L, 'width': R - L, 'y': T, 'height': Math.max(0, Y(ref[0]) - T), 'fill': 'url(#' + id + 'h)' }, s);
+		}
+		// Everything that moves sits in one group, slid left by the time since the last reading.
+		var mv = pfSvg('g', slide ? { 'class': 'qx-ch-slide', 'style': '--dx:' + slide.dx.toFixed(1) + 'px;' + slide.css } : {},
+			pfSvg('g', { 'clip-path': 'url(#' + id + ')' }, s));
+		var acc = S.map(function() { return 0; }), ends = [], e = S.length - 1;
+		// Lines: the first key is drawn last, over the others.
+		(c.stack ? ks : ks.slice().reverse()).forEach(function(k, ki) {
+			var dim = ch.foc && ch.foc !== k.n && ks.length > 1, gid = id + 'g' + ki, filled = c.stack || c.fill === k.n;
+			var g = pfSvg('g', dim ? { 'opacity': 0.16 } : {}, mv);
+			function area(d) {
+				var gr = pfSvg('linearGradient', { 'id': gid, 'x1': 0, 'x2': 0, 'y1': 0, 'y2': 1 }, defs);
+				pfSvg('stop', { 'offset': 0, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.65 : 0.34 }, gr);
+				pfSvg('stop', { 'offset': 1, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.34 : 0 }, gr);
+				pfSvg('path', { 'd': d, 'fill': 'url(#' + gid + ')' }, g);
+			}
+			function line(d, w) {
+				if (ks.length > 1) pfSvg('path', { 'class': 'qx-ch-l qx-ch-sep', 'd': d, 'stroke-width': w + 2.4 }, g);
+				pfSvg('path', { 'class': 'qx-ch-l', 'd': d, 'style': 'stroke:' + k.col, 'stroke-width': w }, g);
+			}
+			if (c.stack) {
+				var lo = S.map(function(x, i) { return [ xs[i], Y(acc[i]) ]; });
+				S.forEach(function(x, i) { acc[i] += k.val(x, i) || 0; });
+				var hi = S.map(function(x, i) { return [ xs[i], Y(acc[i]) ]; });
+				if (e > 0) { area(chPath(hi) + 'L' + chPath(lo.slice().reverse()).slice(1) + 'Z'); line(chPath(hi), 1.5); }
+				if (e >= 0) ends.push({ k: k, v: k.val(S[e], e), y: (lo[e][1] + hi[e][1]) / 2, a: hi[e][1], b: lo[e][1],
+					pa: hi[Math.max(0, e - 1)][1], pb: lo[Math.max(0, e - 1)][1], dim: dim });
+				return;
+			}
+			var runs = [ [] ];
+			S.forEach(function(x, i) {
+				var v = k.val(x, i);
+				if (v == null || (o.gap && i && o.x(x) - o.x(S[i - 1]) > o.gap)) runs.push([]);
+				if (v != null) runs[runs.length - 1].push([ xs[i], Y(v) ]);
+			});
+			runs = runs.filter(function(r) { return r.length > 1; });
+			function under(r) { return chPath(r) + 'L' + r[r.length - 1][0].toFixed(1) + ',' + B + 'L' + r[0][0].toFixed(1) + ',' + B + 'Z'; }
+			if (runs.length) {
+				if (filled) area(runs.map(under).join(''));
+				line(runs.map(chPath).join(''), 2);
+				if (c.over && ref) {
+					var ocp = pfSvg('clipPath', { 'id': gid + 'o' }, defs);
+					pfSvg('rect', { 'x': L - 50, 'y': -4, 'width': W + 50, 'height': Y(ref[0]) + 4 }, ocp);
+					var og = pfSvg('g', { 'class': 'qx-ch-over', 'clip-path': 'url(#' + gid + 'o)' }, g);
+					pfSvg('path', { 'd': runs.map(under).join('') }, og);
+					pfSvg('path', { 'class': 'qx-ch-l', 'd': runs.map(chPath).join(''), 'stroke-width': 2.5 }, og);
+				}
+			}
+			if (e < 0) return;
+			var ev = k.val(S[e], e), pv = e ? k.val(S[e - 1], e - 1) : null;
+			ends.push({ k: k, v: ev, y: Y(ev || 0), py: Y(pv == null ? ev || 0 : pv), dim: dim, bad: !!(c.over && c.ref && c.ref[0] > 0 && ev > c.ref[0]) });
+		});
+		if (c.marks) S.forEach(function(x, i) {
+			if (c.marks(x, i)) pfSvg('path', { 'class': 'qx-ch-mark', 'd': 'M' + xs[i].toFixed(1) + ',' + (T + 6) + 'l-3.5,-6h7z' }, mv);
+		});
+		if (ref) {
+			y = Math.round(Y(ref[0])) + 0.5;
+			pfSvg('line', { 'class': 'qx-ch-ref', 'x1': L, 'x2': R, 'y1': y, 'y2': y, 'stroke-dasharray': c.stack ? null : '4 4' }, s);
+			pfSvg('text', { 'class': 'qx-ch-reft', 'x': L + 8, 'y': y + 14 }, s, ref[1]);
+		}
+		if (c.axis) {
+			var N = o.win >= 7200 ? 4 : o.win % 300 ? 2 : 5;
+			for (i = 0; i <= N; i++) if (G.wide || i === 0 || i === N) pfSvg('text', { 'x': L + (R - L) * i / N, 'y': H - 4,
+				'text-anchor': !i ? 'start' : i === N ? 'end' : 'middle' }, s, i === N ? _('now') : pfSpan(o.win * (1 - i / N)) + (i ? '' : ' ' + _('ago')));
+		}
+		// The live edge.
+		pfSvg('line', { 'class': 'qx-ch-base', 'x1': R + 0.5, 'x2': R + 0.5, 'y1': T, 'y2': B }, s);
+		ends.forEach(function(n) {
+			var at;
+			if (c.stack) {
+				at = { 'x': R + 3, 'width': 10, 'y': n.a, 'height': Math.max(1.5, n.b - n.a - 1), 'rx': 1.5, 'style': 'fill:' + n.k.col, 'opacity': n.dim ? 0.2 : 1 };
+				if (slide) { at['class'] = 'qx-ch-grow'; at.style += ';--y0:' + n.pa.toFixed(1) + 'px;--h0:' + Math.max(1.5, n.pb - n.pa - 1).toFixed(1) + 'px;' + slide.css; }
+				pfSvg('rect', at, s);
+			} else if (n.v != null) {
+				at = { 'class': 'qx-ch-dot', 'cx': R, 'cy': n.y, 'r': 4, 'style': 'fill:' + (n.bad ? 'var(--qx-bad)' : n.k.col), 'opacity': n.dim ? 0.2 : 1 };
+				if (slide) { at['class'] += ' qx-ch-move'; at.style += ';--dy:' + (n.py - n.y).toFixed(1) + 'px;' + slide.css; }
+				pfSvg('circle', at, s);
+			}
+		});
+		var vf = c.vf || c.fmt;
+		if (G.wide && ends.length) {
+			// Names beside their values, pushed apart where the lines meet.
+			var a = ends.slice().sort(function(q, r) { return r.y - q.y; }), gap = Math.min(17, (B - T + 10) / a.length), pr = B + gap - 4, top = T + 2;
+			a.forEach(function(n) { n.l = pr = Math.min(n.y, pr - gap); });
+			a.slice().reverse().forEach(function(n) { n.l = Math.max(n.l, top); top = n.l + gap; });
+			a.forEach(function(n) {
+				var x = R + (c.stack ? 15 : 7), g = pfSvg('g', { 'opacity': n.dim ? 0.35 : 1 }, s);
+				pfSvg('path', { 'd': 'M' + x + ',' + n.y.toFixed(1) + 'L' + (x + 10) + ',' + n.l.toFixed(1), 'style': 'stroke:' + n.k.col, 'fill': 'none' }, g);
+				pfSvg('text', { 'class': 'qx-ch-n', 'x': x + 14, 'y': n.l + 4 }, g, n.k.n);
+				pfSvg('text', { 'class': 'qx-ch-v', 'x': W, 'y': n.l + 4, 'text-anchor': 'end' }, g, vf(n.v));
+				if (ks.length > 1) pfSvg('rect', { 'data-k': n.k.n, 'x': x, 'y': n.l - gap / 2, 'width': W - x, 'height': gap, 'fill': 'transparent' }, g);
+			});
+		}
+		dom.content(p.key, G.wide || ks.length < 2 ? [] : ks.map(function(k) {
+			return E('button', { 'type': 'button', 'class': ch.foc && ch.foc !== k.n ? 'dim' : '', 'click': function() { focus(ch.foc === k.n ? null : k.n); } },
+				[ E('i', { 'class': 'sw', 'style': 'background:' + k.col }), k.n + ' ', E('b', {}, vf(e >= 0 ? k.val(S[e], e) : null)) ]);
+		}));
+		p.cross = pfSvg('line', { 'class': 'qx-ch-cross', 'y1': T, 'y2': B, 'visibility': 'hidden' }, s);
+	}
+	function draw() {
+		var o = ch.o, W = Math.round(ch.node.clientWidth), e = o.S.length - 1;
+		if (!W) return;
+		var wide = W > 600, L = wide ? 50 : 42, R = W - (wide ? 166 : 16), now = e >= 0 ? o.x(o.S[e]) : 0, t = Date.now(), slide = null;
+		if (now !== ch.now) { ch.dt = ch.now ? now - ch.now : 0; ch.now = now; ch.at = t; }
+		// The step to a new reading takes as long as the next one should; drawn
+		// again part-way (a hover, a resize), it picks up where it was.
+		// 12 steps a second look the same as 60 and cost the browser less.
+		if (ch.dt > 0 && ch.dt <= 15 && t - ch.at < ch.dt * 1000)
+			slide = { dx: ch.dt / o.win * (R - L), css: 'animation-duration:' + ch.dt.toFixed(2) + 's;animation-timing-function:steps(' + Math.ceil(ch.dt * 12) + ');animation-delay:-' + ((t - ch.at) / 1000).toFixed(2) + 's' };
+		ch.geo = { W: W, L: L, R: R, wide: wide, xs: o.S.map(function(s) { return R - (now - o.x(s)) / o.win * (R - L); }) };
+		o.plots.forEach(function(c, i) { plot(P[i], c, ch.geo, slide); });
+		hover();
+	}
+	ch.set = function(o) {
+		ch.o = o;
+		if (o.focus !== undefined) ch.foc = o.focus;
+		draw();
+	};
 	return ch;
 }
 
-function pfHover(ch) {
-	var Lh = ch.last;
-	if (ch.hx == null || !Lh) {
-		ch.cross.setAttribute('visibility', 'hidden');
-		ch.tip.style.display = 'none';
-		return;
-	}
-	var b = 0;
-	for (var i = 1; i < Lh.xs.length; i++)
-		if (Math.abs(Lh.xs[i] - ch.hx) < Math.abs(Lh.xs[b] - ch.hx)) b = i;
-	var x = Lh.xs[b];
-	ch.cross.setAttribute('x1', x); ch.cross.setAttribute('x2', x);
-	ch.cross.setAttribute('visibility', 'visible');
-	dom.content(ch.tip, Lh.tip(b));
-	ch.tip.style.display = 'block';
-	var tw = ch.tip.offsetWidth;
-	ch.tip.style.left = (x + 14 + tw > ch.W ? Math.max(0, x - tw - 14) : x + 14) + 'px';
+// ---- Ping Filter live chart (Dashboard) ----------------------------------
+// Ping, jitter and packets a second of the server in play, from the ring's
+// timestamps: a break in play is a break in the lines.
+function pfMakeChart() {
+	var ch = { c: chChart(3), empty: E('div', { 'class': 'qos-ex-muted', 'style': 'font-size:11.5px;padding:18px 0;text-align:center' },
+		_('Waiting for live packets from a match.')) };
+	ch.node = E('div', { 'class': 'pf2-spark' }, [ ch.c.node, ch.empty ]);
+	return ch;
 }
 
 // tele.samples = [{ ts, pps, bps, jitter, rtt }]. Latency = the measured
 // RTT when the sample carries one, else ping baseline + jitter. limit = the
-// active ping limit in ms (0 = none), drawn as a dashed reference.
+// active ping limit in ms (0 = none).
 function pfPaintChart(ch, tele, basePing, limit) {
 	var S = (tele && tele.samples) || [], n = S.length;
-	ch.plot.style.display = n < 2 ? 'none' : '';
+	ch.c.node.style.display = n < 2 ? 'none' : '';
 	ch.empty.style.display = n < 2 ? '' : 'none';
-	if (n < 2) { ch.last = null; pfHover(ch); return; }
-	var W = Math.round(ch.svg.getBoundingClientRect().width) || ch.W;
-	ch.W = W;
-	var G = ch.G, PAD_L = G.l, PAD_R = G.r, PAD_T = G.t, PAD_B = G.b;
-	var H = G.h, pw = W - PAD_L - PAD_R, ph = H - PAD_T - PAD_B;
-	ch.svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-	var base = (basePing > 0) ? basePing : 0;
-	var now = S[n - 1].ts, span = Math.max(60, now - S[0].ts), mx = 0, mp = 0;
-	var lat = S.map(function(x) { return (x.rtt > 0) ? x.rtt : (base + (x.jitter || 0)); });
-	S.forEach(function(x, i) { mx = Math.max(mx, lat[i], x.jitter || 0); mp = Math.max(mp, x.pps || 0); });
-	var top = Math.max(mx * 1.15, 20);
-	if (limit > 0 && limit <= mx * 1.6) top = Math.max(top, limit * 1.05);
-	var sc = pfScale(top);
-	function Y(v) { return PAD_T + ph * (1 - Math.min(1, Math.max(0, v) / sc.max)); }
-	var xs = S.map(function(x) { return PAD_L + pw * (1 - (now - x.ts) / span); });
-	// One point list per unbroken run of samples.
-	function runs(val) {
-		var out = [], seg = [];
-		S.forEach(function(x, i) {
-			if (i && x.ts - S[i - 1].ts > CH_GAP) { out.push(seg); seg = []; }
-			seg.push([ xs[i], val(x, i) ]);
-		});
-		out.push(seg);
-		return out.filter(function(r) { return r.length > 1; });
-	}
-	var g = pfSvg('g', {}), t, v, y;
-	// Packet rate backdrop: relative to its own peak, lower 60% of the plot.
-	if (mp > 0) runs(function(x) { return PAD_T + ph * (1 - 0.6 * (x.pps || 0) / mp); }).forEach(function(r) {
-		g.appendChild(pfSvg('path', { 'd': pfCurve(r, true) + 'L' + r[r.length - 1][0].toFixed(1) + ',' + Y(0).toFixed(1) +
-			'L' + r[0][0].toFixed(1) + ',' + Y(0).toFixed(1) + 'Z', 'fill': C_PPS, 'fill-opacity': '0.16', 'stroke': 'none' }));
-	});
-	for (v = 0; !ch.mini && v <= sc.max + sc.step / 2; v += sc.step) {
-		y = Y(v).toFixed(1);
-		g.appendChild(pfSvg('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base',
-			'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		t = pfSvg('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
-		t.textContent = (+v.toFixed(1)) + (v ? '' : ' ms');
-		g.appendChild(t);
-	}
-	(ch.mini ? [] : [ [ PAD_L, 'start', '−' + pfSpan(span) ], [ PAD_L + pw / 2, 'middle', '−' + pfSpan(span / 2) ],
-	  [ W - PAD_R, 'end', _('now') ] ]).forEach(function(a) {
-		t = pfSvg('text', { 'class': 'qos-ex-ch-ax', 'x': a[0].toFixed(1), 'y': H - 5, 'text-anchor': a[1] });
-		t.textContent = a[2];
-		g.appendChild(t);
-	});
-	if (limit > 0 && limit <= sc.max) {
-		y = Y(limit).toFixed(1);
-		g.appendChild(pfSvg('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		if (!ch.mini) {
-			t = pfSvg('text', { 'class': 'qos-ex-ch-ax', 'x': W - PAD_R, 'y': (+y - 4).toFixed(1), 'text-anchor': 'end' });
-			t.textContent = _('limit') + ' ' + limit + ' ms';
-			g.appendChild(t);
-		}
-	}
-	chLine(g, runs(function(x) { return Y(x.jitter || 0); }), Y(0), C_JIT, { w: 1.2 });
-	// Latency: green, amber from 70% of the limit, red from the limit up.
-	var lst = null;
-	if (limit > 0) {
-		lst = 'qx-chf-' + (++CH_FILL);
-		var lg = pfSvg('linearGradient', { 'id': lst, 'x1': 0, 'x2': 0, 'y1': Y(0), 'y2': Y(sc.max), 'gradientUnits': 'userSpaceOnUse' });
-		[ [ 0, 'good' ], [ 0.68, 'good' ], [ 0.72, 'ok' ], [ 0.98, 'ok' ], [ 1, 'bad' ] ].forEach(function(s) {
-			lg.appendChild(pfSvg('stop', { 'offset': Math.min(1, s[0] * limit / sc.max), 'style': 'stop-color:var(--qx-' + s[1] + ')' }));
-		});
-		g.appendChild(lg);
-	}
-	chLine(g, runs(function(x, i) { return Y(lat[i]); }), Y(0), C_LAT, { fill: 0.28, stroke: lst ? 'url(#' + lst + ')' : null });
-	var ln = lat[n - 1];
-	chDot(g, xs[n - 1], Y(ln), !(limit > 0) || ln < limit * 0.7 ? C_LAT : ln < limit ? 'var(--qx-ok)' : 'var(--qx-bad)');
-	ch.svg.replaceChild(g, ch.body);
-	ch.body = g;
-	function row(col, label, val) {
-		return E('div', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + col }), label + ' ', E('b', {}, val) ]);
-	}
-	ch.last = { xs: xs, tip: function(i) {
-		var d = now - S[i].ts;
-		return [ E('div', { 'class': 'qos-ex-muted' }, d < 1 ? _('now') : pfSpan(d) + ' ' + _('ago')),
-			row(C_LAT, _('latency'), lat[i] + ' ms'),
-			row(C_JIT, _('jitter'), (S[i].jitter || 0) + ' ms'),
-			row(C_PPS, _('packets/s'), String(S[i].pps || 0)) ];
-	} };
-	pfHover(ch);
+	if (n < 2) return;
+	var base = basePing > 0 ? basePing : 0, now = S[n - 1].ts;
+	function lat(x) { return x.rtt > 0 ? x.rtt : base + (x.jitter || 0); }
+	var all = S.map(lat);
+	ch.c.set({ S: S, x: function(s) { return s.ts; }, win: Math.max(60, now - S[0].ts), gap: CH_GAP,
+		tip: function(s) {
+			var d = now - s.ts;
+			return chTip(d < 1 ? _('now') : pfSpan(d) + ' ' + _('ago'), [
+				[ limit > 0 && lat(s) > limit ? 'var(--qx-bad)' : C_LAT, _('Ping'), lat(s) + ' ms' ],
+				[ C_JIT, _('Jitter'), (s.jitter || 0) + ' ms' ], [ C_PPS, _('Packets a second'), String(s.pps || 0) ] ]);
+		},
+		plots: [
+			{ title: _('Ping'), note: _('lowest %d ms \u00b7 highest %d ms').format(Math.min.apply(null, all), Math.max.apply(null, all)), h: 140, min: 19,
+				keys: [ { n: _('Ping'), col: C_LAT, val: lat } ], fill: _('Ping'), fmt: chMs, over: 1, ref: limit > 0 ? [ limit, _('limit') + ' ' + limit + ' ms' ] : null },
+			{ title: _('Jitter'), h: 56, strip: 1, min: 7, keys: [ { n: _('Jitter'), col: C_JIT, val: function(s) { return s.jitter || 0; } } ], fill: _('Jitter'), fmt: chMs },
+			{ title: _('Packets a second'), h: 70, strip: 1, min: 38, axis: 1, keys: [ { n: _('Packets'), col: C_PPS, val: function(s) { return s.pps || 0; } } ],
+				fill: _('Packets'), fmt: function(v) { return String(Math.round(v)); } } ] });
 }
 
 // ---- tc text (HFSC / HTB) -> qdisc and class records --------------------
@@ -1240,39 +1245,6 @@ return baseclass.extend({
 		} };
 	},
 
-	// Line in use (the Overview's Traffic by class): download on the outer
-	// arc, upload on the inner, each against its shaped rate. set() takes
-	// [ share 0..1 or null, rate in bit/s or null ] for each.
-	qxDial: function() {
-		var A0 = Math.PI * 0.8, SP = Math.PI * 1.4, C = 100, arcs = [], txt = [];
-		function xy(r, f) { return (C + r * Math.cos(A0 + SP * f)).toFixed(1) + ',' + (C + r * Math.sin(A0 + SP * f)).toFixed(1); }
-		function d(r) { return 'M' + xy(r, 0) + 'A' + r + ',' + r + ' 0 1 1 ' + xy(r, 1); }
-		function add(n, at, t) { var e = pfSvg(n, at); if (t != null) e.textContent = t; svg.appendChild(e); return e; }
-		var svg = pfSvg('svg', { 'viewBox': '0 0 200 176', 'role': 'img' }), box = E('span', { 'class': 'qx-dial' });
-		box.appendChild(svg);
-		[ [ 74, 12, this.classColor('Bulk') ], [ 57, 8, this.classColor('Gaming') ] ].forEach(function(a) {
-			add('path', { 'd': d(a[0]), 'class': 'qx-dial-rail', 'stroke-width': a[1] });
-			arcs.push([ [ a[1] + 8, 0.15 ], [ a[1], 1 ] ].map(function(s) {
-				return add('path', { 'd': d(a[0]), 'class': 'qx-dial-arc', 'pathLength': 100, 'stroke': a[2], 'stroke-width': s[0], 'stroke-opacity': s[1],
-					'stroke-dasharray': '100 200', 'stroke-dashoffset': 101 });
-			}));
-		});
-		[ 0, 0.25, 0.5, 0.75, 1 ].forEach(function(f) {
-			var p = xy(91, f).split(',');
-			add('text', { 'x': p[0], 'y': +p[1] + 3, 'class': 'qx-dial-ax' }, f * 100 + '%');
-		});
-		txt = [ add('text', { 'x': C, 'y': 98, 'class': 'qx-dial-dn' }), add('text', { 'x': C, 'y': 116, 'class': 'qx-dial-up' }) ];
-		add('text', { 'x': C, 'y': 131, 'class': 'qx-dial-ax' }, 'Mbit/s');
-		return { node: box, set: function(dn, up) {
-			[ dn, up ].forEach(function(v, k) {
-				var f = Math.max(0, Math.min(1, v[0] || 0)), m = v[1] == null ? '\u2014' : (v[1] / 1e6).toFixed(v[1] < 1e8 ? 1 : 0);
-				arcs[k].forEach(function(p) { p.setAttribute('stroke-dashoffset', f > 0 ? (100 - f * 100).toFixed(1) : 101); });
-				txt[k].textContent = (k ? '\u2191 ' : '\u2193 ') + m;
-			});
-			svg.setAttribute('aria-label', _('Line in use') + ': ' + txt[0].textContent + ', ' + txt[1].textContent + ' Mbit/s');
-		} };
-	},
-
 	// An on/off switch (role=switch). o: { label, on, disabled, title,
 	// change(want) -> Promise resolving false to keep the old state }.
 	// A disabled switch can still be turned off. el.qxSet(on, disabled,
@@ -1328,8 +1300,7 @@ return baseclass.extend({
 	},
 
 	// Fixed hexes, not theme tokens: a class keeps its colour when the LuCI
-	// theme flips, and the ribbon's canvas needs the numbers. Neighbours in
-	// the stack order stay apart for red-green colour blindness too. CAKE has
+	// theme flips. Neighbours in the stack order stay apart for red-green colour blindness too. CAKE has
 	// no Gaming class: games sit in its Voice tin, so Voice takes the colour.
 	classColor: function(name) {
 		var C = {
@@ -2148,24 +2119,17 @@ return baseclass.extend({
 	},
 
 	// A small area sparkline of a list of values (the Overview's Gaming
-	// traffic, the Dashboard's server count). label(peak) names it for
-	// screen readers.
+	// traffic, the Dashboard's server count), the newest as a dot. label(peak)
+	// names it for screen readers.
 	qxSpark: function(v, label) {
 		if (!v || v.length < 2) return E('div', { 'class': 'qx-spark qx-spark-empty' });
-		var hi = Math.max.apply(null, v.concat([ 1 ]));
-		var W = 300, H = 36, pts = v.map(function(x, i) {
-			return (i * W / (v.length - 1)).toFixed(1) + ',' + (H - 2 - x * (H - 6) / hi).toFixed(1);
-		});
-		var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-		svg.setAttribute('preserveAspectRatio', 'none');
-		svg.setAttribute('class', 'qx-spark');
-		svg.setAttribute('role', 'img');
-		svg.setAttribute('aria-label', label(hi));
-		var area = document.createElementNS(ns, 'polygon'), line = document.createElementNS(ns, 'polyline');
-		area.setAttribute('points', '0,' + H + ' ' + pts.join(' ') + ' ' + W + ',' + H);
-		line.setAttribute('points', pts.join(' '));
-		svg.appendChild(area); svg.appendChild(line);
+		var hi = Math.max.apply(null, v.concat([ 1 ])), W = 300, H = 36;
+		var d = chPath(v.map(function(x, i) { return [ i * W / (v.length - 1), H - 2 - x * (H - 8) / hi ]; }));
+		var svg = pfSvg('svg', { 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none', 'class': 'qx-spark', 'role': 'img', 'aria-label': label(hi) });
+		pfSvg('path', { 'class': 'a', 'd': d + 'L' + W + ',' + H + 'L0,' + H + 'Z' }, svg);
+		pfSvg('path', { 'd': d }, svg);
+		// A zero-length round stroke: a dot the stretched viewBox leaves round.
+		pfSvg('path', { 'class': 'd', 'd': 'M' + W + ',' + (H - 2 - v[v.length - 1] * (H - 8) / hi).toFixed(1) + 'h0' }, svg);
 		return svg;
 	},
 
@@ -2744,11 +2708,10 @@ return baseclass.extend({
 		if (view._pfFlip >= 2) window.location.reload();
 	},
 
-	// Ping Filter live chart: pfChart(mini) makes it, pfChartPaint draws
+	chChart: chChart, chTip: chTip, chRate: chRate, chAxis: chAxis, chMs: chMs, chPath: chPath, chScale: pfScale, svg: pfSvg,
+	// Ping Filter live chart: pfChart() makes it, pfChartPaint draws
 	// tele.samples into it at its box width (after it is in the document).
-	PFC: { lat: C_LAT, jit: C_JIT, pps: C_PPS },
-	chLine: chLine, chDot: chDot, ribbon: qxRibbon,
-	pfChart: function(mini) { return pfMakeChart(mini); },
+	pfChart: pfMakeChart,
 	pfChartPaint: function(ch, tele, basePing, limit) { pfPaintChart(ch, tele, basePing, limit); },
 	parseTcText: function(txt) { return parseTcText(txt); },
 	ctRow: function(line) { return ctRow(line); },
