@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.53**. For installing and first
+changes. It is written for LuCI app **1.5.5.54**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -744,7 +744,8 @@ not delay out on the internet.
   A red mark at the top is a lag spike or a lost connection. Point at either
   one to read both.
   Between them, **Game packets** a second, down and up, shows only when a
-  game ran in that time; a red bar there is a reading with game packets
+  game ran in that time; its lines stay at the bottom while there are no
+  packets, and a red bar there is a reading with game packets
   dropped. They are counted in the Gaming class. With CAKE that is the Voice
   tin, so calls count too; its `besteffort`, `precedence` and `diffserv8`
   priorities have no tin for games, so there is no count.

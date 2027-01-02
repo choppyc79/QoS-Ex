@@ -29,6 +29,9 @@ var CPU_COL = 11;
 // Cols 12-14: game packets a second up and down (null: none, no game runs) and
 // the game packets dropped since the last reading (shaper 3.3.2.18).
 var UP_COL = 12, DN_COL = 13, DROP_COL = 14;
+// No packets in a reading: 0, along the bottom (a row of the time alone is a
+// break: Lag Monitor did not run).
+function packets(k) { return function(s) { return s[k] != null ? s[k] : s.length > 1 ? 0 : null; }; }
 function playing(s) { return s[UP_COL] != null || s[DN_COL] != null; }
 function drops(S) { return S.reduce(function(t, s) { return t + (s[DROP_COL] || 0); }, 0); }
 function pps(v) { return v == null ? '\u2014' : Math.round(v) + '/s'; }
@@ -96,12 +99,13 @@ function paintChart(ch, S, base, thr, win, ev) {
 	ev = ev.filter(function(e) { return e[1] >= now - win; });
 	function val(k) { return function(s) { return s[k] != null && s[k] >= 0 ? s[k] : null; }; }
 	function spike(s) { return ev.some(function(e) { return s[0] + step >= e[0] && s[0] <= e[1]; }); }
-	ch.node.children[1].style.display = S.some(playing) ? '' : 'none';
+	var games = S.some(playing), dn = packets(DN_COL), up = packets(UP_COL);
+	ch.node.children[1].style.display = games ? '' : 'none';
 	ch.set({ S: S, x: function(s) { return s[0]; }, win: win,
 		tip: function(s) {
 			var ago = Math.round(now - s[0]), cpu = val(CPU_COL)(s);
-			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat(!playing(s) ? [] : [
-				[ h.classColor('Gaming'), _('Game packets down'), pps(s[DN_COL]) ], [ h.classColor('Video'), _('Game packets up'), pps(s[UP_COL]) ] ], s[DROP_COL] > 0 ? [
+			return h.chTip(day ? when(s[0]) : ago ? _('%d s ago').format(ago) : _('now'), LINES.map(function(l) { return [ h.classColor(l[2]), l[0], ms(s[l[1]]) ]; }).concat(!games || s[DROP_COL] == null && !playing(s) ? [] : [
+				[ h.classColor('Gaming'), _('Game packets down'), pps(dn(s)) ], [ h.classColor('Video'), _('Game packets up'), pps(up(s)) ] ], s[DROP_COL] > 0 ? [
 				[ 'var(--qx-bad)', _('Game packets dropped'), s[DROP_COL] ] ] : [], [
 				[ 'var(--qx-acc)', _('Router CPU'), cpu != null ? cpu + '%' : '\u2014' ] ])).concat(spike(s) ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('Lag spike')) ] : []);
 		},
@@ -109,7 +113,7 @@ function paintChart(ch, S, base, thr, win, ev) {
 			{ title: _('Ping'), mark: _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
 				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null },
 			{ title: _('Game packets'), mark: _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
-				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: val(DN_COL) }, { n: _('Up'), col: h.classColor('Video'), val: val(UP_COL) } ] },
+				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: dn }, { n: _('Up'), col: h.classColor('Video'), val: up } ] },
 			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
 				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ] });
 }
