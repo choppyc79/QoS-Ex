@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.58**. For installing and first
+changes. It is written for LuCI app **1.5.5.59**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -721,7 +721,8 @@ When your ping rose, by how much, why, and who was using the line. The
 router reads how long game packets wait in the Gaming queue (it sends
 nothing of its own into that class), pings its gateway, and pings the
 internet in the default class (what browsing and streaming feel) and in the
-Bulk class (what a big download feels). The Gaming queue is read from the
+Bulk class (what a big download feels). With HFSC or HTB it also pings in
+the Voice and Low classes, so every class but Gaming has a ping. The Gaming queue is read from the
 router, so it has no round-trip time: it shows waiting inside your router,
 not delay out on the internet.
 
@@ -730,7 +731,8 @@ not delay out on the internet.
   runs), Browsing ping, Downloads ping, Gateway, **Router
   CPU** (the busiest core's softirq share, the newest reading, or a dash
   when there is none) and the server you are playing on (from the Ping
-  Filter, during a match). Under the browsing, downloads and gateway pings
+  Filter, during a match). With HFSC or HTB there are **Voice ping** and
+  **Low ping** too. Under the pings
   are the typical one of the last 5 minutes (the median) and the figure that
   95 in 100 stayed within. The busiest device of a spike can be on any
   LAN-side network (a guest network too).
@@ -747,6 +749,10 @@ not delay out on the internet.
 - **Last 5 minutes** or **24 hours** (the buttons beside the title): the
   pings and the Gaming queue, with the line the Gaming queue has to cross for
   a spike, and below them **Router CPU** in a strip of its own, 0 to 100%.
+  In a match the **Game server** line is the ping to the server you play on,
+  taken by the Ping Filter every few seconds. Its pings go in the default
+  class, so while your line is busy the game itself may do better. There is
+  no line when the Ping Filter is off or the server does not answer pings.
   A red mark at the top is a lag spike or a lost connection. Point at either
   one to read both.
   Between them, **Game packets** a second, down and up, shows only when a

@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.58 · Ping Filter 2.2.0.11 · shaper 3.3.2.21**
+Current: **LuCI app 1.5.5.59 · Ping Filter 2.2.0.11 · shaper 3.3.2.22**
 
 ## Installer
 
@@ -14,6 +14,11 @@ Current: **LuCI app 1.5.5.58 · Ping Filter 2.2.0.11 · shaper 3.3.2.21**
 - Changed: an update or a branch switch reads only QoS-Ex's own package list, no longer every feed's. OpenWrt's lists were most of an update's time when their server was slow. Every list is still read on a first install, when a new package is needed, and when our list does not load.
 - Fixed: when `speedtest-go` does not install, the installer now says why. A package missing from the router's feeds is told apart from a failed install, which shows apk's or opkg's own error, and a failed download is tried again.
 - Fixed: a package download cut off part-way (apk: "Connection aborted", wget error 4) is tried up to three times.
+
+## LuCI app 1.5.5.59
+
+- Added: with HFSC or HTB, Live → Lag Monitor shows a ping for the Voice and Low classes, as tiles and as lines over 5 minutes or 24 hours. Needs shaper 3.3.2.22.
+- Added: a **Game server** line on the same chart: the Ping Filter's ping to the server you play on, during a match.
 
 ## LuCI app 1.5.5.58
 
@@ -75,6 +80,11 @@ Current: **LuCI app 1.5.5.58 · Ping Filter 2.2.0.11 · shaper 3.3.2.21**
 - Added: Live → Lag Monitor's chart has a **24 h** button. It shows the last 24 hours the router already keeps, one point every 5 minutes (the highest minute in each). A reboot clears it.
 - Fixed: **Prime Time** was empty. It drew the Gaming queue's wait, which is 0 ms in nearly every hour; it now draws the browsing ping of each hour, from the history already saved.
 - Added: the lag spike log, the Overview module and the Last match card name the new causes **Connection lost** and **Internet lost**, and show the browsing ping when that is what rose (shaper 3.3.2.17).
+
+## Shaper 3.3.2.22
+
+- Added: with HFSC or HTB, Lag Monitor pings in the Voice (1:11) and Low (1:14) classes too. They are for the page only and never start a lag spike. Nothing is sent in the Gaming class (1:10). CAKE gets no new ping: its Voice tin is the game's.
+- Added: the 24-hour history keeps those two pings and the game server's.
 
 ## Shaper 3.3.2.21
 
