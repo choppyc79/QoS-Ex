@@ -106,9 +106,9 @@ function paintChart(ch, S, base, thr, win, ev) {
 				[ 'var(--qx-acc)', _('Router CPU'), cpu != null ? cpu + '%' : '\u2014' ] ])).concat(spike(s) ? [ E('div', { 'class': 'qos-ex-warn-text' }, _('Lag spike')) ] : []);
 		},
 		plots: [
-			{ title: _('Ping'), note: '\u25bc ' + _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
+			{ title: _('Ping'), mark: _('lag spike'), h: 200, min: 10, fill: LINES[2][0], fmt: h.chMs, marks: spike,
 				keys: LINES.map(function(l) { return { n: l[0], col: h.classColor(l[2]), val: val(l[1]) }; }), ref: base != null ? [ base + thr, _('Lag line') + ' ' + (base + thr) + ' ms' ] : null },
-			{ title: _('Game packets'), note: '\u25bc ' + _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
+			{ title: _('Game packets'), mark: _('dropped'), h: 110, min: 10, fill: _('Down'), fmt: pps, marks: function(s) { return s[DROP_COL] > 0; },
 				keys: [ { n: _('Down'), col: h.classColor('Gaming'), val: val(DN_COL) }, { n: _('Up'), col: h.classColor('Video'), val: val(UP_COL) } ] },
 			{ title: _('Router CPU'), note: _('busiest core, softirq'), h: 76, strip: 1, max: 100, axis: 1, fill: _('CPU'), keys: [ { n: _('CPU'), col: 'var(--qx-acc)', val: val(CPU_COL) } ],
 				fmt: function(v) { return v == null ? '\u2014' : Math.round(v) + '%'; } } ] });
@@ -136,7 +136,7 @@ function primeTime(hourly, days, W) {
 		h.svg('line', { 'class': v ? 'qx-ch-grid' : 'qx-ch-base', 'x1': L, 'x2': W, 'y1': y, 'y2': y }, svg);
 		h.svg('text', { 'x': L - 8, 'y': y + 3.5, 'text-anchor': 'end' }, svg, v + ' ms');
 	}
-	var best = -1, worst = -1, bars = [];
+	var best = -1, worst = -1, bars = [], fills = [ '#12a48a', 'var(--qx-good)', 'var(--qx-bad)' ].map(function(c, i) { return h.chFade(svg, c, i ? 1 : 0.8, i ? 0.55 : 0.3); });
 	avg.forEach(function(a, k) {
 		if (a == null) return;
 		if (best < 0 || a < avg[best]) best = k;
@@ -153,8 +153,8 @@ function primeTime(hourly, days, W) {
 		if (k % 3 === 0 && (W > 500 || k % 6 === 0)) h.svg('text', { 'x': mid, 'y': H - 5, 'text-anchor': 'middle' }, svg, hr(k));
 		if (a == null) return;
 		y = Math.min(B - 2, B - (B - T) * a / sc.max);
-		var r = Math.min(4, w / 2, B - y), end = have.length > 1 && (k === best || k === worst);
-		bars[k] = h.svg('path', { 'class': 'qx-lm-bar' + (!end ? '' : k === best ? ' best' : ' worst'), 'd': 'M' + x.toFixed(1) + ',' + B + 'V' + (y + r).toFixed(1) +
+		var r = Math.min(6, w / 2, B - y), end = have.length > 1 && (k === best || k === worst);
+		bars[k] = h.svg('path', { 'class': 'qx-lm-bar', 'fill': fills[!end ? 0 : k === best ? 1 : 2], 'd': 'M' + x.toFixed(1) + ',' + B + 'V' + (y + r).toFixed(1) +
 			'q0,-' + r + ' ' + r + ',-' + r + 'h' + (w - 2 * r).toFixed(1) + 'q' + r + ',0 ' + r + ',' + r + 'V' + B + 'z' }, svg);
 		if (end) h.svg('text', { 'class': 'qx-ch-n', 'x': mid, 'y': (y - 7).toFixed(1), 'text-anchor': 'middle' }, svg, ping(a));
 		var hit = h.svg('rect', { 'x': (L + k * bw).toFixed(1), 'y': 0, 'width': bw.toFixed(1), 'height': H, 'fill': 'transparent' }, svg);

@@ -71,9 +71,13 @@ function drawRadar(box, j, view) {
 		var rg = el('radialGradient', { 'id': 'pro-radar-rg' }, el('defs', {}, svg));
 		[ [ 0, 0.14 ], [ 1, 0.02 ] ].forEach(function(g) { el('stop', { 'offset': g[0], 'stop-opacity': g[1], 'style': 'stop-color:var(--qx-acc)' }, rg); });
 		el('circle', { 'cx': C, 'cy': C, 'r': RR, 'fill': 'url(#pro-radar-rg)' }, svg);
-		[ 0.25, 0.5, 0.75, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' }, svg); });
+		[ 0.25, 0.5, 0.75, 1 ].forEach(function(f) { el('circle', { 'cx': C, 'cy': C, 'r': RR * f, 'class': 'pro-radar-ring' + (f === 1 ? ' rim' : '') }, svg); });
+		[ [ C, C - RR + 14, 'N' ], [ C + RR - 14, C, 'E' ], [ C, C + RR - 14, 'S' ], [ C - RR + 14, C, 'W' ] ].forEach(function(p) {
+			el('text', { 'x': p[0], 'y': p[1] + 4, 'text-anchor': 'middle', 'class': 'pro-radar-nesw' }, svg).textContent = p[2];
+		});
 		// A tick every 10 degrees, longer every 30.
 		for (var deg = 0; deg < 360; deg += 10) {
+			if (deg % 90 === 0) continue;
 			var dx = Math.sin(deg * Math.PI / 180), dy = Math.cos(deg * Math.PI / 180), tl = RR - (deg % 30 ? 6 : 12);
 			el('line', { 'x1': (C + RR * dx).toFixed(1), 'y1': (C + RR * dy).toFixed(1), 'x2': (C + tl * dx).toFixed(1), 'y2': (C + tl * dy).toFixed(1), 'class': 'pro-radar-tick' }, svg);
 		}
@@ -103,7 +107,7 @@ function drawRadar(box, j, view) {
 			t.textContent = rad + ' km';
 		}
 		[ 0.5, 1 ].forEach(function(f) {
-			var t = el('text', { 'x': C + 6, 'y': C - RR * f + 14, 'class': 'pro-radar-txt' }, svg);
+			var t = el('text', { 'x': C + (f === 1 ? 12 : 6), 'y': C - RR * f + (f === 1 ? 18 : -6), 'class': 'pro-radar-txt' }, svg);
 			t.textContent = Math.round(scale * f) + ' km';
 		});
 		function pos(r) {
@@ -123,6 +127,7 @@ function drawRadar(box, j, view) {
 			} else if (/^(held|would|matchmaking)$/.test(st)) {
 				el('circle', { 'cx': p[0], 'cy': p[1], 'r': 6, 'fill': 'none', 'stroke': col, 'stroke-width': 2, 'stroke-dasharray': '3 3' }, g);
 			} else {
+				el('circle', { 'cx': p[0], 'cy': p[1], 'r': r.ip === playIp ? 14 : 10, 'fill': col, 'fill-opacity': 0.18 }, g);
 				el('circle', { 'cx': p[0], 'cy': p[1], 'r': r.ip === playIp ? 7 : 5, 'fill': col, 'class': 'pro-radar-dot' }, g);
 			}
 			if (r.ip === playIp) {
@@ -131,8 +136,9 @@ function drawRadar(box, j, view) {
 				near = { p: p, r: r };
 			}
 		});
+		el('circle', { 'cx': C, 'cy': C, 'r': 13, 'class': 'pro-radar-halo' }, svg);
 		el('circle', { 'cx': C, 'cy': C, 'r': 6, 'class': 'pro-radar-home' }, svg);
-		var ht = el('text', { 'x': C + 12, 'y': C + 18, 'class': 'pro-radar-txt home' }, svg);
+		var ht = el('text', { 'x': C, 'y': C + 30, 'text-anchor': 'middle', 'class': 'pro-radar-txt home' }, svg);
 		ht.textContent = _('Home');
 		var out = [ svg ];
 		if (near) {
@@ -856,7 +862,7 @@ return view.extend({
 			var full = Math.max(sh, tot, 1);
 			return E('div', { 'class': 'qx-use' }, [
 				E('div', { 'class': 'qx-use-h' }, [ E('span', {}, p[1]), E('b', {}, h.chRate(tot) + (sh ? ', ' + Math.round(tot * 100 / sh) + '%' : '')) ]),
-				E('div', { 'class': 'qx-use-bar' }, cn.map(function(n) {
+				E('div', { 'class': 'qx-use-bar' + (sh ? ' lim' : '') }, cn.map(function(n) {
 					return E('i', { 'title': n + ' ' + h.fmtRate(R[n] || 0), 'style': 'width:' + ((R[n] || 0) * 100 / full).toFixed(2) + '%;background:' + h.classColor(n) + (R[n] > 0 ? '' : ';display:none') });
 				})),
 				E('div', { 'class': 'qx-use-t' }, [ E('span', {}, '0'), E('span', {}, sh ? _('Shaped at %s').format(h.chRate(sh)) : _('not shaped')) ]) ]);

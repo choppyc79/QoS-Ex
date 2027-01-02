@@ -382,9 +382,9 @@ return view.extend({
 					{ title: _('Throughput'), sub: '\u00b7 ' + ifName(d) + ' \u00b7 ' + _('shaped at ') + h.fmtRate(shaped),
 						note: view.msg || _('peak ') + h.fmtRate(Math.max.apply(null, [ 0 ].concat(tot))), h: 250, stack: 1, min: 1e5, keys: keys(rateOf),
 						fmt: h.chAxis, vf: h.chRate, ref: [ shaped, _('Shaped') + ' ' + h.chRate(shaped) ] },
-					{ title: game ? _('%s, own scale').format(game) : '', h: 62, strip: 1, min: 9e4, keys: keys(rateOf).slice(0, 1), fill: game, fmt: h.chAxis, vf: h.chRate },
+					{ title: game, sub: game ? '\u00b7 ' + _('on its own scale') : '', h: 62, strip: 1, min: 9e4, keys: keys(rateOf).slice(0, 1), fill: game, fmt: h.chAxis, vf: h.chRate },
 					{ title: _('Queue delay'), sub: '\u00b7 ' + (isCake() ? _('per tin') : _('per class, estimated from backlog')) + ' \u00b7 ' + _('target') + ' ' + fmtMs(tg),
-						note: S.length && !any ? _('no queue data from tc') : '\u25bc ' + _('drop / ECN mark'), h: 150, min: tg * 2, band: tg, axis: 1,
+						note: S.length && !any ? _('no queue data from tc') : '', mark: _('drop / ECN mark'), h: 150, cap: 1, min: tg * 2, band: tg, axis: 1,
 						keys: keys(delayOf), fill: ord[ord.length - 1], fmt: function(v) { return (+v.toFixed(2)) + ' ms'; }, vf: fmtMs, marks: function(s) { return s.ev > 0; } } ] });
 			h.morphKids(P.cards, clsCards(d));
 			(function() {

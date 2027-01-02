@@ -271,6 +271,13 @@ function pfSvg(name, attrs, parent, text) {
 	if (parent) parent.appendChild(el);
 	return el;
 }
+// A fill that fades down from opacity a to b: the value for `fill`.
+function chFade(svg, col, a, b) {
+	var id = 'qx-cf' + (++CH_SEQ), g = pfSvg('linearGradient', { 'id': id, 'x1': 0, 'x2': 0, 'y1': 0, 'y2': 1 }, pfSvg('defs', {}, svg));
+	pfSvg('stop', { 'offset': 0, 'style': 'stop-color:' + col, 'stop-opacity': a }, g);
+	pfSvg('stop', { 'offset': 1, 'style': 'stop-color:' + col, 'stop-opacity': b }, g);
+	return 'url(#' + id + ')';
+}
 // Scale top rounded to a 1/2/2.5/5 x 10^n step (readable gridlines).
 function pfScale(v) {
 	if (!(v > 0)) v = 1;
@@ -321,7 +328,8 @@ function chTip(head, rows) {
 // plots: [{ title, sub, note, h, keys: [{ n, col, val(s, i) -> number or null }],
 //   stack, fill: key to fill under (stack: all), min, max, strip: top figure only,
 //   fmt(v) axis, vf(v) live edge, ref: [v, label], over: red past ref,
-//   band: on target up to v, marks(s, i), axis: show the time }] }
+//   band: on target up to v, marks(s, i), mark: what a mark means, cap: a lone
+//   spike runs off the top (said beside the title), axis: show the time }] }
 function chChart(n) {
 	var ch = { o: null, hx: null, foc: null, hov: false, geo: null, now: 0, at: 0, dt: 0 }, P = [], i;
 	ch.tip = E('div', { 'class': 'qx-ch-tip' });
@@ -339,6 +347,11 @@ function chChart(n) {
 			if (!p.cross) return;
 			p.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
 			if (on) { p.cross.setAttribute('x1', G.xs[b]); p.cross.setAttribute('x2', G.xs[b]); }
+			p.dots.forEach(function(d) {
+				var y = on ? d.y[b] : null;
+				d.el.setAttribute('visibility', y != null ? 'visible' : 'hidden');
+				if (y != null) { d.el.setAttribute('cx', G.xs[b]); d.el.setAttribute('cy', y); }
+			});
 		});
 		ch.tip.style.display = on ? 'block' : 'none';
 		if (!on) return;
@@ -376,7 +389,7 @@ function chChart(n) {
 	function plot(p, c, G, slide) {
 		var o = ch.o, S = o.S, xs = G.xs, L = G.L, R = G.R, W = G.W, H = c.h, T = 8, B = H - (c.axis ? 20 : 6), s = p.svg, id = 'qx-ch' + (++CH_SEQ);
 		var mx = c.min || 0, ks = c.keys, i, v, y;
-		chText(p.b, c.title || ''); chText(p.sub, c.sub || ''); chText(p.note, c.note || '');
+		var off = '', tops = [];
 		s.textContent = '';
 		s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
 		s.style.height = H + 'px';
@@ -384,29 +397,36 @@ function chChart(n) {
 		S.forEach(function(x, i) {
 			var a = 0;
 			ks.forEach(function(k) { var v = k.val(x, i) || 0; a = c.stack ? a + v : Math.max(a, v); });
-			mx = Math.max(mx, a);
+			mx = Math.max(mx, a); tops.push(a);
 		});
+		if (c.cap && tops.length > 20) {
+			var q = Math.max(c.min || 0, tops.slice().sort(function(a, b) { return a - b; })[Math.floor(tops.length * 0.96)] * 1.5);
+			if (mx > q * 3) { off = ' \u00b7 ' + _('peak %s, off the scale').format((c.vf || c.fmt)(mx)); mx = q; }
+		}
+		chText(p.b, c.title || ''); chText(p.sub, (c.sub || '') + off); chText(p.note, c.note || c.mark || '');
+		p.note.className = 'qos-ex-muted' + (!c.note && c.mark ? ' qx-ch-mk' : '');
+		p.dots = [];
 		// The reference stays in view until the readings would be squashed flat.
 		var ref = c.ref && c.ref[0] > 0 && c.ref[0] <= mx * (c.stack ? 3 : 5) ? c.ref : null;
 		var sc = c.max ? { max: c.max, step: c.max } : pfScale(Math.max(mx * 1.05, ref ? ref[0] * 1.06 : 0));
 		function Y(v) { return B - (B - T) * Math.min(1, Math.max(0, v) / sc.max); }
-		var defs = pfSvg('defs', {}, s), cp = pfSvg('clipPath', { 'id': id }, defs);
-		pfSvg('rect', { 'x': L, 'y': -4, 'width': Math.max(0, R - L), 'height': H + 8 }, cp);
+		var defs = pfSvg('defs', {}, s), M = pfSvg('mask', { 'id': id, 'maskUnits': 'userSpaceOnUse', 'x': L, 'y': -6, 'width': Math.max(0, R - L), 'height': H + 12 }, defs);
+		// The oldest readings fade in, so the lines have no cut edge.
+		var fx = Math.max(L, xs.length ? xs[0] : L), fg = pfSvg('linearGradient', { 'id': id + 'f', 'gradientUnits': 'userSpaceOnUse', 'x1': fx, 'x2': fx + Math.max(1, Math.min(48, (R - fx) / 3)), 'y1': 0, 'y2': 0 }, defs);
+		pfSvg('stop', { 'offset': 0, 'stop-color': '#fff', 'stop-opacity': 0 }, fg); pfSvg('stop', { 'offset': 1, 'stop-color': '#fff' }, fg);
+		pfSvg('rect', { 'x': L, 'y': -6, 'width': Math.max(0, R - L), 'height': H + 12, 'fill': 'url(#' + id + 'f)' }, M);
+		pfSvg('rect', { 'class': 'qx-ch-well', 'x': L, 'y': T, 'width': Math.max(0, R - L), 'height': B - T, 'rx': 4 }, s);
 		for (v = 0; v <= sc.max + sc.step / 2; v += c.strip ? sc.max : sc.step) {
 			y = Math.round(Y(v)) + 0.5;
 			pfSvg('line', { 'class': v ? 'qx-ch-grid' : 'qx-ch-base', 'x1': L, 'x2': R, 'y1': y, 'y2': y }, s);
 			if (v || !c.strip) pfSvg('text', { 'x': L - 8, 'y': y + 3.5, 'text-anchor': 'end' }, s, c.fmt(v));
 		}
 		if (c.band > 0) pfSvg('rect', { 'class': 'qx-ch-band', 'x': L, 'width': R - L, 'y': Y(c.band), 'height': B - Y(c.band) }, s);
-		// Past the shaped rate: hatched, nothing can go there.
-		if (ref && c.stack) {
-			var pt = pfSvg('pattern', { 'id': id + 'h', 'width': 7, 'height': 7, 'patternUnits': 'userSpaceOnUse', 'patternTransform': 'rotate(45)' }, defs);
-			pfSvg('line', { 'class': 'qx-ch-hatch', 'x1': 0, 'x2': 0, 'y1': 0, 'y2': 7 }, pt);
-			pfSvg('rect', { 'x': L, 'width': R - L, 'y': T, 'height': Math.max(0, Y(ref[0]) - T), 'fill': 'url(#' + id + 'h)' }, s);
-		}
+		// Past the shaped rate: shaded, nothing can go there.
+		if (ref && c.stack) pfSvg('rect', { 'class': 'qx-ch-past', 'x': L, 'width': R - L, 'y': T, 'height': Math.max(0, Y(ref[0]) - T), 'rx': 4 }, s);
 		// Everything that moves sits in one group, slid left by the time since the last reading.
 		var mv = pfSvg('g', slide ? { 'class': 'qx-ch-slide', 'style': '--dx:' + slide.dx.toFixed(1) + 'px;' + slide.css } : {},
-			pfSvg('g', { 'clip-path': 'url(#' + id + ')' }, s));
+			pfSvg('g', { 'mask': 'url(#' + id + ')' }, s));
 		var acc = S.map(function() { return 0; }), ends = [], e = S.length - 1;
 		// Lines: the first key is drawn last, over the others.
 		(c.stack ? ks : ks.slice().reverse()).forEach(function(k, ki) {
@@ -414,24 +434,26 @@ function chChart(n) {
 			var g = pfSvg('g', dim ? { 'opacity': 0.16 } : {}, mv);
 			function area(d) {
 				var gr = pfSvg('linearGradient', { 'id': gid, 'x1': 0, 'x2': 0, 'y1': 0, 'y2': 1 }, defs);
-				pfSvg('stop', { 'offset': 0, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.65 : 0.34 }, gr);
-				pfSvg('stop', { 'offset': 1, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.34 : 0 }, gr);
+				pfSvg('stop', { 'offset': 0, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.85 : 0.42 }, gr);
+				pfSvg('stop', { 'offset': 1, 'style': 'stop-color:' + k.col, 'stop-opacity': c.stack ? 0.5 : 0.02 }, gr);
 				pfSvg('path', { 'd': d, 'fill': 'url(#' + gid + ')' }, g);
 			}
 			function line(d, w) {
-				if (ks.length > 1) pfSvg('path', { 'class': 'qx-ch-l qx-ch-sep', 'd': d, 'stroke-width': w + 2.4 }, g);
+				if (ks.length > 1) pfSvg('path', { 'class': 'qx-ch-l qx-ch-sep', 'd': d, 'stroke-width': w + (c.stack ? 1.6 : 2.4) }, g);
 				pfSvg('path', { 'class': 'qx-ch-l', 'd': d, 'style': 'stroke:' + k.col, 'stroke-width': w }, g);
 			}
 			if (c.stack) {
 				var lo = S.map(function(x, i) { return [ xs[i], Y(acc[i]) ]; });
 				S.forEach(function(x, i) { acc[i] += k.val(x, i) || 0; });
 				var hi = S.map(function(x, i) { return [ xs[i], Y(acc[i]) ]; });
-				if (e > 0) { area(chPath(hi) + 'L' + chPath(lo.slice().reverse()).slice(1) + 'Z'); line(chPath(hi), 1.5); }
+				if (e > 0) { area(chPath(hi) + 'L' + chPath(lo.slice().reverse()).slice(1) + 'Z'); line(chPath(hi), 1.25); }
+				p.dots.push({ col: k.col, y: hi.map(function(a) { return a[1]; }) });
 				if (e >= 0) ends.push({ k: k, v: k.val(S[e], e), y: (lo[e][1] + hi[e][1]) / 2, a: hi[e][1], b: lo[e][1],
 					pa: hi[Math.max(0, e - 1)][1], pb: lo[Math.max(0, e - 1)][1], dim: dim });
 				return;
 			}
 			var runs = [ [] ];
+			p.dots.push({ col: k.col, y: S.map(function(x, i) { var v = k.val(x, i); return v == null ? null : Y(v); }) });
 			S.forEach(function(x, i) {
 				var v = k.val(x, i);
 				if (v == null || (o.gap && i && o.x(x) - o.x(S[i - 1]) > o.gap)) runs.push([]);
@@ -454,13 +476,24 @@ function chChart(n) {
 			var ev = k.val(S[e], e), pv = e ? k.val(S[e - 1], e - 1) : null;
 			ends.push({ k: k, v: ev, y: Y(ev || 0), py: Y(pv == null ? ev || 0 : pv), dim: dim, bad: !!(c.over && c.ref && c.ref[0] > 0 && ev > c.ref[0]) });
 		});
-		if (c.marks) S.forEach(function(x, i) {
-			if (c.marks(x, i)) pfSvg('path', { 'class': 'qx-ch-mark', 'd': 'M' + xs[i].toFixed(1) + ',' + (T + 6) + 'l-3.5,-6h7z' }, mv);
-		});
+		// Marks: a dot for one, a bar where they follow one another.
+		if (c.marks) {
+			var mr = null, end = function() {
+				if (mr) pfSvg('line', { 'class': 'qx-ch-mark', 'x1': mr.a.toFixed(1), 'x2': (mr.b + 0.01).toFixed(2), 'y1': T + 4, 'y2': T + 4 }, mv);
+			};
+			S.forEach(function(x, i) {
+				if (!c.marks(x, i)) return;
+				if (mr && (i === mr.i + 1 || xs[i] - mr.b < 9)) { mr.b = xs[i]; mr.i = i; return; }
+				end(); mr = { a: xs[i], b: xs[i], i: i };
+			});
+			end();
+		}
 		if (ref) {
 			y = Math.round(Y(ref[0])) + 0.5;
 			pfSvg('line', { 'class': 'qx-ch-ref', 'x1': L, 'x2': R, 'y1': y, 'y2': y, 'stroke-dasharray': c.stack ? null : '4 4' }, s);
-			pfSvg('text', { 'class': 'qx-ch-reft', 'x': L + 8, 'y': y + 14 }, s, ref[1]);
+			var tag = pfSvg('g', { 'transform': 'translate(' + (L + 10) + ',' + Math.max(y, T + 10) + ')' }, s);
+			var tb = pfSvg('rect', { 'class': 'qx-ch-tag', 'x': 0, 'y': -9, 'height': 18, 'rx': 9 }, tag), tt = pfSvg('text', { 'class': 'qx-ch-reft', 'x': 9, 'y': 4 }, tag, ref[1]);
+			tb.setAttribute('width', Math.ceil(tt.getComputedTextLength() + 18));
 		}
 		if (c.axis) {
 			var N = o.win >= 7200 ? 4 : o.win % 300 ? 2 : 5;
@@ -468,17 +501,26 @@ function chChart(n) {
 				'text-anchor': !i ? 'start' : i === N ? 'end' : 'middle' }, s, i === N ? _('now') : pfSpan(o.win * (1 - i / N)) + (i ? '' : ' ' + _('ago')));
 		}
 		// The live edge.
-		pfSvg('line', { 'class': 'qx-ch-base', 'x1': R + 0.5, 'x2': R + 0.5, 'y1': T, 'y2': B }, s);
+		if (c.stack) {
+			// A level meter: the stack now against the whole scale, a notch at the limit.
+			pfSvg('rect', { 'class': 'qx-ch-track', 'x': R + 5, 'y': T, 'width': 10, 'height': B - T, 'rx': 5 }, s);
+			pfSvg('rect', { 'x': R + 5, 'y': T, 'width': 10, 'height': B - T, 'rx': 5 }, pfSvg('clipPath', { 'id': id + 'm' }, defs));
+			if (ref) pfSvg('line', { 'class': 'qx-ch-ref', 'x1': R + 5, 'x2': R + 15, 'y1': Math.round(Y(ref[0])) + 0.5, 'y2': Math.round(Y(ref[0])) + 0.5 }, s);
+			var mt = pfSvg('g', { 'clip-path': 'url(#' + id + 'm)' }, s);
+		}
+		var lit = [];
 		ends.forEach(function(n) {
 			var at;
 			if (c.stack) {
-				at = { 'x': R + 3, 'width': 10, 'y': n.a, 'height': Math.max(1.5, n.b - n.a - 1), 'rx': 1.5, 'style': 'fill:' + n.k.col, 'opacity': n.dim ? 0.2 : 1 };
+				at = { 'x': R + 5, 'width': 10, 'y': n.a, 'height': Math.max(1.5, n.b - n.a - 1), 'style': 'fill:' + n.k.col, 'opacity': n.dim ? 0.2 : 1 };
 				if (slide) { at['class'] = 'qx-ch-grow'; at.style += ';--y0:' + n.pa.toFixed(1) + 'px;--h0:' + Math.max(1.5, n.pb - n.pa - 1).toFixed(1) + 'px;' + slide.css; }
-				pfSvg('rect', at, s);
+				pfSvg('rect', at, mt);
 			} else if (n.v != null) {
 				at = { 'class': 'qx-ch-dot', 'cx': R, 'cy': n.y, 'r': 4, 'style': 'fill:' + (n.bad ? 'var(--qx-bad)' : n.k.col), 'opacity': n.dim ? 0.2 : 1 };
 				if (slide) { at['class'] += ' qx-ch-move'; at.style += ';--dy:' + (n.py - n.y).toFixed(1) + 'px;' + slide.css; }
 				pfSvg('circle', at, s);
+				at['class'] = at['class'].replace('qx-ch-dot', 'qx-ch-halo'); at.r = 9; at.opacity = 0.22;
+				if (!n.dim && !lit.some(function(y) { return Math.abs(y - n.y) < 6; })) { lit.push(n.y); s.insertBefore(pfSvg('circle', at), s.lastChild); }
 			}
 		});
 		var vf = c.vf || c.fmt;
@@ -488,10 +530,13 @@ function chChart(n) {
 			a.forEach(function(n) { n.l = pr = Math.min(n.y, pr - gap); });
 			a.slice().reverse().forEach(function(n) { n.l = Math.max(n.l, top); top = n.l + gap; });
 			a.forEach(function(n) {
-				var x = R + (c.stack ? 15 : 7), g = pfSvg('g', { 'opacity': n.dim ? 0.35 : 1 }, s);
-				pfSvg('path', { 'd': 'M' + x + ',' + n.y.toFixed(1) + 'L' + (x + 10) + ',' + n.l.toFixed(1), 'style': 'stroke:' + n.k.col, 'fill': 'none' }, g);
-				pfSvg('text', { 'class': 'qx-ch-n', 'x': x + 14, 'y': n.l + 4 }, g, n.k.n);
-				pfSvg('text', { 'class': 'qx-ch-v', 'x': W, 'y': n.l + 4, 'text-anchor': 'end' }, g, vf(n.v));
+				var x = R + (c.stack ? 18 : 8), g = pfSvg('g', { 'opacity': n.dim ? 0.35 : 1 }, s), t = vf(n.v), u = t.lastIndexOf(' '), un = u > 0 ? t.slice(u + 1) : '', uw = !un ? 0 : un.length > 3 ? 36 : 19;
+				// A lead from the line to its name, where they are close enough to follow.
+				if (Math.abs(n.l - n.y) < 20) pfSvg('path', { 'class': 'qx-ch-lead', 'd': 'M' + x + ',' + n.y.toFixed(1) + 'C' + (x + 7) + ',' + n.y.toFixed(1) + ' ' + (x + 3) + ',' + n.l.toFixed(1) + ' ' + (x + 10) + ',' + n.l.toFixed(1), 'style': 'stroke:' + n.k.col }, g);
+				pfSvg('circle', { 'cx': x + 14, 'cy': n.l, 'r': 3.5, 'style': 'fill:' + n.k.col }, g);
+				pfSvg('text', { 'class': 'qx-ch-n', 'x': x + 23, 'y': n.l + 4 }, g, n.k.n);
+				pfSvg('text', { 'class': 'qx-ch-v', 'x': W - uw, 'y': n.l + 4, 'text-anchor': 'end' }, g, un ? t.slice(0, u) : t);
+				if (un) pfSvg('text', { 'class': 'qx-ch-u', 'x': W - uw + 4, 'y': n.l + 4 }, g, un);
 				if (ks.length > 1) pfSvg('rect', { 'data-k': n.k.n, 'x': x, 'y': n.l - gap / 2, 'width': W - x, 'height': gap, 'fill': 'transparent' }, g);
 			});
 		}
@@ -500,11 +545,12 @@ function chChart(n) {
 				[ E('i', { 'class': 'sw', 'style': 'background:' + k.col }), k.n + ' ', E('b', {}, vf(e >= 0 ? k.val(S[e], e) : null)) ]);
 		}));
 		p.cross = pfSvg('line', { 'class': 'qx-ch-cross', 'y1': T, 'y2': B, 'visibility': 'hidden' }, s);
+		p.dots.forEach(function(d) { d.el = pfSvg('circle', { 'class': 'qx-ch-dot', 'r': 3.5, 'style': 'fill:' + d.col, 'visibility': 'hidden' }, s); });
 	}
 	function draw() {
 		var o = ch.o, W = Math.round(ch.node.clientWidth), e = o.S.length - 1;
 		if (!W) return;
-		var wide = W > 600, L = wide ? 50 : 42, R = W - (wide ? 166 : 16), now = e >= 0 ? o.x(o.S[e]) : 0, t = Date.now(), slide = null;
+		var wide = W > 600, L = wide ? 50 : 42, R = W - (wide ? 184 : 20), now = e >= 0 ? o.x(o.S[e]) : 0, t = Date.now(), slide = null;
 		if (now !== ch.now) { ch.dt = ch.now ? now - ch.now : 0; ch.now = now; ch.at = t; }
 		// The step to a new reading takes as long as the next one should; drawn
 		// again part-way (a hover, a resize), it picks up where it was.
@@ -2130,7 +2176,7 @@ return baseclass.extend({
 		var hi = Math.max.apply(null, v.concat([ 1 ])), W = 300, H = 36;
 		var d = chPath(v.map(function(x, i) { return [ i * W / (v.length - 1), H - 2 - x * (H - 8) / hi ]; }));
 		var svg = pfSvg('svg', { 'viewBox': '0 0 ' + W + ' ' + H, 'preserveAspectRatio': 'none', 'class': 'qx-spark', 'role': 'img', 'aria-label': label(hi) });
-		pfSvg('path', { 'class': 'a', 'd': d + 'L' + W + ',' + H + 'L0,' + H + 'Z' }, svg);
+		pfSvg('path', { 'class': 'a', 'style': 'fill:' + chFade(svg, 'var(--qx-acc-2)', 0.4, 0.02), 'd': d + 'L' + W + ',' + H + 'L0,' + H + 'Z' }, svg);
 		pfSvg('path', { 'd': d }, svg);
 		// A zero-length round stroke: a dot the stretched viewBox leaves round.
 		pfSvg('path', { 'class': 'd', 'd': 'M' + W + ',' + (H - 2 - v[v.length - 1] * (H - 8) / hi).toFixed(1) + 'h0' }, svg);
@@ -2712,7 +2758,7 @@ return baseclass.extend({
 		if (view._pfFlip >= 2) window.location.reload();
 	},
 
-	chChart: chChart, chTip: chTip, chRate: chRate, chAxis: chAxis, chMs: chMs, chPath: chPath, chScale: pfScale, svg: pfSvg,
+	chChart: chChart, chTip: chTip, chRate: chRate, chAxis: chAxis, chMs: chMs, chPath: chPath, chScale: pfScale, chFade: chFade, svg: pfSvg,
 	// Ping Filter live chart: pfChart() makes it, pfChartPaint draws
 	// tele.samples into it at its box width (after it is in the document).
 	pfChart: pfMakeChart,

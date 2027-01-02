@@ -14,13 +14,13 @@ Current: **LuCI app 1.5.5.51 · Ping Filter 2.2.0.11 · shaper 3.3.2.18**
 
 ## LuCI app 1.5.5.51
 
-- Added: Live → Lag Monitor shows **Game packets** a second, down and up, as a tile and a chart of its own over 5 minutes or 24 hours. The chart is there only when a game has run in that time. A red mark is a reading with dropped game packets. Needs shaper 3.3.2.18.
+- Added: Live → Lag Monitor shows **Game packets** a second, down and up, as a tile and a chart of its own over 5 minutes or 24 hours. The chart is there only when a game has run in that time. A red bar is a reading with dropped game packets. Needs shaper 3.3.2.18.
 - Added: the cause **Game packets dropped** in the lag spike log, the Overview module and the Last match card, with a link to the Gaming rate (HFSC, HTB). Other spikes say how many game packets were dropped during them.
 - Changed: the 24-hour chart is saved to flash once an hour, so a reboot no longer clears it.
 
 ## LuCI app 1.5.5.50
 
-- Changed: a new chart design on every page, in place of the ribbons and the gauge of 1.5.5.48. Each chart ends at the right in the value now, with the class or line named beside it (on a phone, in a key under the chart). The line moves on smoothly between readings, and stands still between them with the browser set to reduce motion. Point at a chart to read that moment on every chart of the group; point at a name, or tap it on a phone, to pick one out.
+- Changed: a new chart design on every page, in place of the ribbons and the gauge of 1.5.5.48. Each chart ends at the right in the value now, with the class or line named beside it (on a phone, in a key under the chart). The line moves on smoothly between readings, and stands still between them with the browser set to reduce motion. Point at a chart to read that moment on every chart of the group; point at a name, or tap it on a phone, to pick one out. Drops, ECN marks and lag spikes are a red bar along the top, as long as they lasted. A lone spike in the queue delay no longer squashes the chart: it runs off the top, with its peak beside the title.
 - Changed: **Throughput** on Live → Stats is the five-minute stacked chart again, with the line at the shaped rate and the hover reading. Under it, the game class has a chart on its own scale, so a small game stream shows beside a big download.
 - Changed: Ping Filter → Dashboard gives jitter and packets a second a chart each, no longer one scale for all three. The ping is red only where it passes the limit.
 - Added: Live → Lag Monitor marks the lag spikes and lost connections on the ping chart, over 5 minutes and 24 hours, and its hover reading has the router CPU too. **Prime Time** names the best and the worst hour's figures, and reads out the hour pointed at.

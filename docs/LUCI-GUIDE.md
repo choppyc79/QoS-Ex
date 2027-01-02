@@ -744,7 +744,7 @@ not delay out on the internet.
   A red mark at the top is a lag spike or a lost connection. Point at either
   one to read both.
   Between them, **Game packets** a second, down and up, shows only when a
-  game ran in that time; a red mark there is a reading with game packets
+  game ran in that time; a red bar there is a reading with game packets
   dropped. They are counted in the Gaming class. With CAKE that is the Voice
   tin, so calls count too; its `besteffort`, `precedence` and `diffserv8`
   priorities have no tin for games, so there is no count.
