@@ -267,6 +267,17 @@ return view.extend({
 			pfpk:    E('div', { 'class': 'cbi-section qos-ex-card pro-mini' }),
 			updates: E('div', { 'class': 'cbi-section qos-ex-card pro-mini' })
 		};
+		// Kept across paints: the dial animates, the ribbon keeps moving.
+		view.dial = h.qxDial();
+		view.clsBody = E('div');
+		view.flowRb = h.ribbon(130, _('Game traffic down and up over the last minute'));
+		view.flowKey = [ E('b'), E('b') ];
+		view.flowChart = E('div', { 'class': 'qx-gflow-ch' }, [ view.flowRb.node, E('div', { 'class': 'qx-sub' }, [
+			E('i', { 'class': 'sw', 'style': 'background:' + h.classColor('Gaming') }), _('Up') + ' ', view.flowKey[1],
+			E('i', { 'class': 'sw', 'style': 'background:' + h.classColor('Bulk') }), _('Down') + ' ', view.flowKey[0] ]) ]);
+		dom.content(view.boxes.cls, [ E('h3', { 'class': 'qos-ex-card-title' }, [ _('Traffic by class'),
+			E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]),
+			E('div', { 'class': 'pro-cls-split' }, [ view.dial.node, view.clsBody ]) ]);
 		var modsOn = h.proModules();
 		view.modOn = function(m) { return modsOn.indexOf(m) >= 0; };
 		view.lag = null; view.upd = [];
@@ -833,17 +844,21 @@ return view.extend({
 		var qWait = [ 'down', 'up' ].map(function(d) { var S = view.lt.S[d], x = S[S.length - 1]; return x && x.dl != null ? x.dl : null; });
 		var qEv = 0;
 		[ 'down', 'up' ].forEach(function(d) { view.lt.S[d].forEach(function(x) { qEv += x.ev || 0; }); });
-		fill(b.cls, JSON.stringify([ running, pfo, qWait.map(function(v) { return v == null ? null : Math.round(v * 10); }), qEv, Object.keys(view.lt.cls.down).map(function(n) { return [ n, Math.round(view.lt.cls.down[n] / 1e3), Math.round((view.lt.cls.up[n] || 0) / 1e3) ]; }) ]), function() {
-			var title = E('h3', { 'class': 'qos-ex-card-title' }, [ _('Traffic by class'),
-				E('span', { 'class': 'qos-ex-tools' }, h.go([ 'live', 'stats' ], _('Stats'))) ]);
+		var use = [ [ 'down', 'dl_kbps' ], [ 'up', 'ul_kbps' ] ].map(function(p) {
+			var S = view.lt.S[p[0]], s = S[S.length - 1], sh = (+view.lt.meta[p[1]] || 0) * 1000;
+			return [ s && sh ? s.r / sh : null, s ? s.r : null ];
+		});
+		view.dial.set(use[0], use[1]);
+		view.dial.node.style.display = running && !pfo ? '' : 'none';
+		fill(view.clsBody, JSON.stringify([ running, pfo, qWait.map(function(v) { return v == null ? null : Math.round(v * 10); }), qEv, Object.keys(view.lt.cls.down).map(function(n) { return [ n, Math.round(view.lt.cls.down[n] / 1e3), Math.round((view.lt.cls.up[n] || 0) / 1e3) ]; }) ]), function() {
 			var names = {};
 			[ 'down', 'up' ].forEach(function(d) { Object.keys(view.lt.cls[d]).forEach(function(n) { names[n] = 1; }); });
 			var list = Object.keys(names).sort(function(a, z) { return rank(a) - rank(z); });
-			if (!running || pfo || !list.length) return [ title, E('div', { 'class': 'qx-sub' },
+			if (!running || pfo || !list.length) return [ E('div', { 'class': 'qx-sub' },
 				pfo ? _('Ping Filter only: nothing is shaped, so there are no classes.') : !running ? _('Shaper off.') : _('Measuring…')) ];
 			var top = 1;
 			list.forEach(function(n) { top = Math.max(top, (view.lt.cls.down[n] || 0) + (view.lt.cls.up[n] || 0)); });
-			return [ title, E('div', { 'class': 'pro-cls-rows' }, list.map(function(n) {
+			return [ E('div', { 'class': 'pro-cls-rows' }, list.map(function(n) {
 				var dn = view.lt.cls.down[n] || 0, up = view.lt.cls.up[n] || 0, i = E('i');
 				i.style.width = Math.max(0, Math.min(100, (dn + up) * 100 / top)).toFixed(1) + '%';
 				i.style.background = h.classColor(n);
@@ -920,7 +935,7 @@ return view.extend({
 				: _('No game traffic right now; it shows once a gaming device plays.')) ];
 			// data-title: the theme's phone layout labels each stacked cell.
 			function td(i, v) { return E('td', { 'class': 'td' + (FCOLS[i][1] ? ' right' : ''), 'data-title': FCOLS[i][0] }, [ v ]); }
-			return [ title, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
+			return [ title, view.flowChart, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
 				E('tr', { 'class': 'tr table-titles' }, FCOLS.map(function(c) {
 					return E('th', { 'class': 'th' + (c[1] ? ' right' : ''), 'style': 'width:' + c[2] }, c[0]);
 				}))
@@ -946,6 +961,17 @@ return view.extend({
 				]);
 			})))) ];
 		});
+		if (frows.length && gl) {
+			var gtop = 1e5;
+			G.forEach(function(x) { gtop = Math.max(gtop, x.dn, x.up); });
+			// A round top, so the scale does not move with every reading.
+			var gp = Math.pow(10, Math.floor(Math.log(gtop) / Math.LN10)), gm = gtop / gp;
+			gtop = gp * (gm <= 1 ? 1 : gm <= 2 ? 2 : gm <= 5 ? 5 : 10);
+			h.setText(view.flowKey[0], h.fmtRate(gl.dn)); h.setText(view.flowKey[1], h.fmtRate(gl.up));
+			view.flowRb.set({ S: G, scale: { f: function(v) { return Math.min(1, v / gtop); },
+					marks: [ 0, gtop / 2, gtop ].map(function(v) { return [ v, v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : Math.round(v / 1e3) + 'k' ]; }) },
+				lanes: [ { col: h.classColor('Bulk'), val: function(x) { return x.dn; } }, { col: h.classColor('Gaming'), val: function(x) { return x.up; } } ] });
+		}
 
 		// ---- Radar: the servers around home, from the Ping Filter snapshot. ----
 		var rbox = view.radarIn || (view.radarIn = E('div', { 'class': 'pro-radar' }));

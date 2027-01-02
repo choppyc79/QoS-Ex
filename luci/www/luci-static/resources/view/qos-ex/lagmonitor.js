@@ -29,24 +29,14 @@ function scale(v) {
 	var step = p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10);
 	return { max: Math.ceil(v / step - 1e-9) * step, step: step };
 }
-function curve(pts, move) {
-	var s = '';
-	for (var i = 0; i < pts.length; i++) {
-		var x = pts[i][0].toFixed(1), y = pts[i][1].toFixed(1);
-		if (!i) { s += (move ? 'M' : 'L') + x + ',' + y; continue; }
-		var xm = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
-		s += 'C' + xm + ',' + pts[i - 1][1].toFixed(1) + ' ' + xm + ',' + y + ' ' + x + ',' + y;
-	}
-	return s;
-}
 
 // The lines: [ label, sample column, colour class ].
 // Col 2 is the Gaming queue's wait in ms (shaper 3.3.2.11: no game ping).
 var LINES = [ [ _('Game queue'), 2, 'Gaming' ], [ _('Browsing'), 9, 'Default' ],
 	[ _('Downloads'), 3, 'Bulk' ], [ _('Gateway'), 1, 'Video' ] ];
 
-// Col 11: the busiest core's softirq share in % (shaper 3.3.2.16), drawn
-// over the whole height of the chart, 100% at the top.
+// Col 11: the busiest core's softirq share in % (shaper 3.3.2.16), on a
+// strip of its own under the pings, 0 to 100%.
 var CPU_COL = 11;
 
 var CAUSE = h.lagCause, when = h.lagWhen;
@@ -92,76 +82,103 @@ function shapeGrade(d) {
 	return r;
 }
 
-// The 5-minute chart: one line a stream, newest on the right.
+// The 5-minute chart: one line a stream, newest on the right, and the router
+// CPU on its own strip below. Pointing at either shows that moment's figures.
+var CPU_H = 76;
 function makeChart(H) {
-	var svg = svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + H + 'px', 'viewBox': '0 0 680 ' + H });
-	var body = svgEl('g', {});
-	svg.appendChild(body);
-	return { svg: svg, body: body, H: H, W: 680,
-		node: E('div', { 'class': 'qos-ex-chart-wrap' }, [
-			E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Last 5 minutes')), ' ',
-				E('span', { 'class': 'qos-ex-muted' }, LINES.map(function(l) {
-					return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) + (l[3] ? ';opacity:.55' : '') }), ' ', l[0] ]);
-				}).concat([ E('span', { 'class': 'qx-lm-key', 'title': _('The busiest core\'s softirq share; the chart\'s full height is 100%') },
-					[ E('i', { 'class': 'sw', 'style': 'background:currentColor;opacity:.5' }), ' ', _('Router CPU') ]) ])) ]),
-			E('div', { 'class': 'qos-ex-ch-plot' }, [ svg ])
-		]) };
+	function key(l) {
+		return E('span', { 'class': 'qx-lm-key' }, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), ' ', l[0] ]);
+	}
+	function part(ph) {
+		var p = { H: ph, body: svgEl('g', {}), cross: svgEl('line', { 'class': 'qos-ex-ch-cross', 'y1': PAD_T, 'y2': ph - PAD_B, 'visibility': 'hidden' }),
+			svg: svgEl('svg', { 'class': 'qos-ex-chart', 'style': 'height:' + ph + 'px' }) };
+		p.svg.appendChild(p.body); p.svg.appendChild(p.cross);
+		p.svg.addEventListener('mousemove', function(ev) { ch.hx = ev.clientX - p.svg.getBoundingClientRect().left; hover(ch); });
+		p.svg.addEventListener('mouseleave', function() { ch.hx = null; hover(ch); });
+		return p;
+	}
+	var ch = { W: 680, hx: null, S: [], xs: [], tip: E('div', { 'class': 'qos-ex-ch-tip' }) };
+	ch.ping = part(H); ch.cpu = part(CPU_H);
+	ch.node = E('div', { 'class': 'qos-ex-chart-wrap' }, [
+		E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Last 5 minutes')), ' ',
+			E('span', { 'class': 'qos-ex-muted' }, LINES.map(key)) ]),
+		E('div', { 'class': 'qos-ex-ch-plot' }, [ ch.ping.svg, ch.tip ]),
+		E('div', { 'class': 'qos-ex-chart-h' }, [ E('b', {}, _('Router CPU')), ' ',
+			E('span', { 'class': 'qos-ex-muted' }, _('busiest core, softirq')) ]),
+		E('div', { 'class': 'qos-ex-ch-plot' }, [ ch.cpu.svg ]) ]);
+	return ch;
+}
+
+function hover(ch) {
+	var on = ch.hx != null && ch.xs.length, b = 0, i;
+	if (on) for (i = 1; i < ch.xs.length; i++)
+		if (Math.abs(ch.xs[i] - ch.hx) < Math.abs(ch.xs[b] - ch.hx)) b = i;
+	[ ch.ping, ch.cpu ].forEach(function(p) {
+		p.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
+		if (on) { p.cross.setAttribute('x1', ch.xs[b]); p.cross.setAttribute('x2', ch.xs[b]); }
+	});
+	ch.tip.style.display = on ? 'block' : 'none';
+	if (!on) return;
+	var s = ch.S[b], ago = Math.round(ch.S[ch.S.length - 1][0] - s[0]), cpu = s[CPU_COL];
+	dom.content(ch.tip, [ E('div', { 'class': 'qos-ex-muted' }, ago ? _('%d s ago').format(ago) : _('now')) ].concat(LINES.map(function(l) {
+		return E('div', {}, [ E('i', { 'class': 'sw', 'style': 'background:' + h.classColor(l[2]) }), l[0] + ' ', E('b', {}, ms(s[l[1]])) ]);
+	}), [ E('div', { 'class': 'qos-ex-ch-tot' }, [ _('Router CPU') + ' ', E('b', {}, cpu != null && cpu >= 0 ? cpu + '%' : '\u2014') ]) ]));
+	var tw = ch.tip.offsetWidth, x = ch.xs[b];
+	ch.tip.style.left = (x + 14 + tw > ch.W ? Math.max(0, x - tw - 14) : x + 14) + 'px';
 }
 
 function paintChart(ch, S, base, thr) {
-	var W = Math.round(ch.svg.getBoundingClientRect().width) || ch.W;
+	var W = Math.round(ch.ping.svg.getBoundingClientRect().width) || ch.W;
 	ch.W = W;
-	var H = ch.H, pw = W - PAD_L - PAD_R, ph = H - PAD_T - PAD_B;
-	ch.svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-	var n = S.length, now = n ? S[n - 1][0] : 0, mx = 0;
+	var now = S.length ? S[S.length - 1][0] : 0, pw = W - PAD_L - PAD_R, mx = 0;
+	S = S.filter(function(s) { return now - s[0] <= WIN; });
 	S.forEach(function(s) { LINES.forEach(function(l) { if (s[l[1]] > mx) mx = s[l[1]]; }); });
 	var ref = (base != null) ? base + thr : 0;
-	var sc = scale(Math.max(mx * 1.1, ref * 1.05, 10));
 	function X(t) { return PAD_L + pw * (1 - (now - t) / WIN); }
-	function Y(v) { return PAD_T + ph * (1 - Math.min(1, Math.max(0, v) / sc.max)); }
-	var g = svgEl('g', {}), t, v, y;
-	for (v = 0; v <= sc.max + sc.step / 2; v += sc.step) {
-		y = Y(v).toFixed(1);
-		g.appendChild(svgEl('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
-		t.textContent = v + ' ms';
-		g.appendChild(t);
-	}
-	[ [ PAD_L, 'start', '\u22125 min' ], [ W - PAD_R, 'end', _('now') ] ].forEach(function(a) {
-		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': a[0].toFixed(1), 'y': H - 5, 'text-anchor': a[1] });
-		t.textContent = a[2];
-		g.appendChild(t);
-	});
-	LINES.forEach(function(l, k) {
-		var seg = [], d = '', i;
-		for (i = 0; i <= n; i++) {
-			var val = i < n ? S[i][l[1]] : null;
-			if (val != null && val >= 0 && now - S[i][0] <= WIN) { seg.push([ X(S[i][0]), Y(val) ]); continue; }
-			if (seg.length > 1) d += curve(seg, true);
-			seg = [];
+	// One plot: gridlines and labels, then each line ([ column, colour, width ]), broken where a reading is missing.
+	function plot(p, sc, fmt, lines) {
+		var ph = p.H - PAD_T - PAD_B, g = svgEl('g', {}), v, y, t;
+		function Y(v) { return PAD_T + ph * (1 - Math.min(1, Math.max(0, v) / sc.max)); }
+		p.svg.setAttribute('viewBox', '0 0 ' + W + ' ' + p.H);
+		for (v = 0; v <= sc.max + sc.step / 2; v += sc.step) {
+			y = Y(v).toFixed(1);
+			g.appendChild(svgEl('line', { 'class': v ? 'qos-ex-ch-grid' : 'qos-ex-ch-base', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
+			t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': PAD_L - 6, 'y': (+y + 3.5).toFixed(1), 'text-anchor': 'end' });
+			t.textContent = v + fmt;
+			g.appendChild(t);
 		}
-		if (d) g.appendChild(svgEl('path', { 'd': d, 'fill': 'none', 'stroke': h.classColor(l[2]),
-			'stroke-width': k ? '1.4' : '2.2', 'stroke-opacity': k ? '0.8' : '1', 'stroke-linejoin': 'round',
-			'stroke-dasharray': l[3] ? '4 3' : null }));
-	});
-	// Router CPU: the busiest core's softirq %, on its own 0-100 scale.
-	var cseg = [], cd = '', ci, cv;
-	for (ci = 0; ci <= n; ci++) {
-		cv = ci < n ? S[ci][CPU_COL] : null;
-		if (cv != null && cv >= 0 && now - S[ci][0] <= WIN) { cseg.push([ X(S[ci][0]), PAD_T + ph * (1 - Math.min(100, cv) / 100) ]); continue; }
-		if (cseg.length > 1) cd += curve(cseg, true);
-		cseg = [];
+		[ [ PAD_L, 'start', '\u22125 min' ], [ W - PAD_R, 'end', _('now') ] ].forEach(function(a) {
+			t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': a[0].toFixed(1), 'y': p.H - 5, 'text-anchor': a[1] });
+			t.textContent = a[2];
+			g.appendChild(t);
+		});
+		lines.forEach(function(l) {
+			var segs = [ [] ], n = S.length, end = n ? S[n - 1][l[0]] : null;
+			S.forEach(function(s) {
+				var v = s[l[0]];
+				if (v != null && v >= 0) segs[segs.length - 1].push([ X(s[0]), Y(v) ]);
+				else segs.push([]);
+			});
+			h.chLine(g, segs, Y(0), l[1], { w: l[2], fill: 0.2 });
+			if (end != null && end >= 0) h.chDot(g, X(now), Y(end), l[1]);
+		});
+		p.svg.replaceChild(g, p.body);
+		p.body = g;
+		return [ g, Y ];
 	}
-	if (cd) g.appendChild(svgEl('path', { 'class': 'qos-ex-ch-cpu', 'd': cd }));
+	var sc = scale(Math.max(mx * 1.1, ref * 1.05, 10));
+	// The game queue is drawn last, over the others.
+	var r = plot(ch.ping, sc, ' ms', LINES.slice().reverse().map(function(l) { return [ l[1], h.classColor(l[2]), l === LINES[0] ? 2.4 : 1.6 ]; }));
 	if (ref > 0 && ref <= sc.max) {
-		y = Y(ref).toFixed(1);
-		g.appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
-		t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': W - PAD_R, 'y': (+y - 4).toFixed(1), 'text-anchor': 'end' });
+		var y = r[1](ref).toFixed(1);
+		r[0].appendChild(svgEl('line', { 'class': 'qos-ex-ch-ref', 'x1': PAD_L, 'x2': W - PAD_R, 'y1': y, 'y2': y }));
+		var t = svgEl('text', { 'class': 'qos-ex-ch-ax', 'x': W - PAD_R - 12, 'y': (+y - 4).toFixed(1), 'text-anchor': 'end' });
 		t.textContent = _('lag line');
-		g.appendChild(t);
+		r[0].appendChild(t);
 	}
-	ch.svg.replaceChild(g, ch.body);
-	ch.body = g;
+	plot(ch.cpu, { max: 100, step: 50 }, '%', [ [ CPU_COL, 'var(--qx-acc)', 1.6 ] ]);
+	ch.S = S; ch.xs = S.map(function(s) { return X(s[0]); });
+	hover(ch);
 }
 
 // Prime Time: average Gaming-class ping by hour of the day.
