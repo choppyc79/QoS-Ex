@@ -145,14 +145,56 @@ _get() {
 # each feed keeps one build) or that was cut off gets two retries, each
 # after the list is read again.
 _ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
+# The package lists. _one=1: QoS-Ex's feed alone, all an update needs when
+# no new package comes with it (OpenWrt's own lists are most of an update's
+# time when their server is slow); else every feed. apk works from our feed
+# only ($_pf); opkg cannot read one feed, so its list and signature are
+# fetched here, checked with opkg's own key check and put where opkg keeps
+# them. Our list not read: every feed.
+_one=""; _pf=""
+_refresh() {
+	if [ "$_one" = 1 ]; then
+		case "$PM" in
+		apk)
+			echo "$_feed/packages.adb" > "$TMP/.repo"; _pf="--repositories-file $TMP/.repo"
+			# shellcheck disable=SC2086  # two words
+			$_ss apk $_pf update > "$TMP/.upd" 2>&1 </dev/null 8>&- && return 0 ;;
+		opkg)
+			_ql=/var/opkg-lists/qos_ex
+			_fetch "$_feed/Packages.gz" "$TMP/.lst" && _fetch "$_feed/Packages.sig" "$TMP/.sig" &&
+				opkg-key verify "$TMP/.sig" "$TMP/.lst" >/dev/null 2>&1 &&
+				mkdir -p "${_ql%/*}" && cp "$TMP/.lst" "$_ql" && cp "$TMP/.sig" "$_ql.sig" && return 0 ;;
+		esac
+	fi
+	_one=""; _pf=""
+	$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+}
+# Before a package of OpenWrt's own is added.
+_all_feeds() { [ "$_one" != 1 ] || { _one=""; _refresh; }; }
+# Can the feed's build be installed from the lists read? With our feed alone
+# apk is asked for that very version: a new one that needs a package from
+# another feed would else be passed over without an error. opkg passes it
+# over too, but says so.
+_sim() {
+	case "$PM$_one" in
+	apk1)
+		_v=$(_fetch "$_feed/versions.txt" "$TMP/versions.txt" && awk '$1 == "qos-ex" { print $2; exit }' "$TMP/versions.txt")
+		# shellcheck disable=SC2086  # two words
+		[ -n "$_v" ] && apk $_pf add -s "qos-ex=$_v" ;;
+	apk)   apk add -s qos-ex ;;
+	opkg*) opkg install --noaction qos-ex ;;
+	esac > "$TMP/.sim" 2>&1 </dev/null 8>&- || return 1
+	! grep -q 'cannot find dependency .* for qos-ex' "$TMP/.sim"
+}
 _pm_try() {
 	_pt=1
 	while :; do
-		$_ss "$PM" "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
+		# shellcheck disable=SC2086  # two words, or none
+		$_ss "$PM" $_pf "$@" > "$TMP/.pm" 2>&1 </dev/null 8>&-; _rc=$?
 		[ "$_rc" != 0 ] && [ "$_pt" -lt 3 ] &&
 			grep -qi '[^r0-9-]404[^0-9]\|failed to download\|network error\|unable to fetch\|connection aborted\|wget: exited with error [48]\|wget returned [48]' "$TMP/.pm" || return "$_rc"
 		_pt=$((_pt + 1))
-		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+		_refresh
 	done
 }
 _pm_tail() { grep -v '^Downloading\|^Signature check passed' "$TMP/.pm" | tail -n 15 | sed 's/^/      /' >&2; }
@@ -184,7 +226,7 @@ _opkg_swap() {
 	_ipk="$TMP/$_fn"
 	if ! _fetch "$_feed/$_fn" "$_ipk"; then
 		# Deployed since the list was read: the list again, once.
-		$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+		_refresh
 		_x=$(zcat /var/opkg-lists/qos_ex 2>/dev/null | awk '/^Package: / { p = ($2 == "qos-ex") }
 			p && /^Filename: / { f = $2 } p && /^SHA256sum: / { s = $2 } END { print f, s }')
 		_fn=${_x%% *}; _sum=${_x#* }; _ipk="$TMP/$_fn"
@@ -494,7 +536,9 @@ main() {
 
 	_feed_set || die "could not write the feed's key and line for $PM"
 	_ok "feed: $_feed (signed, key installed)"
-	$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
+	[ "$MODE" = upgrade ] && _one=1
+	_refresh
+	[ "$_one" != 1 ] || _sim || { _one=""; _refresh; }
 	# opkg goes on without a list that failed to load or its signature
 	# check (later steps then call QoS-Ex up to date): stop here instead.
 	if [ "$PM" = opkg ] && [ ! -s /var/opkg-lists/qos_ex ]; then
@@ -502,10 +546,7 @@ main() {
 		die "the $REF feed's signed list did not load (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
 	fi
 	# The feed must offer QoS-Ex before anything is changed.
-	case "$PM" in
-	apk)  "$PM" add -s qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
-	opkg) "$PM" install --noaction qos-ex > "$TMP/.sim" 2>&1 </dev/null 8>&- ;;
-	esac || {
+	[ "$_one" = 1 ] || _sim || {
 		grep -i 'qos.ex\|untrusted\|signature\|error' "$TMP/.upd" "$TMP/.sim" | tail -n 8 | sed 's/^[^:]*://; s/^/      /' >&2
 		die "the feed cannot install QoS-Ex now (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
 	}
@@ -595,6 +636,7 @@ main() {
 	# for one (tcpdump-mini or full tcpdump: OpenWrt has no "either" need),
 	# so as in 1.x the small one is added only when neither is there.
 	if ! command -v tcpdump >/dev/null 2>&1; then
+		_all_feeds
 		_pm_run "tcpdump-mini added (the Ping Filter's jitter readings)" "$ADD" tcpdump-mini ||
 			_warn "no tcpdump: the Ping Filter grades without jitter readings until tcpdump-mini is installed"
 	fi
@@ -606,6 +648,7 @@ main() {
 	# built-in test.
 	if ! command -v speedtest-go >/dev/null 2>&1 &&
 	   [ "$(df -k /overlay 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')" -ge 16384 ] 2>/dev/null; then
+		_all_feeds
 		if _pm_try "$ADD" speedtest-go jsonfilter; then
 			_ok "speedtest-go added (Auto Setup's optional speed test engine)"
 		elif grep -qi "speedtest-go (no such package)\|unknown package 'speedtest-go'" "$TMP/.pm"; then
