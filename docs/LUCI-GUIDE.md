@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.62**. For installing and first
+changes. It is written for LuCI app **1.5.5.63**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -327,7 +327,7 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 
 | Card | Size | Shows |
 |---|---|---|
-| **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its packet jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
+| **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its packet jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, with the last match (average ping, server, when, how long, score, packet jitter and gaps) and how many servers are seen, allowed and blocked. Before a first match the ping is the idle one of the last speed test. It also says when the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
 | **Shaper** | mid | The shaper and Ping Filter switches (below), the queue type and rule set, how long the shaper has run, and the rates it shapes at. |
 | **Bufferbloat** | small | How much your ping or web requests slow down when the line is busy (the worse of the two, as Auto Setup), as a word grade with the idle ping. |
 | **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
