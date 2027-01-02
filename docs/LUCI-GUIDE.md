@@ -2,7 +2,7 @@
 
 This guide goes through the QoS-Ex web app (**Network → QoS-Ex** in LuCI)
 page by page, in menu order: what each page tells you, and what each setting
-changes. It is written for LuCI app **1.5.5.56**. For installing and first
+changes. It is written for LuCI app **1.5.5.57**. For installing and first
 setup see [SETUP.md](SETUP.md); for how the Ping Filter judges servers see
 [PINGFILTER.md](PINGFILTER.md).
 
@@ -329,7 +329,7 @@ yours to set. Cards marked small take 1 point of room, mid 2, large 3.
 |---|---|---|
 | **Ping** (Now playing) | mid | The game server you are on: where it is, its ping (by ping or handshake, or an estimate), its grade, whether the Ping Filter allows it, and its jitter and packet rate. With no game on it reads **Waiting for a match** or **Matchmaking**, or says the Ping Filter is off. The graphs are on the Ping Filter Dashboard. |
 | **Shaper** | mid | The shaper and Ping Filter switches (below), the queue type and rule set, how long the shaper has run, and the rates it shapes at. |
-| **Bufferbloat** | small | How much your ping rises when the line is busy, as a word grade with the idle ping. |
+| **Bufferbloat** | small | How much your ping or web requests slow down when the line is busy (the worse of the two, as Auto Setup), as a word grade with the idle ping. |
 | **Traffic stats** | mid | Download, upload (rate now against the rate QoS-Ex shapes at, with the 5 minute peak) and gaming traffic. |
 | **Radar** | large | A compact map of the game servers around your home, with the radius ring, a line to the server in play with its ping, and a sweep. The full map is on **Ping Filter → Map**. |
 | **Gaming flow** | mid | Each game connection now, with the Ping Filter's verdict on its server and a chart of the last 5 minutes of game traffic. Opens **Flows**. |
@@ -492,6 +492,9 @@ grade.
 A ping is shown as **measured** (by ping, or by timing the game's first
 exchange with the server, the handshake) or as an **estimate**, for a
 server measured neither way yet.
+
+The big ping is the last reading taken while you play. The server's row keeps
+its lowest, shown under the graph, and that is what decides allow or block.
 
 **Graded servers** — every server you have played on, with its grade, play
 time and when you last played on it. Click one for the detail:

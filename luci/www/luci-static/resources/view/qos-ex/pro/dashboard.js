@@ -400,7 +400,7 @@ return view.extend({
 			chSlot = E('div', {});
 			// The graph's base is the last in-play reading (lv) when there
 			// is one: the server's figure only ever moves down.
-			chArgs = [ graphTele, live.lv > 0 ? live.lv : live.ping, watch ? 0 : (curMode === 'distance' ? curCatch : curThr) ];
+			chArgs = [ graphTele, h.pfPing(live), watch ? 0 : (curMode === 'distance' ? curCatch : curThr) ];
 			// The server as its Servers-list row: state, pins, click for details.
 			var nowOpen = (view._nowOpen === live.ip);
 			var nowBody = E('tbody', { 'click': function(ev) {
@@ -430,15 +430,15 @@ return view.extend({
 		var nowCard;
 		if (live) {
 			var lsc = live._score, band = h.scoreBand(lsc) || 'none';
-			var meas = /^(real|icmp)$/.test(live.ping_source || ''), okSt = /^(allowed|whitelist)$/.test(live.state);
+			var png = h.pfPing(live), meas = live.lv > 0 || /^(real|icmp)$/.test(live.ping_source || ''), okSt = /^(allowed|whitelist)$/.test(live.state);
 			var where = [ live.city, live.country ].filter(Boolean).join(', ') || _('Unknown location');
 			if (live.gname) where = live.gname + ' \u00b7 ' + where;
 			var gaps = (view.tele && view.tele.ip === live.ip) ? (view.tele.gaps | 0) : 0;
 			var nstat = function(v, k) { return E('span', {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
 			nowCard = E('div', { 'class': 'cbi-section qos-ex-card qx-now playing' }, [ nowHd,
 				E('div', { 'class': 'pro-ping ' + band }, [
-					E('span', { 'class': 'pro-ping-n' }, live.ping > 0 ? String(live.ping) : '\u2014'),
-					E('span', { 'class': 'pro-ping-u' }, live.ping > 0 ? ' ms' : ''),
+					E('span', { 'class': 'pro-ping-n' }, png ? String(png) : '\u2014'),
+					E('span', { 'class': 'pro-ping-u' }, png ? ' ms' : ''),
 					E('span', { 'class': 'qx-grade ' + band, 'title': _('Score %s').format(h.scoreTxt(lsc)) }, h.grade(lsc)) ]),
 				E('div', { 'class': 'qx-now-where' }, [
 					E('div', { 'class': 'qx-now-title' }, [ where ]),
@@ -447,7 +447,7 @@ return view.extend({
 						E('span', { 'class': 'qos-ex-muted' }, meas ? _('measured') : _('estimate')) ]) ]),
 				chSlot,
 				E('div', { 'class': 'qx-nowstats' }, [
-					nstat(live.ping > 0 ? live.ping + ' ms' : '\u2014', _('ping') + ' \u00b7 ' + (!meas ? 'est' : live.ping_source === 'real' ? 'handshake' : 'icmp')),
+					nstat(live.ping > 0 ? live.ping + ' ms' : '\u2014', (live.lv > 0 ? _('lowest') : _('ping')) + ' \u00b7 ' + (live.ping_source === 'real' ? 'handshake' : live.ping_source === 'icmp' ? 'icmp' : 'est')),
 					nstat('\u00b1' + (live.jitter || 0) + ' ms', _('jitter')),
 					nstat(String(live.pps | 0), _('pps')),
 					gaps ? nstat(String(gaps), _('stutters')) : '',
@@ -493,7 +493,7 @@ return view.extend({
 		// and the servers seen over the last minutes.
 		var tv = view.tv, lim = watch ? 0 : (curMode === 'distance' ? curCatch : curThr);
 		var lpass = lim ? lim + Math.floor(lim * (parseInt(j.ping_var_pct, 10) || 0) / 100) : 0;
-		var lp = live && live.ping > 0 ? live.ping : 0;
+		var lp = live ? h.pfPing(live) : 0;
 		h.setText(tv.png, lp ? lp + ' ms' : '\u2014');
 		tv.png.className = 'qx-big' + (lp && lim ? (lp <= lim ? ' good' : lp <= lpass ? ' ok' : ' poor') : '');
 		h.setText(tv.pngs, (lim ? (curMode === 'distance' ? _('of %d ms catch') : _('of %d ms limit')).format(lim)
