@@ -54,7 +54,7 @@ return view.extend({
 		var btnGen, btnCopy, btnForum, btnSave, btnOff;
 		function setBusy(on, msg) {
 			[ btnGen, btnCopy, btnForum, btnSave, btnOff ].forEach(function(b) {
-				if (b) b.disabled = !!on || (b === btnOff && h.ro());
+				if (b) b.disabled = !!on || h.ro();
 			});
 			if (on && msg) checkPre.textContent = msg;
 		}
@@ -139,13 +139,13 @@ return view.extend({
 			}).finally(function() { setBusy(false); });
 		}
 
-		btnGen = E('button', { 'class': 'cbi-button cbi-button-action',
+		btnGen = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return runDebug(); }) }, _('Generate debug report'));
-		btnCopy = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnCopy = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return copyReport(false); }) }, _('Copy report'));
-		btnForum = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnForum = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return copyReport(true); }) }, _('Copy for forum'));
-		btnSave = E('button', { 'class': 'cbi-button cbi-button-neutral',
+		btnSave = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-neutral',
 			'click': ui.createHandlerFn(self, function() { return saveReport(); }) }, _('Save .txt'));
 		var forumNote = E('div', { 'class': 'cbi-value-description', 'style': 'margin-bottom:8px' });
 		btnOff = E('button', { 'disabled': h.ro() || null, 'class': 'cbi-button cbi-button-reset',
@@ -513,7 +513,7 @@ return view.extend({
 		}, _('Uninstall QoS-Ex'));
 
 		// Settings backup: QoS-Ex Settings.cfg (h.cfgBackup / h.cfgRestore).
-		var btnBackup = E('button', { 'class': 'btn cbi-button cbi-button-action',
+		var btnBackup = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button cbi-button-action',
 			'click': ui.createHandlerFn(self, function() { return h.cfgBackup(); }) }, _('Download settings'));
 		var btnRestore = E('button', { 'disabled': h.ro() || null, 'class': 'btn cbi-button', 'click': function() { h.cfgRestore(); } }, _('Restore from file\u2026'));
 		var backupSection = E('div', { 'class': 'cbi-section qos-ex-card' }, [
