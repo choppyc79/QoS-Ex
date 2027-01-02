@@ -1034,7 +1034,7 @@ return view.extend({
 				if (!d.enabled) return mini(_('Lag Monitor'), lk, [ note(_('Off. Turn it on to watch your ping for lag spikes.')) ]);
 				if (d.shaping === 0 || !d.running) return mini(_('Lag Monitor'), lk, [ note(_('Waiting: it runs while the shaper runs.')) ]);
 				var cut = Date.now() / 1000 - 86400, n = EV.filter(function(e) { return e[0] >= cut; }).length;
-				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP') };
+				var CAUSE = { cpu: _('router CPU'), queue: _('QoS-Ex queue'), full: _('line full'), isp: _('ISP network'), net: _('past the ISP'), down: _('connection lost'), nonet: _('internet lost') };
 				var gp = S.slice(-60).map(function(x) { return x[2] > 0 ? x[2] : 0; }), gs = stat(2);
 				var lost = (lt.game | 0) + (lt.web | 0) + (lt.def | 0) + (lt.gw | 0) + (lt.udp | 0);
 				return mini(_('Lag Monitor'), lk, [
@@ -1043,7 +1043,7 @@ return view.extend({
 					line(_('Browsing ping'), msTxt(lastOf(9))), line(_('Gateway'), msTxt(lastOf(1))),
 					note(!n ? _('No lag spikes in 24 hours.') + (lost ? ' ' + _('%d lost pings.').format(lost) : '')
 						: _('%d spike(s) in 24 hours. Latest %s ago: %s, %s.').format(n, agoText(Math.max(0, Date.now() / 1000 - lev[0])),
-							CAUSE[lev[9]] || lev[9], (lev[2] != null ? lev[2] : '?') + ' \u2192 ' + lev[3] + ' ms')) ]);
+							CAUSE[lev[9]] || lev[9], h.lagRise(lev))) ]);
 			});
 		}
 

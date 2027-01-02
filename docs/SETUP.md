@@ -680,9 +680,9 @@ Adaptive also reads `udp_fast_pps`, `udp_fast_burst`, `udp_small_avgpkt`,
 | `enabled` | `0` | `1` = watch the line (Live → Lag Monitor). Auto Setup turns it on, except on a low-spec router. Runs only while QoS-Ex shapes the line, not in Ping Filter only |
 | `interval` | `5` | Seconds between readings: 1, 2, 5, 10 or 30. Auto Setup sets 1 on a high-end router, 5 on a mid-range one |
 | `target` | *(empty)* | The internet address to ping; empty = `autosetup.ping_host` (1.1.1.1) |
-| `thr_ms` | `30` | A lag spike: the wait in the Gaming queue this many ms over its lowest of the last hour |
-| `full_pct` | `60` | A spike counts as "line full" when the line carried this % of the shaped rate |
-| `bad_n` / `good_n` | `3` / `5` | Readings over the line that start a spike / normal readings that end it |
+| `thr_ms` | `30` | A lag spike: the wait in the Gaming queue, or the browsing ping, this many ms over its lowest of the last hour |
+| `full_pct` | `60` | A spike counts as "line full" when the line carried this % of the shaped rate. Above it, a browsing ping that rises without the gateway's is not a spike |
+| `bad_n` / `good_n` | `3` / `5` | Readings over the line (or with no reply from the internet) that start a spike / normal readings that end it |
 
 A value out of range is taken as the nearest one allowed: `interval` 1-60,
 `thr_ms` 1-1000, `full_pct` 1-100, `bad_n` / `good_n` 1-60.
@@ -692,7 +692,7 @@ reads the Gaming queue's own wait (HFSC / HTB: 1:10's backlog; CAKE: the
 Voice tin's delay), pings the gateway in the Video class, and pings the
 internet in the default and Bulk classes, so the page shows what a game,
 browsing and a big download each feel. Each reading also records the busiest
-core's softirq share (packet work, in %): the **Router CPU** tile and dotted
-line on the page, and the figure beside a spike the router's CPU caused. `udp_host` (the old UDP query) is no
+core's softirq share (packet work, in %): the **Router CPU** tile and strip
+on the page, and the figure beside a spike the router's CPU caused. `udp_host` (the old UDP query) is no
 longer used. Spikes and one line an hour are saved to `/etc/qos-ex/lagmon` once an
 hour (30 days).

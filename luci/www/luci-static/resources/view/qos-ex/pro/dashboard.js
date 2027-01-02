@@ -623,7 +623,7 @@ return view.extend({
 				nstat(String(m.gaps | 0), _('stutters')) ]),
 			E('p', { 'class': 'pf2-match-say' }, said),
 			ev.length ? E('ul', { 'class': 'pf2-match-ev' }, ev.slice(-5).reverse().map(function(e) {
-				return E('li', {}, h.lagWhen(e[0]) + ' \u00b7 ' + (e[2] != null ? e[2] : '?') + ' \u2192 ' + e[3] + ' ms \u00b7 ' +
+				return E('li', {}, h.lagWhen(e[0]) + ' \u00b7 ' + h.lagRise(e) + ' \u00b7 ' +
 					Math.max(0, e[1] - e[0]) + ' s \u00b7 ' + (h.lagCause[e[9]] || e[9]));
 			})) : ''
 		]);
