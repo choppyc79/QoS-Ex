@@ -21,7 +21,7 @@
 # Software Foundation, either version 3 of the License, or (at your option)
 # any later version.  See <https://www.gnu.org/licenses/> for details.
 
-VERSION="3.3.2.19"
+VERSION="3.3.2.20"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="QoS-Ex"
@@ -5228,17 +5228,19 @@ lm_gq() {
 # (rounded up; - with none either way: no game runs) and the packets dropped
 # since the last reading LM_GD. A count that went back (the queue was made
 # again) or a gap of over a minute more than the interval is a first reading.
+# The time is in hundredths (LM_UPC): in whole seconds a reading every 1.03 s
+# counted as 2 s now and then, and its rate halved.
 #   lm_gp WAIT UP DOWN DROPS
 lm_gp() {
-	local dt=$((LM_UP - ${LM_GT:-$LM_UP}))
+	local dt=$((LM_UPC - ${LM_GT:-$LM_UPC}))
 	LM_GM=$1 LM_GU=- LM_GN=- LM_GD=-
-	if [ "$dt" -gt 0 ] && [ "$dt" -le $((LM_INT + 60)) ]; then
-		case "$2:$LM_GPU" in [0-9]*:[0-9]*) [ "$2" -ge "$LM_GPU" ] && LM_GU=$((($2 - LM_GPU + dt - 1) / dt)) ;; esac
-		case "$3:$LM_GPN" in [0-9]*:[0-9]*) [ "$3" -ge "$LM_GPN" ] && LM_GN=$((($3 - LM_GPN + dt - 1) / dt)) ;; esac
+	if [ "$dt" -gt 0 ] && [ "$dt" -le $(((LM_INT + 60) * 100)) ]; then
+		case "$2:$LM_GPU" in [0-9]*:[0-9]*) [ "$2" -ge "$LM_GPU" ] && LM_GU=$(((($2 - LM_GPU) * 100 + dt - 1) / dt)) ;; esac
+		case "$3:$LM_GPN" in [0-9]*:[0-9]*) [ "$3" -ge "$LM_GPN" ] && LM_GN=$(((($3 - LM_GPN) * 100 + dt - 1) / dt)) ;; esac
 		case "$4:$LM_GPD" in [0-9]*:[0-9]*) [ "$4" -ge "$LM_GPD" ] && LM_GD=$(($4 - LM_GPD)) ;; esac
 		case "$LM_GU$LM_GN" in *[1-9]*) ;; *) LM_GU=- LM_GN=- ;; esac
 	fi
-	LM_GT=$LM_UP LM_GPU=$2 LM_GPN=$3 LM_GPD=$4
+	LM_GT=$LM_UPC LM_GPU=$2 LM_GPN=$3 LM_GPD=$4
 }
 
 lm_read() { # NAME -> sets LM_V (ms | x lost | - no stream) and LM_L (lost)
@@ -5301,15 +5303,15 @@ lm_run() {
 	lm_nft add "$gw" "$LM_TGT" 2>/dev/null
 	while :; do
 		lm_nap "$LM_INT"
-		read -r up a < "$LM_UPT"; LM_UP=${up%.*}
+		read -r up a < "$LM_UPT"; LM_UP=${up%.*} LM_UPC=${up%.*}${up#*.}
 		# The wall clock every reading: NTP may step it after boot.
 		LM_EOFF=$(($(date +%s) - LM_UP))
 		{ read -r rx < "$LM_SYS/$LM_WAN/statistics/rx_bytes"; read -r tx < "$LM_SYS/$LM_WAN/statistics/tx_bytes"; } 2>/dev/null
 		# shellcheck disable=SC2046
-		set -- $(awk -v r="$rx" -v t="$tx" -v pr="$prx" -v pt="$ptx" -v dt=$((LM_UP - ${pu:-$LM_UP})) 'BEGIN {
-			if (dt > 0 && pr != "" && r >= pr) printf "%.0f ", (r - pr) * 8 / 1000 / dt; else printf "0 "
-			if (dt > 0 && pt != "" && t >= pt) printf "%.0f\n", (t - pt) * 8 / 1000 / dt; else printf "0\n" }')
-		prx=$rx ptx=$tx pu=$LM_UP
+		set -- $(awk -v r="$rx" -v t="$tx" -v pr="$prx" -v pt="$ptx" -v dt=$((LM_UPC - ${pu:-$LM_UPC})) 'BEGIN {
+			if (dt > 0 && pr != "" && r >= pr) printf "%.0f ", (r - pr) * 8 / 10 / dt; else printf "0 "
+			if (dt > 0 && pt != "" && t >= pt) printf "%.0f\n", (t - pt) * 8 / 10 / dt; else printf "0\n" }')
+		prx=$rx ptx=$tx pu=$LM_UPC
 		m=- srv=- sms=-
 		# The Ping Filter's verdict, while its daemon keeps it fresh (65 s,
 		# as pf_activity_state reads it).
