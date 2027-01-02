@@ -1065,6 +1065,8 @@ details.qos-ex-raw > summary {
 .qx-ch-ref { stroke: currentColor; stroke-opacity: .65; }
 .qx-ch-band { fill: var(--qx-good); fill-opacity: .07; }
 .qx-ch-mark { stroke: var(--qx-bad); stroke-width: 4; stroke-linecap: round; }
+.qx-ch-mark.calm { stroke: var(--text-color-medium, var(--qx-mute-fb)); stroke-opacity: .55; }
+.qx-ch-mk.calm::before { background: var(--text-color-medium, var(--qx-mute-fb)); opacity: .55; }
 .qx-ch-cross { stroke: currentColor; stroke-opacity: .7; pointer-events: none; }
 .qx-ch-l { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .qx-ch-sep { stroke: var(--qx-panel); }
@@ -1466,8 +1468,8 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 }
 .qx-tile, .qx-mode, .qx-cc, .qos-ex-card { transition: border-color .2s, box-shadow .2s; }
 
-/* Monospace numerics on every headline figure (tables already have theirs). */
-.qx-big, .qx-cc-rate, .qos-ex-tile-v { font-family: var(--qx-mono); }
+/* Fixed-width digits in the page's own font on every headline figure. */
+.qx-big, .qx-cc-rate, .qos-ex-tile-v, .pro-hn { font-variant-numeric: tabular-nums; }
 
 /* The banner as a status hero: a touch taller, rounded, its accent gradient
  * over the glass fill; pills slightly larger, digits fixed-width, and the
@@ -1810,7 +1812,6 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 /* Numbers. */
 :root[data-qx-theme="pro"] body.qx-app .qx-big,
 :root[data-qx-theme="pro"] body.qx-app .qos-ex-tile-v {
-	font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
 	font-weight: 700;
 }
 :root[data-qx-theme="pro"] body.qx-app .qx-big.good { text-shadow: 0 0 18px color-mix(in srgb, var(--qx-good) 40%, transparent); }
@@ -1865,7 +1866,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 @media (max-width: 1000px) { .pro-hero { grid-template-columns: minmax(0, 1fr); } }
 .pro-hero > .qos-ex-card { margin: 0; }
 .pro-now { display: flex; flex-direction: column; gap: 6px; }
-.pro-ping { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; line-height: .95; font-family: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pro-ping { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; line-height: .95; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pro-ping-n { font-size: 84px; color: var(--qx-good); }
 .pro-ping-u { font-size: 20px; color: var(--text-color-medium, var(--qx-mute-fb)); }
 .pro-ping.idle .pro-ping-n { color: var(--text-color-high, inherit); }
@@ -1876,7 +1877,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 .pro-stat { min-width: 0; }
 .pro-stat .qx-big { margin-top: 6px; }
 .pro-bloat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
-.pro-ring { display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 7px solid var(--qx-good); font-size: 40px; font-weight: 700; font-family: ui-monospace, "SF Mono", Consolas, monospace; color: var(--qx-good); }
+.pro-ring { display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 7px solid var(--qx-good); font-size: 40px; font-weight: 700; color: var(--qx-good); }
 .pro-ring.ok { border-color: var(--qx-ok); color: var(--qx-ok); }
 .pro-ring.poor { border-color: var(--qx-bad); color: var(--qx-bad); }
 .pro-ring.none { border-color: var(--qx-line); color: var(--text-color-medium, var(--qx-mute-fb)); }
@@ -2024,7 +2025,7 @@ tr.class-flow > td:first-child { box-shadow: inset 3px 0 0 var(--qx-cc, transpar
 .pro-console pre.qos-ex-pre { background: var(--px-p4); border: 1px solid var(--qx-line); font-size: 12px; line-height: 1.5; }
 /* Pro Stats hero row. */
 .pro-stats-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 12px; }
-.pro-stats-hero .pro-hn { font-size: 26px; font-weight: 700; font-family: var(--qx-mono); line-height: 1.1; margin: 4px 0; }
+.pro-stats-hero .pro-hn { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 4px 0; }
 /* Pro form pages: Setup and Ping Filter Settings lay each section out as tiles. */
 .pro-form .cbi-section-node { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .pro-form .cbi-section-node > .cbi-value { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 12px 14px; border: 1px solid var(--qx-line); border-left: 3px solid var(--qx-acc); border-radius: 4px; background: var(--qx-panel); min-width: 0; }
