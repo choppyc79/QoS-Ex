@@ -1039,8 +1039,8 @@ return view.extend({
 			paint(seg, pick[m] || '');
 			return rowOf[m] = E('div', { 'class': 'qos-ex-dev-row', 'data-q': [ d.name, d.ip, m ].join(' ').toLowerCase() }, [
 				E('div', { 'class': 'qos-ex-dev-id' }, [
-					E('div', { 'class': 'qos-ex-dev-name' }, [ name ]),
-					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted' }, [ sub || ' ' ]) ]),
+					E('div', { 'class': 'qos-ex-dev-name', 'title': name }, [ name ]),
+					E('div', { 'class': 'qos-ex-dev-sub qos-ex-muted', 'title': sub }, [ sub || ' ' ]) ]),
 				seg ]);
 		}
 		// Gaming first, then Low priority, then by name and address.

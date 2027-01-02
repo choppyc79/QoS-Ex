@@ -160,7 +160,7 @@ function drawRadar(box, j, view) {
 function fill(box, sig, build) {
 	if (!box || box.__qosExSig === sig) return;
 	box.__qosExSig = sig;
-	dom.content(box, build());
+	h.scrollKeepAll(box, [ '.qx-hscroll' ], function() { dom.content(box, build()); });
 }
 
 // Live line: the Stats figures, sampled on this page's own poll. Same
@@ -238,9 +238,9 @@ function updn(up, dn, fmt) {
 		E('span', { 'class': up ? '' : 'qos-ex-muted' }, '↑ ' + f(up)), E('br'),
 		E('span', { 'class': dn ? '' : 'qos-ex-muted' }, '↓ ' + f(dn)) ]);
 }
-var FCOLS = [ [ _('Class'), 0, '11ch' ], [ _('Proto'), 0, '6ch' ], [ _('Source'), 0, '15ch' ],
-	[ _('Sport'), 1, '7ch' ], [ _('Destination'), 0, '15ch' ], [ _('Dport'), 1, '7ch' ],
-	[ _('Rate'), 1, '14ch' ], [ _('pps'), 1, '8ch' ], [ _('Total'), 1, '12ch' ] ];
+var FCOLS = [ [ _('Class'), 0, '10.2ch' ], [ _('Proto'), 0, '7.7ch' ], [ _('Source'), 0, '16.2ch' ],
+	[ _('Sport'), 1, '7.2ch' ], [ _('Destination'), 0, '16.2ch' ], [ _('Dport'), 1, '7.2ch' ],
+	[ _('Rate'), 1, '14.2ch' ], [ _('pps'), 1, '7.2ch' ], [ _('Total'), 1, '12.2ch' ] ];
 var FLOW_MAX = 6, CT_CAP = 50, CT_DEV = 200;
 // "5 min", "3 h", "2 d": how long ago, from seconds.
 function agoText(s) {
@@ -994,7 +994,7 @@ return view.extend({
 				: _('No game traffic right now; it shows once a gaming device plays.')) ];
 			// data-title: the theme's phone layout labels each stacked cell.
 			function td(i, v) { return E('td', { 'class': 'td' + (FCOLS[i][1] ? ' right' : ''), 'data-title': FCOLS[i][0] }, [ v ]); }
-			return [ title, view.flowChart.node, E('div', { 'class': 'qx-hscroll' }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
+			return [ title, view.flowChart.node, E('div', { 'class': 'qx-hscroll', 'tabindex': '0', 'role': 'region', 'aria-label': _('Gaming flow') }, E('table', { 'class': 'table qos-ex-conn qx-gflow' }, [
 				E('tr', { 'class': 'tr table-titles' }, FCOLS.map(function(c) {
 					return E('th', { 'class': 'th' + (c[1] ? ' right' : ''), 'style': 'width:' + c[2] }, c[0]);
 				}))
