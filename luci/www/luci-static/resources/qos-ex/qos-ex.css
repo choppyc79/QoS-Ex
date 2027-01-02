@@ -1888,6 +1888,7 @@ details.qx-adv > summary { font-size: 15px; font-weight: bold; }
 @media (max-width: 1000px) { .pro-hero { grid-template-columns: minmax(0, 1fr); } }
 .pro-hero > .qos-ex-card { margin: 0; }
 .pro-now { display: flex; flex-direction: column; gap: 6px; }
+.pro-now .qx-now-title { line-height: 1.3; }
 .pro-ping { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; line-height: .95; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pro-ping-n { font-size: 84px; color: var(--qx-good); }
 .pro-ping-u { font-size: 20px; color: var(--text-color-medium, var(--qx-mute-fb)); }

@@ -391,6 +391,7 @@ return view.extend({
 		view.idle = null;
 		// A rate needs two samples: take the first now, the poll brings the second.
 		view.sample().then(function() { view.paint(); });
+		view.syncHist().then(function() { view.paint(); });
 
 		// After the page is up: PF version + the addresses its MAC devices
 		// hold, device names, GitHub versions (router's 1 h cache), and the
@@ -701,6 +702,15 @@ return view.extend({
 		C.n = (C.n || 0) + 1;
 	},
 
+	// The play history, for the last match in the Ping card: asked between
+	// matches only, at most twice a minute.
+	syncHist: function() {
+		var view = this, on = view.pf.enabled === 1 || view.pf.enabled === '1';
+		if (!on || view.liveIp || Date.now() - (view.histAt || 0) < 30000) return Promise.resolve();
+		view.histAt = Date.now();
+		return h.callPfSessions().then(function(r) { if (r && r.sessions) view.hist = r.sessions; }).catch(function() {});
+	},
+
 	// One tick: shaper state, the PF snapshot, a fresh copy of UCI (edits on
 	// other tabs or over SSH show without a reload), a live sample, the
 	// connection table while the shaper runs. While PF is off its snapshot is re-read
@@ -716,7 +726,8 @@ return view.extend({
 			pfDue ? h.rpcSafe(h.callPfServers(), { servers: [] }) : null,
 			view.sample(),
 			h.running(old) ? h.rpcSafe(h.callConntrack(view.modOn('devices') ? CT_DEV : CT_CAP)) : null,
-			view.modOn('lag') ? h.rpcSafe(h.callLagmon(false), {}) : null
+			view.modOn('lag') ? h.rpcSafe(h.callLagmon(false), {}) : null,
+			view.syncHist()
 		]).then(function(r) {
 			if (r[5] && !r[5]._err) view.lag = r[5];
 			if (!r[1]._err) { view.stOut = r[1].output || ''; h.barFeed(r[1]); }
@@ -808,36 +819,53 @@ return view.extend({
 
 		// ---- Now playing: the server the Dashboard shows (h.liveIp, the
 		// shared picker with its hysteresis), scored and graded the same way.
-		// A big ping: the server's in a match, else the last speed test's idle
-		// ping. Figures only: the graphs are on the Dashboard.
+		// A big ping: the server's in a match, else the last match's, else the
+		// last speed test's idle ping. Figures only: the graphs are on the Dashboard.
 		var liveIp = pfOn ? h.liveIp(view, j.servers || [], j.active_pps) : null;
 		var lv = liveIp ? (j.servers || []).filter(function(r) { return r.ip === liveIp; })[0] : null;
 		view.liveIp = lv ? lv.ip : null;
 		var sc = lv ? h.score(lv) : -1, band = h.scoreBand(sc) || 'none';
+		var lm = !lv && pfOn ? (view.hist || [])[0] : null, lmAge = lm ? h.fmtAge(lm.ts) : '', tried = (j.trying | 0) === 1;
 		b.now.classList.toggle('playing', !!lv);
 		fill(b.now, JSON.stringify([ pfOn, act, lv ? [ lv.ip, lv.city, lv.country, lv.ping, lv.ping_source, lv.jitter,
-			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, view.idle ? view.idle.idle : null, lv ? lv.lv : 0 ]), function() {
+			lv.pps, lv.state, sc, lv.gname ] : null, cnt.live, cnt.allowed, cnt.blocked, cnt.would, tried, lm, lmAge, view.idle ? view.idle.idle : null, lv ? lv.lv : 0 ]), function() {
 			var hd = E('div', { 'class': 'qx-label' }, [ lv ? E('span', { 'class': 'pf-badge-connected pf-live' }) : '',
 				lv ? _('Now playing') : _('Ping'), E('span', { 'class': 'qx-right' }, h.go([ 'pingfilter', 'map' ], _('Map'))) ]);
-			function big(v, cls) {
-				return E('div', { 'class': 'pro-ping ' + (cls || '') }, [ E('span', { 'class': 'pro-ping-n' }, v), E('span', { 'class': 'pro-ping-u' }, v === '—' ? '' : ' ms') ]);
+			function big(v, cls, of) {
+				return E('div', { 'class': 'pro-ping ' + (cls || '') }, [ E('span', { 'class': 'pro-ping-n' }, v), E('span', { 'class': 'pro-ping-u' }, v === '—' ? '' : ' ms' + (of ? ' ' + of : '')) ]);
 			}
-			var idle = view.idle && view.idle.idle ? String(Math.round(view.idle.idle)) : '—';
-			if (!pfOn) return [ hd, big(idle, 'idle'),
+			function stat(v, k, tip) { return E('div', tip ? { 'class': 'pro-stat', 'title': tip } : { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, k), E('div', { 'class': 'qx-big qx-mid ' }, v) ]); }
+			function graded(x) {
+				return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, _('Score')),
+					E('div', { 'class': 'qx-big qx-mid ' + (h.scoreBand(x) || 'none'), 'title': _('Score %s').format(h.scoreTxt(x)) },
+						h.grade(x) + (x >= 0 ? ' \u00b7 ' + x : '')) ]);
+			}
+			var idle = view.idle && view.idle.idle ? String(Math.round(view.idle.idle)) : '';
+			if (!pfOn) return [ hd, idle ? big(idle, 'idle') : '',
 				E('div', { 'class': 'qx-now-title' }, view.idle ? _('Idle ping') : _('Ping Filter is off')),
 				E('div', { 'class': 'qx-sub' }, view.idle ? _('From the last speed test. Turn the Ping Filter on to see your game server here.')
 					: _('Turn it on to see your game server and block bad ones.')) ];
-			if (!lv) return [ hd, big(idle, 'idle'),
-				E('div', { 'class': 'qx-now-title' }, act === 'matchmaking' ? _('Matchmaking…') : _('Waiting for a match')),
-				E('div', { 'class': 'qx-sub' }, cnt.live
-					? _('%d server(s) graded this session.').format(cnt.live)
-					: view.idle ? _('Idle ping from the last speed test. Start a game: its server shows here.')
-					: _('Start a game: its server shows here.')) ];
+			if (!lv) {
+				var lp = lm ? lm.avg || lm.ping : 0;
+				return [ hd, lp ? big(String(lp), 'idle', _('last match')) : idle ? big(idle, 'idle', _('idle')) : '',
+					E('div', { 'class': 'qx-now-where' }, [
+						E('div', { 'class': 'qx-now-title' }, act === 'matchmaking' ? _('Matchmaking…') : _('Waiting for a match')),
+						E('div', { 'class': 'qx-sub' }, [ lm
+							? [ _('Last match'), lm.gname, [ lm.city, lm.country ].filter(Boolean).join(', ') || lm.ip, lmAge,
+								_('%d min').format(Math.max(1, Math.round((lm.ts - (lm.start || lm.ts - lm.dur)) / 60))) ].filter(Boolean).join(' \u00b7 ')
+							: _('Start a game: its server shows here.') ]) ]),
+					E('div', { 'class': 'pro-stats' }, (lm ? [
+						graded(h.score({ ping: lm.ping, hist_jitter: lm.jitter, hist_dur: lm.dur, hist_gaps: lm.gaps })),
+						stat([ '±' + (lm.jitter | 0), E('small', {}, ' ms') ], _('Packet jitter'), h.jitTip),
+						stat(String(lm.gaps | 0), _('Packet gaps'), h.gapTip) ] : []).concat([
+						stat(String(cnt.live), _('Servers seen')),
+						stat(String(cnt.allowed), _('Allowed')),
+						stat(String(tried ? cnt.would : cnt.blocked), tried ? _('Would block') : _('Blocked')) ])) ];
+			}
 			var where = [ lv.city, lv.country ].filter(Boolean).join(', ') || _('Unknown location');
 			if (lv.gname) where = lv.gname + ' \u00b7 ' + where;
 			var ok = /^(allowed|whitelist)$/.test(lv.state);
 			var png = h.pfPing(lv), meas = lv.lv > 0 || /^(real|icmp)$/.test(lv.ping_source || '');
-			function stat(v, k, tip) { return E('div', tip ? { 'class': 'pro-stat', 'title': tip } : { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, k), E('div', { 'class': 'qx-big qx-mid ' }, v) ]); }
 			return [ hd,
 				big(png ? String(png) : '—', band),
 				E('div', { 'class': 'qx-now-where' }, [
@@ -849,9 +877,7 @@ return view.extend({
 					stat([ '±' + (lv.jitter || 0), E('small', {}, ' ms') ], _('Packet jitter'), h.jitTip),
 					stat([ String(lv.pps | 0), E('small', {}, ' pps') ], _('Packets')),
 					stat(!meas ? _('estimate') : !(lv.lv > 0) && lv.ping_source === 'real' ? _('handshake') : _('ICMP'), _('Source')),
-					E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, _('Score')),
-						E('div', { 'class': 'qx-big qx-mid ' + band, 'title': _('Score %s').format(h.scoreTxt(sc)) },
-							h.grade(sc) + (sc >= 0 ? ' \u00b7 ' + sc : '')) ]) ])
+					graded(sc) ])
 			];
 		});
 

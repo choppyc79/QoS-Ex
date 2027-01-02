@@ -24,6 +24,11 @@ Current: **LuCI app 1.5.5.64 · Ping Filter 2.2.0.12 · shaper 3.3.2.22**
 - Fixed: on a phone an IPv4 address in the Servers list broke over two lines, and under Footstrap the Allow, Block and × buttons ran past the end of the table.
 - Changed: every scroll box can be reached and scrolled with the keyboard, warnings in the logs are readable on a light page, and a device name cut short in Setup and Auto Setup shows in full when pointed at.
 
+## LuCI app 1.5.5.63
+
+- Changed: with no game on, the Overview's **Ping** card shows your last match (average ping, server, when, how long, score, packet jitter and gaps) and how many servers are seen, allowed and blocked. It used to be a large dash and one line.
+- Fixed: the card's title cut the tails off letters such as g under LuCI's Bootstrap theme.
+
 ## LuCI app 1.5.5.62
 
 - Security: a device on the LAN could give itself a name holding HTML, and the Overview's **Top devices** card ran it as script in the browser of whoever was logged in. Names are shown as plain text now, and so are the Ping Filter card, the Dashboard's last match line and the update messages, which were built the same way.
