@@ -7,7 +7,7 @@
 # fast path (@pf_seen discovery, @ping_allowed / @ping_blocked enforcement).
 # Installed to $PF_BIN; the shaper delegates its `pingfilter` verb here.
 
-VERSION="2.2.0.11"
+VERSION="2.2.0.12"
 # Version: <module>.<major>.<minor>.<patch>; module 3 = shaper, 2 = Ping
 # Filter, 1 = LuCI app. Odometer: patch 10 -> minor+1, minor 10 -> major+1.
 SCRIPT_NAME="qos-ex-pf"
@@ -7207,11 +7207,11 @@ pf_livecap() {
 	elif [ "$gaps" != "n/a" ] && { [ "$gaps" -gt 0 ] 2>/dev/null || [ "${gmax:-0}" -gt 150 ] 2>/dev/null; }; then
 		verdict="gaps present — routing hiccup or congestion"
 	elif [ "$jit" != "n/a" ] && [ "$jit" -gt 15 ] 2>/dev/null; then
-		verdict="elevated jitter — congestion or queueing"
+		verdict="elevated packet jitter — congestion or queueing"
 	elif [ "$pps" = "n/a" ] && [ "$jit" = "n/a" ]; then
 		verdict="inconclusive — no counters and no capture available"
 	else
-		verdict="healthy — stable cadence, low jitter, no gaps"
+		verdict="healthy — stable cadence, low packet jitter, no gaps"
 	fi
 
 	local iface="${PF_WAN:-pppoe-wan}"
@@ -7240,9 +7240,9 @@ pf_livecap() {
 		printf " Inbound rate: %s kbps\n" "$kbps"
 	fi
 	if [ "$have_td" != 1 ]; then
-		echo  " Jitter/gaps : n/a (install tcpdump for the passive jitter tap)"
+		echo  " Packet jitter/gaps : n/a (install tcpdump for the passive jitter tap)"
 	else
-		printf " Jitter (avg): %s ms\n" "$jit"
+		printf " Packet jitter: %s ms\n" "$jit"
 		printf " Max gap     : %s ms\n" "$gmax"
 		printf " Gaps>%sms  : %s\n" "${PF_GAP_MS:-120}" "$gaps"
 	fi

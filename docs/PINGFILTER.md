@@ -360,7 +360,7 @@ range-checks every number.
 | `geoip_lookup` | `yes` | Look up server locations. New servers' addresses go to `get.geojs.io` together, up to 50 in one HTTPS request; any it cannot place to a city are sent one by one to the lookup services, in turn until one answers: `ipwho.is`, `get.geojs.io`, `freeipapi.com`, `ipapi.co` (all HTTPS), then `geoip_api`. `no` = no lookups: servers have no map position, and distance mode has no location to work from |
 | `geoip_api` | `http://ip-api.com/json` | The last lookup service (plain HTTP). Set it to a service of your own and only that one is asked |
 | `lite` | `0` | `1` = Ping Filter Lite, for small routers (Auto Setup suggests it on a low-spec router): the ping limit or radius, locations, the lists and the new-server hold only. No gameplay grading, handshake timing or Ping Catch; it checks every 2–3 s instead of every second and pings 4 servers at a time, not 20 |
-| `telemetry` | `1` | Grade from gameplay: measure jitter and stutter while you play, and grade servers on the ping during play |
+| `telemetry` | `1` | Grade from gameplay: measure packet jitter and packet gaps while you play, and grade servers on the ping during play |
 | `max_servers` | `250` | Server list size (50–2000). Above it the servers not seen for longest are dropped (Always allow and Always block stay). The pages and `pingfilter servers` show the first 800, plus servers in use |
 | `row_ttl` | `604800` | Seconds an unseen server stays in the list (7 days; 43200–2592000) |
 | `persist_interval` | `3600` | Seconds between saves of the server list to flash (60–86400; stop and reboot always save) |

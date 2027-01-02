@@ -825,7 +825,7 @@ return view.extend({
 			if (lv.gname) where = lv.gname + ' \u00b7 ' + where;
 			var ok = /^(allowed|whitelist)$/.test(lv.state);
 			var png = h.pfPing(lv), meas = lv.lv > 0 || /^(real|icmp)$/.test(lv.ping_source || '');
-			function stat(v, k) { return E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, k), E('div', { 'class': 'qx-big qx-mid ' }, v) ]); }
+			function stat(v, k, tip) { return E('div', tip ? { 'class': 'pro-stat', 'title': tip } : { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, k), E('div', { 'class': 'qx-big qx-mid ' }, v) ]); }
 			return [ hd,
 				big(png ? String(png) : '—', band),
 				E('div', { 'class': 'qx-now-where' }, [
@@ -834,7 +834,7 @@ return view.extend({
 						E('span', { 'class': 'label pf-pill ' + (ok ? 'on' : 'off') }, [ lv.state || '?' ]),
 						lv.lv > 0 && lv.ping > 0 && lv.ping < lv.lv ? ' ' + _('lowest %d ms').format(lv.ping) : '' ]) ]),
 				E('div', { 'class': 'pro-stats' }, [
-					stat([ '±' + (lv.jitter || 0), E('small', {}, ' ms') ], _('Jitter')),
+					stat([ '±' + (lv.jitter || 0), E('small', {}, ' ms') ], _('Packet jitter'), h.jitTip),
 					stat([ String(lv.pps | 0), E('small', {}, ' pps') ], _('Packets')),
 					stat(!meas ? _('estimate') : !(lv.lv > 0) && lv.ping_source === 'real' ? _('handshake') : _('ICMP'), _('Source')),
 					E('div', { 'class': 'pro-stat' }, [ E('div', { 'class': 'qx-label' }, _('Score')),

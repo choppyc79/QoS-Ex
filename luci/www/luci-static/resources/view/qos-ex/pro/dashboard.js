@@ -434,7 +434,7 @@ return view.extend({
 			var where = [ live.city, live.country ].filter(Boolean).join(', ') || _('Unknown location');
 			if (live.gname) where = live.gname + ' \u00b7 ' + where;
 			var gaps = (view.tele && view.tele.ip === live.ip) ? (view.tele.gaps | 0) : 0;
-			var nstat = function(v, k) { return E('span', {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
+			var nstat = function(v, k, tip) { return E('span', tip ? { 'title': tip } : {}, [ E('b', {}, v), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
 			nowCard = E('div', { 'class': 'cbi-section qos-ex-card qx-now playing' }, [ nowHd,
 				E('div', { 'class': 'pro-ping ' + band }, [
 					E('span', { 'class': 'pro-ping-n' }, png ? String(png) : '\u2014'),
@@ -448,9 +448,9 @@ return view.extend({
 				chSlot,
 				E('div', { 'class': 'qx-nowstats' }, [
 					nstat(live.ping > 0 ? live.ping + ' ms' : '\u2014', (live.lv > 0 ? _('lowest') : _('ping')) + ' \u00b7 ' + (live.ping_source === 'real' ? 'handshake' : live.ping_source === 'icmp' ? 'icmp' : 'est')),
-					nstat('\u00b1' + (live.jitter || 0) + ' ms', _('jitter')),
+					nstat('\u00b1' + (live.jitter || 0) + ' ms', _('packet jitter'), h.jitTip),
 					nstat(String(live.pps | 0), _('pps')),
-					gaps ? nstat(String(gaps), _('stutters')) : '',
+					gaps ? nstat(String(gaps), _('packet gaps'), h.gapTip) : '',
 					live.hist_sessions > 0 ? nstat('\u00b1' + live.hist_jitter + ' ms', _('over %d graded segment(s)').format(live.hist_sessions | 0)) : ''
 				]),
 				nowTbl
@@ -528,8 +528,8 @@ return view.extend({
 
 		function ladderHead() {
 			return E('tr', {},
-				[ _('Grade'), _('Server'), _('Location'), _('Ping'), _('Jitter'), _('Rate'), _('Played'), '' ].map(function(t) {
-					return E('th', {}, t);
+				[ _('Grade'), _('Server'), _('Location'), _('Ping'), _('Packet jitter'), _('Rate'), _('Played'), '' ].map(function(t) {
+					return E('th', t === _('Packet jitter') ? { 'title': h.jitTip } : {}, t);
 				}));
 		}
 		var scoreLegend = E('div', { 'class': 'pf2-legend qos-ex-muted' }, [
@@ -597,7 +597,7 @@ return view.extend({
 		Object.keys(by).forEach(function(c) { if (!top || by[c] > by[top]) top = c; });
 		var sc = h.score({ ping: m.ping, hist_jitter: m.jitter, hist_dur: m.dur, hist_gaps: m.gaps });
 		var v = function(x) { return x > 0 ? x + ' ms' : '\u2014'; };
-		var nstat = function(a, k) { return E('span', {}, [ E('b', {}, a), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
+		var nstat = function(a, k, tip) { return E('span', tip ? { 'title': tip } : {}, [ E('b', {}, a), ' ', E('span', { 'class': 'qos-ex-muted' }, k) ]); };
 		var said = ev.length > 1 ? _('%d lag spikes, most often: %s.').format(ev.length, h.lagCause[top] || top)
 			: ev.length ? _('1 lag spike: %s.').format(h.lagCause[top] || top)
 			: !lag ? _('No answer from Lag Monitor yet.')
@@ -613,8 +613,9 @@ return view.extend({
 				nstat(v(m.avg || m.ping), m.avg > 0 ? _('average ping') : _('ping')),
 				m.avg > 0 ? nstat(v(m.low), _('lowest')) : '',
 				m.avg > 0 ? nstat(v(m.high), _('highest')) : '',
-				nstat('\u00b1' + (m.jitter | 0) + ' ms', _('jitter')),
-				nstat(String(m.gaps | 0), _('stutters')) ]),
+				nstat('\u00b1' + (m.jitter | 0) + ' ms', _('packet jitter'), h.jitTip),
+				nstat(String(m.gaps | 0), _('packet gaps'), h.gapTip) ]),
+			E('div', { 'class': 'qx-sub' }, _('Packet jitter and gaps are timed on the game\'s own packets, not on the ping.')),
 			E('p', { 'class': 'pf2-match-say' }, said),
 			ev.length ? E('ul', { 'class': 'pf2-match-ev' }, ev.slice(-5).reverse().map(function(e) {
 				return E('li', {}, h.lagWhen(e[0]) + ' \u00b7 ' + h.lagRise(e) + ' \u00b7 ' +

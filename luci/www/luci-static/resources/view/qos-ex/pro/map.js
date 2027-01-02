@@ -1272,7 +1272,7 @@ return view.extend({
 			}
 			var jv = (r.hist_jitter > 0) ? r.hist_jitter
 				: ((r.jitter_live > 0) ? r.jitter_live : 0);
-			if (jv > 0) chip(_('Jitter'), jv + ' ms');
+			if (jv > 0) chip(_('Packet jitter'), jv + ' ms', '', h.jitTip);
 			// Live packet rate, for a server your device is talking to now.
 			if (isConn && (r.pps | 0) > 0)
 				chip(_('Live'), (r.pps | 0) + ' ' + _('packets/s'), 'live');
