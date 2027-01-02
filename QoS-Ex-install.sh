@@ -167,22 +167,37 @@ _refresh() {
 		esac
 	fi
 	_one=""; _pf=""
+	# opkg keeps the last list when the new one does not load: see _listed.
+	[ "$PM" != opkg ] || rm -f /var/opkg-lists/qos_ex /var/opkg-lists/qos_ex.sig
 	$_ss "$PM" update > "$TMP/.upd" 2>&1 </dev/null 8>&-
 }
 # Before a package of OpenWrt's own is added.
 _all_feeds() { [ "$_one" != 1 ] || { _one=""; _refresh; }; }
-# Can the feed's build be installed from the lists read? With our feed alone
-# apk is asked for that very version: a new one that needs a package from
-# another feed would else be passed over without an error. opkg passes it
-# over too, but says so.
+# The version the feed's list offers.
+_offer() {
+	case "$PM" in
+	apk) apk $_pf policy qos-ex 2>/dev/null | awk -v f="$_feed/" '/^  [^ ]/ { v = $1; sub(/:$/, "", v) } index($1, f) == 1 { print v; exit }' ;;
+	opkg) zcat /var/opkg-lists/qos_ex 2>/dev/null | awk '/^Package: / { p = ($2 == "qos-ex") } p && /^Version: / { print $2; exit }' ;;
+	esac
+}
+# Did the feed's list load? Without it (apk: with the last one it kept) both
+# go on and call QoS-Ex up to date.
+_listed() {
+	case "$PM" in
+	apk)  [ -s "$TMP/.upd" ] && ! grep -q "^\(WARNING\|ERROR\): .*$_feed/" "$TMP/.upd" ;;
+	opkg) [ -s /var/opkg-lists/qos_ex ] ;;
+	esac
+}
+# Can that version be installed from the lists read? One that needs a package
+# no list has is passed over by both: apk fails only when asked for the very
+# version, opkg only says so.
 _sim() {
-	case "$PM$_one" in
-	apk1)
-		_v=$(_fetch "$_feed/versions.txt" "$TMP/versions.txt" && awk '$1 == "qos-ex" { print $2; exit }' "$TMP/versions.txt")
-		# shellcheck disable=SC2086  # two words
+	_v=$(_offer)
+	case "$PM" in
+	apk)
+		# shellcheck disable=SC2086  # two words, or none
 		[ -n "$_v" ] && apk $_pf add -s "qos-ex=$_v" ;;
-	apk)   apk add -s qos-ex ;;
-	opkg*) opkg install --noaction qos-ex ;;
+	opkg) opkg install --noaction qos-ex ;;
 	esac > "$TMP/.sim" 2>&1 </dev/null 8>&- || return 1
 	! grep -q 'cannot find dependency .* for qos-ex' "$TMP/.sim"
 }
@@ -267,19 +282,7 @@ _opkg_off() {
 		/usr/sbin/qos-ex.sh disable_offload >/dev/null 2>&1 </dev/null 8>&-
 	return 0
 }
-# apk: "name=version" of the feed's build of each package in $_pin, from
-# the feed's versions.txt (apk takes a pinned version, older or newer).
-_apk_pin() {
-	_fetch "$_feed/versions.txt" "$TMP/versions.txt" ||
-		die "could not read $_feed/versions.txt - nothing changed; try again"
-	_pin=""
-	for p in $PKGS; do
-		_v=$(awk -v p="$p" '$1 == p { print $2; exit }' "$TMP/versions.txt")
-		[ -n "$_v" ] || die "the $REF feed has no $p - nothing changed"
-		_pin="$_pin $p=$_v"
-	done
-}
-# $1 URL -> $2 file (the feed's versions.txt).
+# $1 URL -> $2 file (from the feed).
 _fetch() {
 	{ [ -n "$HAVE_WGET" ] && wget -q -T 20 -O "$2" "$1" 2>/dev/null; } ||
 		{ [ -n "$HAVE_CURL" ] && curl -fsSL --connect-timeout 10 --max-time 60 -o "$2" "$1" 2>/dev/null; }
@@ -294,6 +297,13 @@ _pv() {
 	esac
 }
 _pvs() { _vr=$(_pv qos-ex); }
+# Is version $1 older than $2?
+_older() {
+	case "$PM" in
+	apk)  [ "$(apk version -t "$1" "$2" 2>/dev/null)" = "<" ] ;;
+	opkg) opkg compare-versions "$1" '<<' "$2" ;;
+	esac
+}
 # The modules' versions, from their installed scripts; _lsum = the LuCI
 # app's stylesheet (its stamp moves with every build of the app).
 _css=/www/luci-static/resources/qos-ex/qos-ex.css
@@ -539,16 +549,14 @@ main() {
 	[ "$MODE" = upgrade ] && _one=1
 	_refresh
 	[ "$_one" != 1 ] || _sim || { _one=""; _refresh; }
-	# opkg goes on without a list that failed to load or its signature
-	# check (later steps then call QoS-Ex up to date): stop here instead.
-	if [ "$PM" = opkg ] && [ ! -s /var/opkg-lists/qos_ex ]; then
+	_listed || {
 		grep -i 'qos.ex\|signature\|error' "$TMP/.upd" | grep -v 'check passed' | tail -n 6 | sed 's/^/      /' >&2
-		die "the $REF feed's signed list did not load (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
-	fi
+		die "the $REF feed's signed list did not load (no network to $FEED_BASE, a wrong signature, or the feed is being published) - nothing changed; try again in a few minutes"
+	}
 	# The feed must offer QoS-Ex before anything is changed.
 	[ "$_one" = 1 ] || _sim || {
 		grep -i 'qos.ex\|untrusted\|signature\|error' "$TMP/.upd" "$TMP/.sim" | tail -n 8 | sed 's/^[^:]*://; s/^/      /' >&2
-		die "the feed cannot install QoS-Ex now (no network to $FEED_BASE, or the feed is being published) - nothing changed; try again in a few minutes"
+		die "the feed cannot install QoS-Ex now (no network to $FEED_BASE, a package it needs is in no feed, or the feed is being published) - nothing changed; try again in a few minutes"
 	}
 
 	trap ':' HUP
@@ -569,8 +577,7 @@ main() {
 			apk)
 				# apk fix -r reinstalls only a build the feed still has
 				# ("unavailable, skipped", exit 0): the feed's build first.
-				_apk_pin
-				_pm_run "on the $REF feed's build" add $_pin || die "reinstall failed - see the lines above"
+				_pm_run "on the $REF feed's build" add "qos-ex=$_v" || die "reinstall failed - see the lines above"
 				if ! _pm_run "reinstalled" fix -r $PKGS || grep -q 'unavailable' "$TMP/.pm"; then
 					die "reinstall failed - see the lines above"
 				fi
@@ -586,8 +593,7 @@ main() {
 			# stay) and the new one installed (_opkg_swap).
 			case "$PM" in
 			apk)
-				_apk_pin
-				_pm_run "switched $_iref -> $REF" add $_pin || die "switch failed - see the lines above"
+				_pm_run "switched $_iref -> $REF" add "qos-ex=$_v" || die "switch failed - see the lines above"
 				_pm_run "following the $REF feed" add $PKGS || die "switch failed - see the lines above" ;;
 			opkg)
 				_auto=0; _autostart && _auto=1
@@ -597,8 +603,13 @@ main() {
 		else
 			# Our package only: never the router's own (apk add -u would
 			# upgrade its dependencies too).
+			# A switch that failed half way leaves apk on one version: freed first.
+			if [ "$PM" = apk ] && ! grep -qxF qos-ex /etc/apk/world; then
+				_pm_run "following the $REF feed" add $PKGS || die "upgrade failed - see the lines above"
+			fi
 			_pm_run "checked the feed for updates" upgrade $PKGS ||
 				die "upgrade failed - see the lines above"
+			_pvs; _older "$_vr" "$_v" && die "the feed has v$_v but v$_vr is still installed - run sh /root/QoS-Ex-install.sh again"
 		fi ;;
 	move)
 		_auto=0; _autostart && _auto=1
