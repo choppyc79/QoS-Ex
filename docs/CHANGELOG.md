@@ -5,7 +5,7 @@ the script — `1.x` LuCI app (`QoS-Ex-luci-app.sh`), `2.x` Ping Filter
 (`QoS-Ex-PF.sh`), `3.x` shaper (`QoS-Ex.sh`) — and only a script that changed
 is bumped.
 
-Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
+Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.20**
 
 ## Installer
 
@@ -59,6 +59,10 @@ Current: **LuCI app 1.5.5.56 · Ping Filter 2.2.0.11 · shaper 3.3.2.19**
 - Added: Live → Lag Monitor's chart has a **24 h** button. It shows the last 24 hours the router already keeps, one point every 5 minutes (the highest minute in each). A reboot clears it.
 - Fixed: **Prime Time** was empty. It drew the Gaming queue's wait, which is 0 ms in nearly every hour; it now draws the browsing ping of each hour, from the history already saved.
 - Added: the lag spike log, the Overview module and the Last match card name the new causes **Connection lost** and **Internet lost**, and show the browsing ping when that is what rose (shaper 3.3.2.17).
+
+## Shaper 3.3.2.20
+
+- Fixed: Lag Monitor's game packets dropped to about half for one reading every 30 or so with 1-second readings, and the line speed with them: time was counted in whole seconds.
 
 ## Shaper 3.3.2.19
 
